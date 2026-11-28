@@ -286,6 +286,8 @@ export const AdminLayout: React.FC = () => {
   };
 
   const currentSection = getSectionTitle();
+  const hasBlogPageHeading = [PATHS.ADMIN_BLOG_POSTS, PATHS.ADMIN_BLOG_MODERATION, PATHS.ADMIN_BLOG_TAXONOMY]
+    .includes(location.pathname.replace(/\/$/, ""));
 
   return (
     <div className="min-h-screen flex app-bg-page transition-colors duration-200 font-sans antialiased">
@@ -338,11 +340,15 @@ export const AdminLayout: React.FC = () => {
                 )}
 
                 {group.items.map((item) => {
-                  const isActive = location.pathname === item.path;
+                  const isActive =
+                    location.pathname === item.path ||
+                    (item.path === PATHS.ADMIN_BLOG &&
+                      location.pathname.startsWith(`${item.path}/`));
                   return (
                     <div key={item.path} className="relative group">
                       <Link
                         to={item.path}
+                        aria-current={isActive ? "page" : undefined}
                         onClick={() => setIsMobileOpen(false)}
                         className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs font-medium transition-all duration-150 cursor-pointer relative ${isActive
                           ? "bg-blue-600 text-white shadow-xs font-semibold"
@@ -441,14 +447,16 @@ export const AdminLayout: React.FC = () => {
               <FiMenu className="w-4 h-4" />
             </button>
 
-            <div className="min-w-0">
-              <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 block leading-tight">
-                {currentSection.category}
-              </span>
-              <h1 className="text-sm md:text-base font-bold app-text-main tracking-tight truncate">
-                {currentSection.title}
-              </h1>
-            </div>
+            {!hasBlogPageHeading && (
+              <div className="min-w-0">
+                <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 block leading-tight">
+                  {currentSection.category}
+                </span>
+                <h1 className="text-sm md:text-base font-bold app-text-main tracking-tight truncate">
+                  {currentSection.title}
+                </h1>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">

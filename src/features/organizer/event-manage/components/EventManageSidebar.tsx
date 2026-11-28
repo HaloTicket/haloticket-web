@@ -132,6 +132,12 @@ export const EventManageSidebar: React.FC<EventManageSidebarProps> = ({
           visible: myRole === "OWNER" || isManager,
         },
         {
+          label: t("Bài viết"),
+          path: PATHS.EVENT_MANAGE_POSTS(eventId!),
+          icon: <FiFileText className="w-4.5 h-4.5 shrink-0" />,
+          visible: isFullAccess,
+        },
+        {
           label: t("Voucher"),
           path: `/organizer/events/${eventId}/manage/vouchers`,
           icon: <FiTag className="w-4.5 h-4.5 shrink-0" />,
@@ -246,7 +252,9 @@ export const EventManageSidebar: React.FC<EventManageSidebarProps> = ({
                   )}
                   <div className="space-y-1">
                     {group.items.map((item) => {
-                      const isActive = location.pathname === item.path;
+                      const isActive =
+                        location.pathname === item.path ||
+                        location.pathname.startsWith(`${item.path}/`);
                       return (
                         <Link
                           key={item.path}

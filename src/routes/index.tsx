@@ -53,6 +53,9 @@ import MyEvents from "@/features/organizer/MyEvents";
 import OrganizerFinance from "@/features/organizer/OrganizerFinance";
 import WithdrawalDetail from "@/features/organizer/finance/WithdrawalDetail";
 import OrganizerTerms from "@/features/organizer/OrganizerTerms";
+import OrganizerPostsPage from "@/features/organizer/blog/OrganizerPostsPage";
+import OrganizerPostEditorPage from "@/features/organizer/blog/OrganizerPostEditorPage";
+import EventManagePostsPage from "@/features/organizer/blog/EventManagePostsPage";
 
 // Tính năng cổng quản lý sự kiện
 import EventManageLayout from "@/layouts/EventManageLayout";
@@ -95,6 +98,12 @@ import AdminPaymentMonitoring from "@/features/admin/PaymentMonitoring";
 import AdminOrderReconciliation from "@/features/admin/OrderReconciliation";
 import AdminHomepageConfig from "@/features/admin/HomepageConfig";
 import AdminCategoryConfig from "@/features/admin/CategoryConfig";
+import { AdminBlogLayout } from "@/features/admin/blog/AdminBlogLayout";
+import AdminBlogPostsPage from "@/features/admin/blog/AdminBlogPostsPage";
+import AdminBlogPostEditorPage from "@/features/admin/blog/AdminBlogPostEditorPage";
+import AdminBlogModerationQueuePage from "@/features/admin/blog/AdminBlogModerationQueuePage";
+import AdminBlogModerationDetailPage from "@/features/admin/blog/AdminBlogModerationDetailPage";
+import AdminBlogTaxonomyPage from "@/features/admin/blog/AdminBlogTaxonomyPage";
 
 // Dùng chung / trang lỗi
 import NotFound from "@/features/common/NotFound";
@@ -422,6 +431,18 @@ export const router = createBrowserRouter([
         element: <MyEvents />,
       },
       {
+        path: PATHS.ORGANIZER_POSTS,
+        element: <OrganizerPostsPage />,
+      },
+      {
+        path: PATHS.ORGANIZER_POST_NEW,
+        element: <OrganizerPostEditorPage />,
+      },
+      {
+        path: "/organizer/my-posts/:postId/edit",
+        element: <OrganizerPostEditorPage />,
+      },
+      {
         path: PATHS.FINANCE,
         element: <OrganizerFinance />,
       },
@@ -490,6 +511,30 @@ export const router = createBrowserRouter([
         element: (
           <EventManageRoleGate allow={ANNOUNCEMENT_ROLES}>
             <EventAnnouncements />
+          </EventManageRoleGate>
+        ),
+      },
+      {
+        path: "posts",
+        element: (
+          <EventManageRoleGate allow={FULL_ACCESS_ROLES}>
+            <EventManagePostsPage />
+          </EventManageRoleGate>
+        ),
+      },
+      {
+        path: "posts/new",
+        element: (
+          <EventManageRoleGate allow={FULL_ACCESS_ROLES}>
+            <OrganizerPostEditorPage />
+          </EventManageRoleGate>
+        ),
+      },
+      {
+        path: "posts/:postId/edit",
+        element: (
+          <EventManageRoleGate allow={FULL_ACCESS_ROLES}>
+            <OrganizerPostEditorPage />
           </EventManageRoleGate>
         ),
       },
@@ -571,6 +616,18 @@ export const router = createBrowserRouter([
       { path: `${PATHS.ADMIN_TICKET_MARKET}/*`, element: <Navigate to={PATHS.ADMIN_EVENT_MANAGEMENT} replace /> },
       { path: PATHS.ADMIN_HOMEPAGE_CONTENT, element: <AdminHomepageConfig /> },
       { path: PATHS.ADMIN_EVENT_CATEGORIES, element: <AdminCategoryConfig /> },
+      { path: PATHS.ADMIN_BLOG, element: <Navigate to={PATHS.ADMIN_BLOG_POSTS} replace /> },
+      {
+        element: <AdminBlogLayout />,
+        children: [
+          { path: PATHS.ADMIN_BLOG_POSTS, element: <AdminBlogPostsPage /> },
+          { path: PATHS.ADMIN_BLOG_MODERATION, element: <AdminBlogModerationQueuePage /> },
+          { path: PATHS.ADMIN_BLOG_TAXONOMY, element: <AdminBlogTaxonomyPage /> },
+        ],
+      },
+      { path: PATHS.ADMIN_BLOG_POST_NEW, element: <AdminBlogPostEditorPage /> },
+      { path: "/admin/blog/posts/:postId/edit", element: <AdminBlogPostEditorPage /> },
+      { path: "/admin/blog/moderation/:revisionId", element: <AdminBlogModerationDetailPage /> },
       { path: PATHS.ADMIN_AI_ANALYTICS, element: <AdminAiAnalytics /> },
       { path: PATHS.ADMIN_SYSTEM_MONITORING, element: <SystemHealth /> },
       { path: PATHS.ADMIN_SYSTEM_SETTINGS, element: <AdminSettings /> },

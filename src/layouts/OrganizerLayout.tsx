@@ -139,6 +139,11 @@ export const OrganizerLayout: React.FC = () => {
       icon: <FiStar className="w-4 h-4 shrink-0" />,
     },
     {
+      label: "Bài viết của tôi",
+      path: PATHS.ORGANIZER_POSTS,
+      icon: <FiFileText className="w-4 h-4 shrink-0" />,
+    },
+    {
       label: "Doanh thu & Rút tiền",
       path: PATHS.FINANCE,
       icon: <FiFolder className="w-4 h-4 shrink-0" />,
@@ -153,6 +158,9 @@ export const OrganizerLayout: React.FC = () => {
   /** Trả tiêu đề thanh trên cùng theo đường dẫn hiện tại; đường dẫn không nhận ra thì dùng "Organizer Center". */
   const getHeaderTitle = () => {
     if (location.pathname === "/organizer/my-events") return "Sự kiện của tôi";
+    if (location.pathname === PATHS.ORGANIZER_POSTS || location.pathname.startsWith(`${PATHS.ORGANIZER_POSTS}/`)) {
+      return "Bài viết của tôi";
+    }
     if (location.pathname === "/organizer/finance" || location.pathname === "/organizer/reports") {
       return "Doanh thu & Rút tiền";
     }
@@ -193,7 +201,10 @@ export const OrganizerLayout: React.FC = () => {
             {/* Navigation Links */}
             <nav className="space-y-1.5">
               {sidebarItems.map((item) => {
-                const isActive = location.pathname === item.path || (item.path === PATHS.FINANCE && location.pathname.startsWith(`${PATHS.FINANCE}/withdrawals/`));
+                const isActive =
+                  location.pathname === item.path ||
+                  (item.path === PATHS.ORGANIZER_POSTS && location.pathname.startsWith(`${PATHS.ORGANIZER_POSTS}/`)) ||
+                  (item.path === PATHS.FINANCE && location.pathname.startsWith(`${PATHS.FINANCE}/withdrawals/`));
                 return (
                   <Link
                     key={item.label}
