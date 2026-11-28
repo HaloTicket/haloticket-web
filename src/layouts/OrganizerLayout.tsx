@@ -90,7 +90,8 @@ export const OrganizerLayout: React.FC = () => {
 
   const userTargetIds = [userProfile?.keycloakId, userProfile?.id].filter(Boolean) as string[];
   const isAdmin = Boolean(userProfile?.roles?.includes("ADMIN"));
-  const { notifications, unreadCount, markAsRead, markAsUnread, markAllAsRead, latestToast, clearToast, removeNotification, pendingIds, markingAll, loading, error, reload } = useNotificationSocket(userTargetIds, { channel: "ALL" });
+  const notificationState = useNotificationSocket(userTargetIds, { channel: "ALL" });
+  const { notifications, unreadCount, markAsRead, markAsUnread, markAllAsRead, latestToast, clearToast, removeNotification, pendingIds, markingAll, loading, error, reload } = notificationState;
 
   /** Ẩn toast và chuyển tới trang liên quan dành cho ban tổ chức nếu có. */
   const handleNotificationClick = (n: NotificationItem) => {
@@ -158,6 +159,7 @@ export const OrganizerLayout: React.FC = () => {
   /** Trả tiêu đề thanh trên cùng theo đường dẫn hiện tại; đường dẫn không nhận ra thì dùng "Organizer Center". */
   const getHeaderTitle = () => {
     if (location.pathname === "/organizer/my-events") return "Sự kiện của tôi";
+    if (location.pathname === PATHS.ORGANIZER_NOTIFICATIONS) return "Thông báo Ban tổ chức";
     if (location.pathname === PATHS.ORGANIZER_POSTS || location.pathname.startsWith(`${PATHS.ORGANIZER_POSTS}/`)) {
       return "Bài viết của tôi";
     }
@@ -297,8 +299,8 @@ export const OrganizerLayout: React.FC = () => {
               error={error}
               onRetry={() => void reload()}
               onNotificationClick={handleNotificationClick}
-              viewAllLink="/organizer/my-events"
-              viewAllText={translate("Xem danh sách Sự kiện →")}
+              viewAllLink={PATHS.ORGANIZER_NOTIFICATIONS}
+              viewAllText={translate("Xem tất cả thông báo")}
               titleText={translate("Thông báo Ban tổ chức")}
             />
 
@@ -433,7 +435,7 @@ export const OrganizerLayout: React.FC = () => {
 
         {/* Dynamic Organizer Page Content (CreateEvent, etc.) */}
         <main className="flex-1">
-          <Outlet />
+          <Outlet context={notificationState} />
         </main>
       </div>
 

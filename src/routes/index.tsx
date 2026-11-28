@@ -46,6 +46,7 @@ import MemberInvitation from "@/features/organizer/event-manage/MemberInvitation
 // Tính năng người dùng
 import Profile from "@/features/user/Profile";
 import EkycVerification from "@/features/ekyc/EkycVerification";
+import { CustomerNotificationsPage, OrganizerNotificationsPage } from "@/features/notifications/NotificationsPage";
 
 // Tính năng nhà tổ chức
 import CreateEvent from "@/features/organizer/CreateEvent";
@@ -377,6 +378,14 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: PATHS.NOTIFICATIONS,
+        element: (
+          <ProtectedRoute>
+            <CustomerNotificationsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
         path: PATHS.EKYC,
         element: (
           <ProtectedRoute>
@@ -429,6 +438,10 @@ export const router = createBrowserRouter([
       {
         path: PATHS.MY_EVENTS,
         element: <MyEvents />,
+      },
+      {
+        path: PATHS.ORGANIZER_NOTIFICATIONS,
+        element: <OrganizerNotificationsPage />,
       },
       {
         path: PATHS.ORGANIZER_POSTS,

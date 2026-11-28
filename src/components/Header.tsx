@@ -785,7 +785,8 @@ function UnifiedNotificationBell({ userIds }: { userIds: string[] }) {
         error={error}
         onRetry={() => void reload()}
         onNotificationClick={onClick}
-        viewAllLink={PATHS.MY_EVENTS}
+        viewAllLink={PATHS.NOTIFICATIONS}
+        viewAllText={t("Xem tất cả thông báo")}
         titleText={t("Thông báo")}
       />
       <NotificationToast

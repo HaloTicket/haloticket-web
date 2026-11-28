@@ -25,9 +25,11 @@ export const PATHS = {
   /** Đường dẫn chi tiết một vé của người dùng. */
   TICKET_DETAIL: (id: string | number) => `/my-tickets/${id}`,
   PROFILE: "/profile",
+  NOTIFICATIONS: "/notifications",
   EKYC: "/ekyc",
   ORGANIZER: "/organizer",
   MY_EVENTS: "/organizer/my-events",
+  ORGANIZER_NOTIFICATIONS: "/organizer/notifications",
   ORGANIZER_POSTS: "/organizer/my-posts",
   ORGANIZER_POST_NEW: "/organizer/my-posts/new",
   /** Đường dẫn chỉnh sửa một bài viết Blog trong Organizer Center. */

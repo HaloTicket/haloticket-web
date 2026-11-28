@@ -226,8 +226,8 @@ export const EventManageHeader: React.FC<EventManageHeaderProps> = ({
             error={error}
             onRetry={() => void reload()}
             onNotificationClick={handleNotificationClick}
-            viewAllLink={eventId ? PATHS.EVENT_MANAGE_ANNOUNCEMENTS(eventId) : "/organizer/my-events"}
-            viewAllText={`${t("Xem tất cả thông báo")} →`}
+            viewAllLink={PATHS.ORGANIZER_NOTIFICATIONS}
+            viewAllText={t("Xem tất cả thông báo")}
             titleText={t("Thông báo Ban tổ chức")}
           />
 
