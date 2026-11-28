@@ -22,7 +22,7 @@ function setup(props: Partial<React.ComponentProps<typeof NotificationInbox>> = 
   return handlers;
 }
 
-it("keeps mark-read and delete inside the item menu and shows a plain text announcement", () => {
+it("marks a compact announcement read when opening its plain text detail", () => {
   const { onMarkAsRead, onDelete, onNotificationClick } = setup();
 
   expect(screen.queryByRole("button", { name: "Xóa thông báo" })).toBeNull();
@@ -38,11 +38,11 @@ it("keeps mark-read and delete inside the item menu and shows a plain text annou
   expect(within(detail).getByText("Khẩn cấp")).toBeTruthy();
   expect(detail.textContent).toContain("<strong>Dòng hai</strong>");
   expect(detail.querySelector("strong")).toBeNull();
-  expect(onMarkAsRead).not.toHaveBeenCalled();
+  expect(onMarkAsRead).toHaveBeenCalledExactlyOnceWith("personal");
   expect(onNotificationClick).not.toHaveBeenCalled();
 });
 
-it("preserves unread status when opening a row or detail in full inbox and only marks read via explicit menu or mark-all", () => {
+it("marks an unread row on open in the full inbox and skips an already-read row", () => {
   const onMarkAsRead = vi.fn();
   const onMarkAllAsRead = vi.fn();
   const onNotificationClick = vi.fn();
@@ -50,15 +50,23 @@ it("preserves unread status when opening a row or detail in full inbox and only 
 
   fireEvent.click(screen.getByRole("button", { name: /^Từ HaloTicket · Hệ thống\s*Bảo trì/ }));
   expect(screen.getByRole("article", { name: "Chi tiết thông báo" }).textContent).toContain("Bảo trì");
-  expect(onMarkAsRead).not.toHaveBeenCalled();
+  expect(onMarkAsRead).toHaveBeenCalledExactlyOnceWith("personal");
   expect(onNotificationClick).toHaveBeenCalledTimes(1);
 
-  fireEvent.click(screen.getAllByRole("button", { name: "Thao tác: Bảo trì" })[0]);
-  fireEvent.click(screen.getByRole("menuitem", { name: "Đánh dấu đã đọc" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Từ BTC · Vietnam Game Expo\s*Giảm giá vé/ }));
   expect(onMarkAsRead).toHaveBeenCalledExactlyOnceWith("personal");
 
   fireEvent.click(screen.getByRole("button", { name: "Đánh dấu tất cả đã đọc" }));
   expect(onMarkAllAsRead).toHaveBeenCalledTimes(1);
+});
+
+it("starts mark-read before opening a compact notification that navigates", () => {
+  const { onMarkAsRead, onNotificationClick } = setup();
+  fireEvent.click(screen.getByRole("button", { name: /^Từ HaloTicket · Sự kiện\s*Cập nhật sự kiện/ }));
+
+  expect(onMarkAsRead).toHaveBeenCalledExactlyOnceWith("shared");
+  expect(onNotificationClick).toHaveBeenCalledExactlyOnceWith(notifications[0]);
+  expect(onMarkAsRead.mock.invocationCallOrder[0]).toBeLessThan(onNotificationClick.mock.invocationCallOrder[0]);
 });
 
 it("never offers deletion for the shared admin notification and marks it read from the menu", () => {

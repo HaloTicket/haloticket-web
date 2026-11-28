@@ -104,6 +104,9 @@ export function NotificationInbox({
   const canDelete = (item: NotificationItem) => Boolean(onDelete) && item.userId !== "ADMIN" && !item.id.startsWith("notif-");
 
   const select = (item: NotificationItem) => {
+    if (isUnread(item) && !markingAll && !pendingIds?.has(item.id)) {
+      void onMarkAsRead?.(item.id);
+    }
     if (compact && inlineTypes.has(item.type)) {
       setCompactSelectedId(item.id);
       return;
@@ -152,24 +155,24 @@ export function NotificationInbox({
     const unread = isUnread(item);
     const isSelected = !compact && selectedId === item.id;
     return (
-      <div key={item.id} role="group" aria-label={item.title} data-notification-row={isSelected || unread ? "highlighted" : ""} className={`flex items-start gap-1 rounded-xl px-2 py-1 ${isSelected || unread ? "bg-blue-50 dark:bg-blue-500/10" : ""}`}>
+      <div key={item.id} role="group" aria-label={item.title} data-notification-row={isSelected || unread ? "highlighted" : ""} data-unread={unread || undefined} className={`flex items-start gap-1 rounded-xl px-2 py-1 ${isSelected || unread ? "bg-blue-50 dark:bg-blue-500/10" : ""}`}>
         <button
           type="button"
           className="flex min-w-0 flex-1 items-start gap-3 rounded-lg p-2 text-left transition-colors hover:bg-slate-100/70 focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-slate-800/50"
           onClick={() => select(item)}
           aria-current={isSelected ? "true" : undefined}
         >
-          <span className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-full ${tone}`} aria-hidden="true"><Icon className="size-4" /></span>
+          <span data-notification-icon="" className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-full ${tone}`} aria-hidden="true"><Icon className="size-4" /></span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-blue-800 dark:text-blue-200"><SourceGlyph item={item} /><span className="truncate">{sourceText(item, label)}</span></span>
-            <span className={`wrap-anywhere text-[13px] leading-tight ${unread ? "font-bold app-text-main" : "font-semibold app-text-main"}`}>{item.title}</span>
-            <span className="line-clamp-2 text-[12px] leading-snug app-text-muted">{item.message}</span>
+            <span data-notification-title="" className={`wrap-anywhere text-[13px] leading-tight ${unread ? "font-bold app-text-main" : "font-semibold app-text-main"}`}>{item.title}</span>
+            <span data-notification-description="" className="line-clamp-2 text-[12px] leading-snug app-text-muted">{item.message}</span>
             {hasContextBadges(item) && <span className="mt-1 flex flex-wrap items-center gap-1.5">{priorityBadge(item)}<InternalBadge item={item} label={label} /><PromotionBadge item={item} label={label} /></span>}
           </span>
         </button>
         <div className="flex shrink-0 flex-col items-end gap-0.5 pt-2">
           <span className="flex items-center gap-2">
-            {unread && <span className="size-2 rounded-full bg-blue-500" role="img" aria-label={label("Chưa đọc", "Unread")} />}
+            {unread && <span data-notification-unread-dot="" className="size-2 rounded-full bg-blue-500" role="img" aria-label={label("Chưa đọc", "Unread")} />}
             {date && <time className="text-[11px] app-text-muted whitespace-nowrap" dateTime={date.toISOString()} title={date.toLocaleString(locale)}>{relativeTime(date, locale)}</time>}
           </span>
           {menuFor(item)}
@@ -179,7 +182,7 @@ export function NotificationInbox({
   };
 
   const filters = (
-    <div className="flex gap-1" role="group" aria-label={label("Lọc thông báo", "Filter notifications")}>
+    <div data-notification-tabs="" className="flex gap-1" role="group" aria-label={label("Lọc thông báo", "Filter notifications")}>
       {(["all", "unread", "important"] as const).map((value) => {
         const text = value === "all" ? label("Tất cả", "All")
           : value === "unread" ? `${label("Chưa đọc", "Unread")}${unreadCount ? ` (${unreadCount})` : ""}`
@@ -190,7 +193,7 @@ export function NotificationInbox({
   );
 
   const markAll = (
-    <button type="button" className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-semibold text-blue-600 hover:underline disabled:opacity-50 dark:text-blue-400" onClick={() => void onMarkAllAsRead()} disabled={!canMarkAll}>
+    <button data-notification-mark-all="" type="button" className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-semibold text-blue-600 hover:underline disabled:opacity-50 dark:text-blue-400" onClick={() => void onMarkAllAsRead()} disabled={!canMarkAll}>
       <FiCheck aria-hidden="true" />{compact ? label("Đọc tất cả", "Mark all read") : label("Đánh dấu tất cả đã đọc", "Mark all as read")}
     </button>
   );
@@ -211,11 +214,11 @@ export function NotificationInbox({
     const heading = (text: string) => <h3 data-notification-group="" className="sticky top-0 z-10 mt-1 rounded-lg bg-slate-100 px-3 py-1.5 text-[12px] font-bold app-text-main dark:bg-slate-800">{text}</h3>;
     return (
       <section data-notification-inbox="" className="flex w-full flex-1 flex-col overflow-hidden app-bg-card" aria-label={label("Thông báo", "Notifications")}>
-        <div className="flex items-center justify-between gap-2 border-b app-border px-3">
+        <div data-notification-toolbar="" className="flex items-center justify-between gap-2 border-b app-border px-3">
           {filters}
           {markAll}
         </div>
-        <div className="max-h-[50vh] min-h-[150px] flex-1 overflow-y-auto px-1 pb-2" data-menu-boundary>
+        <div data-notification-scroll="" className="max-h-[50vh] min-h-[150px] flex-1 overflow-y-auto px-1 pb-2" data-menu-boundary>
           {compactSelected ? (
             <article key={compactSelected.id} className="notification-enter space-y-2 p-3" aria-label={label("Chi tiết thông báo", "Notification details")}>
               <button type="button" className="text-xs font-semibold app-text-brand" onClick={() => setCompactSelectedId(null)}>&larr; {label("Quay lại", "Back")}</button>

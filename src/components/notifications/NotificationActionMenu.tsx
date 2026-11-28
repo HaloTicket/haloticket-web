@@ -11,7 +11,7 @@ export interface NotificationActionMenuProps {
 }
 
 /**
- * Menu "…" của một thông báo, nơi duy nhất chứa thao tác đọc/chưa đọc và xóa. Hỗ trợ bàn phím: mũi tên di chuyển,
+ * Menu "…" cho các thao tác đọc/chưa đọc và xóa. Hỗ trợ bàn phím: mũi tên di chuyển,
  * Esc đóng menu và trả focus về nút (không đóng bảng chứa nó), bấm ra ngoài thì đóng.
  */
 export function NotificationActionMenu({ title, onMarkRead, onMarkUnread, onDelete, disabled }: NotificationActionMenuProps) {
