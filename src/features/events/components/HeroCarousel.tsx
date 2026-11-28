@@ -79,7 +79,7 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({ customBanners }) => 
   const currentBanner2 = banners[(activeIndex + 1) % banners.length];
 
   return (
-    <div className="relative mb-8 group">
+    <div data-customer-hero="" className="relative mb-8 group">
       {/* Hai banner cạnh nhau */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
         {[currentBanner1, currentBanner2].map((banner, index) => (

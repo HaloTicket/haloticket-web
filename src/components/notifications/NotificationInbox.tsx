@@ -152,7 +152,7 @@ export function NotificationInbox({
     const unread = isUnread(item);
     const isSelected = !compact && selectedId === item.id;
     return (
-      <div key={item.id} role="group" aria-label={item.title} className={`flex items-start gap-1 rounded-xl px-2 py-1 ${isSelected || unread ? "bg-blue-50 dark:bg-blue-500/10" : ""}`}>
+      <div key={item.id} role="group" aria-label={item.title} data-notification-row={isSelected || unread ? "highlighted" : ""} className={`flex items-start gap-1 rounded-xl px-2 py-1 ${isSelected || unread ? "bg-blue-50 dark:bg-blue-500/10" : ""}`}>
         <button
           type="button"
           className="flex min-w-0 flex-1 items-start gap-3 rounded-lg p-2 text-left transition-colors hover:bg-slate-100/70 focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-slate-800/50"
@@ -208,9 +208,9 @@ export function NotificationInbox({
   if (compact) {
     const today = visible.filter(isToday);
     const earlier = visible.filter((item) => !isToday(item));
-    const heading = (text: string) => <h3 className="sticky top-0 z-10 mt-1 rounded-lg bg-slate-100 px-3 py-1.5 text-[12px] font-bold app-text-main dark:bg-slate-800">{text}</h3>;
+    const heading = (text: string) => <h3 data-notification-group="" className="sticky top-0 z-10 mt-1 rounded-lg bg-slate-100 px-3 py-1.5 text-[12px] font-bold app-text-main dark:bg-slate-800">{text}</h3>;
     return (
-      <section className="flex w-full flex-1 flex-col overflow-hidden app-bg-card" aria-label={label("Thông báo", "Notifications")}>
+      <section data-notification-inbox="" className="flex w-full flex-1 flex-col overflow-hidden app-bg-card" aria-label={label("Thông báo", "Notifications")}>
         <div className="flex items-center justify-between gap-2 border-b app-border px-3">
           {filters}
           {markAll}

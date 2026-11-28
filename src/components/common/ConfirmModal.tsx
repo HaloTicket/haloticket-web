@@ -97,6 +97,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   const modalContent = (
     <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
       <div
+        data-dashboard-surface="elevated"
         className={`w-full ${sizeClassMap[modalSize]} app-bg-card border app-border rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150`}
       >
         {/* Đầu hộp thoại */}

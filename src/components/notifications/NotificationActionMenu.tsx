@@ -85,6 +85,7 @@ export function NotificationActionMenu({ title, onMarkRead, onMarkUnread, onDele
       {open && (
         <div
           ref={menu}
+          data-dashboard-surface="elevated"
           id={id}
           role="menu"
           aria-label={`${label("Thao tác", "Actions")}: ${title}`}

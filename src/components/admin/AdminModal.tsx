@@ -43,6 +43,7 @@ export function AdminModal({ title, subtitle, icon, onClose, children, maxWidth 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[9998] bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in duration-150 motion-reduce:animate-none" />
         <Dialog.Content
+          data-dashboard-surface="elevated"
           onEscapeKeyDown={(event) => { if (!canClose) event.preventDefault(); }}
           onPointerDownOutside={(event) => { 
             if (!canClose) {

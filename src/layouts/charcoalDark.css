@@ -1,0 +1,236 @@
+:root.dark {
+  background-color: var(--bg-page);
+
+  & :is(.text-brand-primary, .text-primary) { color: var(--color-brand-text); }
+
+  & #site-header {
+    & .header-search-input {
+      background-color: var(--bg-input) !important;
+      border-color: var(--border-input-visible) !important;
+    }
+
+    & .header-search-input::placeholder { color: var(--text-muted); }
+  }
+
+  & [data-customer-hero] {
+    background-image: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--color-brand-primary) 12%, transparent), transparent 72%);
+  }
+
+  & [data-button-variant="secondary"] {
+    background-color: var(--bg-elevated);
+    color: var(--text-main);
+  }
+  & [data-button-variant="secondary"]:not(:disabled):hover { background-color: var(--bg-card-hover); }
+  & [data-button-variant="outline"] { color: var(--color-brand-text); }
+  & :is([data-button-variant="primary"], [data-table-pagination] [aria-current="page"]) {
+    background-color: var(--color-brand-button);
+    color: var(--color-brand-on-button);
+    box-shadow: none;
+  }
+  & [data-button-variant="primary"]:not(:disabled):hover { background-color: var(--color-brand-hover); }
+  & [data-table-pagination] { border-color: var(--border-divider) !important; }
+
+  & :is([data-dashboard-surface="sidebar"], [data-dashboard-surface="brand-sidebar"], [data-dashboard-surface="sidebar-footer"]) {
+    background: var(--bg-sidebar) !important;
+    border-color: var(--border-color) !important;
+  }
+
+  & [data-dashboard-surface="topbar"] {
+    backdrop-filter: none;
+
+    & .text-blue-600 { color: var(--color-brand-text); }
+    & :is(a, button).bg-blue-600 {
+      background-color: var(--color-brand-button);
+      color: var(--color-brand-on-button);
+      box-shadow: none;
+    }
+    & :is(a, button).bg-blue-600:hover { background-color: var(--color-brand-hover); }
+  }
+
+  & :is([data-dashboard-surface="sidebar"], [data-dashboard-surface="brand-sidebar"]) nav a[aria-current="page"] {
+    background-color: var(--color-brand-button);
+    color: var(--color-brand-on-button);
+    box-shadow: none;
+  }
+
+  & [data-dashboard-surface="sidebar"] {
+    & h4 { color: var(--text-muted); }
+    & nav a:not([aria-current="page"]) > span:first-child { color: var(--text-secondary); }
+    & nav a:not([aria-current="page"]):hover { background-color: var(--bg-card-hover); }
+  }
+
+  & :is([data-dashboard-surface="elevated"], .blog-management-panel[popover]) {
+    background-color: var(--bg-elevated) !important;
+    border-color: var(--border-color);
+    color: var(--text-main);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+  }
+
+  & [data-dashboard-surface="elevated"] [data-notification-inbox] { background-color: inherit !important; }
+  & [data-notification-group] { background-color: var(--bg-card-hover); }
+  & [data-notification-row="highlighted"] { background-color: var(--status-info-bg); }
+  & [data-notification-row] > button:hover { background-color: var(--bg-card-hover); }
+  & [data-notification-inbox] button[aria-pressed="true"] {
+    color: var(--color-brand-text);
+    border-color: var(--color-brand-text);
+  }
+
+  & :is(.app-bg-brand, .bg-brand-primary) {
+    background-color: var(--color-brand-button) !important;
+    color: var(--color-brand-on-button);
+  }
+
+  & :is(a, button):is(.app-bg-brand, .bg-brand-primary):not(:disabled):hover {
+    background-color: var(--color-brand-hover) !important;
+  }
+
+  & main:has(> .blog-management-workspace) {
+    background: var(--bg-page);
+  }
+
+  & [data-dashboard-shell] {
+    & :is(.gradient-btn, a.bg-blue-600, button.bg-blue-600) { box-shadow: none; }
+    & :is(.gradient-btn, a.bg-blue-600, button.bg-blue-600):not(:disabled):hover {
+      box-shadow: none;
+      transform: none;
+    }
+
+    & [data-dashboard-summary] {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border-color: var(--border-color);
+      box-shadow: none;
+    }
+    & [data-dashboard-decoration] { display: none; }
+    & [data-dashboard-summary-title] { background: none; color: var(--text-main); }
+
+    & table:not(.blog-management-table) {
+      background-color: var(--bg-card);
+      color: var(--text-main);
+    }
+
+    & table:not(.blog-management-table) :is(thead, thead th) {
+      background-color: var(--bg-table-header);
+      border-color: var(--border-divider);
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    & table:not(.blog-management-table) tbody :is(tr, td) { border-color: var(--border-divider); }
+    & table:not(.blog-management-table) tbody tr:not([aria-selected="true"], [data-selected="true"]):hover {
+      background-color: var(--bg-card-hover);
+    }
+
+    & table:not(.blog-management-table) :is(a, button)[aria-label]:has(> svg:only-child):not(.text-rose-600, .text-red-500, .text-red-600) {
+      color: var(--text-secondary);
+    }
+    & table:not(.blog-management-table) :is(a, button)[aria-label]:has(> svg:only-child):not(:disabled):hover {
+      color: var(--color-brand-text);
+    }
+  }
+
+  & .blog-management-panel:not([popover]) {
+    border-color: var(--border-color);
+    box-shadow: none;
+  }
+
+  & .blog-management-workspace {
+    & .blog-management-table { background: var(--bg-card); }
+
+    & .blog-management-table th {
+      background: var(--bg-table-header);
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    & .blog-management-table tbody tr:not(:last-child) td { border-color: var(--border-divider); }
+    & .blog-management-table tbody tr[data-blog-data-row]:hover { background: var(--bg-card-hover); }
+    & .blog-management-table :is(.font-bold, .font-semibold):not([data-blog-tone]) { font-weight: 600; }
+    & .blog-management-table .blog-management-icon:not(.text-rose-600) { color: var(--text-secondary); }
+    & .blog-management-table .blog-management-icon:not(:disabled):hover { color: var(--color-brand-text); }
+
+    & :is(.blog-management-control, .blog-management-icon) { box-shadow: none; }
+    & :is(button, a).blog-management-control:not(.blog-management-create):not(:disabled):hover,
+    & .blog-management-icon:not(.blog-management-selected):not(:disabled):hover,
+    & .blog-management-action:hover {
+      background-color: var(--bg-card-hover);
+    }
+
+    & :is(.blog-management-create, .blog-management-selected) {
+      color: var(--color-brand-on-button);
+      border-color: var(--color-brand-button);
+      background: var(--color-brand-button);
+    }
+
+    & .blog-management-create:hover { background: var(--color-brand-hover); }
+    & .blog-management-date-filters { border-color: var(--border-divider); }
+
+    & .blog-management-pill {
+      background: var(--filter-chip-bg);
+      border-color: var(--filter-chip-border);
+      color: var(--filter-chip-text) !important;
+    }
+    & .blog-management-pill:hover {
+      background: var(--filter-chip-hover-bg);
+      border-color: var(--filter-chip-hover-border);
+      color: var(--filter-chip-active-text) !important;
+    }
+    & .blog-management-pill[aria-pressed="true"] {
+      background: var(--filter-chip-selected-bg);
+      border-color: var(--filter-chip-selected-border);
+      color: var(--filter-chip-selected-text) !important;
+    }
+    & .blog-management-pill[aria-pressed="true"]:hover { background: var(--filter-chip-selected-hover-bg); }
+    & .blog-management-pill[aria-pressed="true"] .blog-management-pill-count {
+      background: var(--filter-chip-selected-count-bg);
+      color: var(--filter-chip-selected-count-text);
+    }
+  }
+
+  & :is([data-dashboard-shell], .blog-management-workspace, [data-dashboard-surface="elevated"], [role="dialog"], [role="alertdialog"]) {
+    & :is(input[type="search"], input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], input[type="tel"], input[type="date"], input[type="time"], input[type="datetime-local"], input:not([type]), select, textarea):not(.border-none, .bg-transparent) {
+      background-color: var(--bg-input) !important;
+      border-color: var(--border-input-visible) !important;
+      color: var(--text-main);
+      box-shadow: none;
+    }
+
+    & :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
+    & :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--color-brand-button); }
+    & :is(input, select, textarea):not(:disabled):hover { border-color: color-mix(in srgb, var(--border-input-visible) 85%, var(--text-secondary)) !important; }
+    & :is(input, select, textarea):not(:disabled):focus-visible { border-color: var(--focus-ring-color) !important; }
+  }
+
+  & [data-button-variant]:focus-visible,
+  & :is(#site-header, [data-dashboard-shell], .blog-management-workspace, [data-dashboard-surface], [role="dialog"], [role="alertdialog"]) :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  & [data-blog-page-tab] {
+    border-bottom-width: 3px;
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+
+  & [data-blog-page-tab]:hover,
+  & [data-blog-page-tab][aria-current="page"] {
+    color: var(--color-brand-text);
+  }
+
+  & [data-blog-page-tab][aria-current="page"] { border-bottom-color: var(--color-brand-text); }
+  & [data-blog-page-tab]:focus:not(:focus-visible) { outline: none; }
+  & [data-blog-page-tab]:focus-visible { outline-offset: -3px; }
+
+  & [data-blog-tone] {
+    border-color: transparent;
+    background-color: var(--blog-tone-bg);
+    color: var(--blog-tone-text);
+  }
+  & [data-blog-tone="success"] { --blog-tone-bg: var(--status-success-bg); --blog-tone-text: var(--status-success-text); }
+  & [data-blog-tone="warning"] { --blog-tone-bg: var(--status-warning-bg); --blog-tone-text: var(--status-warning-text); }
+  & [data-blog-tone="error"] { --blog-tone-bg: var(--status-error-bg); --blog-tone-text: var(--status-error-text); }
+  & [data-blog-tone="info"] { --blog-tone-bg: var(--status-info-bg); --blog-tone-text: var(--status-info-text); }
+  & [data-blog-tone="neutral"] { --blog-tone-bg: var(--status-neutral-bg); --blog-tone-text: var(--status-neutral-text); }
+}

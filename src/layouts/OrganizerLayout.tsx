@@ -172,9 +172,10 @@ export const OrganizerLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex app-bg-page transition-colors duration-300 font-sans antialiased">
+    <div data-dashboard-shell="" className="min-h-screen flex app-bg-page transition-colors duration-300 font-sans antialiased">
       {/* Left side bar */}
       <aside
+        data-dashboard-surface="brand-sidebar"
         className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-64 isolate bg-[#eef5ff] dark:bg-[#0b0f17] border-r border-blue-200/70 dark:border-white/10 flex flex-col transition-transform duration-300 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           }`}
       >
@@ -211,6 +212,7 @@ export const OrganizerLayout: React.FC = () => {
                   <Link
                     key={item.label}
                     to={item.search ? { pathname: item.path, search: item.search } : item.path}
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => setIsSidebarOpen(false)}
                     className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isActive
                       ? "bg-blue-600 text-white shadow-sm shadow-blue-600/25"
@@ -235,7 +237,7 @@ export const OrganizerLayout: React.FC = () => {
         </div>
 
         {/* Bottom Language Switcher */}
-        <div className="relative z-20 shrink-0 px-4 py-3 border-t border-blue-300/60 dark:border-white/10 bg-gradient-to-b from-[#b3d2fe] to-[#c7dffe] dark:from-[#0a0f1b] dark:to-[#080d17] flex items-center justify-between">
+        <div data-dashboard-surface="sidebar-footer" className="relative z-20 shrink-0 px-4 py-3 border-t border-blue-300/60 dark:border-white/10 bg-gradient-to-b from-[#b3d2fe] to-[#c7dffe] dark:from-[#0a0f1b] dark:to-[#080d17] flex items-center justify-between">
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{translate("Ngôn ngữ")}</span>
           <LanguageSwitcher direction="up" />
         </div>
@@ -252,7 +254,7 @@ export const OrganizerLayout: React.FC = () => {
       {/* Right main content area  */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top header bar */}
-        <header className="sticky top-0 z-30 app-bg-header border-b app-border backdrop-blur-md px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
+        <header data-dashboard-surface="topbar" className="sticky top-0 z-30 app-bg-header border-b app-border backdrop-blur-md px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -334,7 +336,7 @@ export const OrganizerLayout: React.FC = () => {
                     }`}
                   role="menu"
                 >
-                  <div className="app-bg-card border app-border rounded-2xl p-2 shadow-2xl space-y-1 app-text-main animate-in zoom-in-95">
+                  <div data-dashboard-surface="elevated" className="app-bg-card border app-border rounded-2xl p-2 shadow-2xl space-y-1 app-text-main animate-in zoom-in-95">
                     {/* Customer section */}
                     <div className="px-3 py-1.5 text-[10px] font-bold app-text-muted uppercase tracking-wider">
                       {translate("Cá nhân")} </div>

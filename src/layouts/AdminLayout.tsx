@@ -290,9 +290,10 @@ export const AdminLayout: React.FC = () => {
     .includes(location.pathname.replace(/\/$/, ""));
 
   return (
-    <div className="min-h-screen flex app-bg-page transition-colors duration-200 font-sans antialiased">
+    <div data-dashboard-shell="" className="min-h-screen flex app-bg-page transition-colors duration-200 font-sans antialiased">
       {/* Sidebar for Desktop & Mobile Drawer */}
       <aside
+        data-dashboard-surface="sidebar"
         className={`fixed lg:sticky top-0 left-0 z-50 h-screen app-bg-card border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between p-3 transition-all duration-300 ${isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           } ${isCollapsed ? "lg:w-16" : "lg:w-60"} w-60`}
       >
@@ -387,7 +388,7 @@ export const AdminLayout: React.FC = () => {
 
                       {/* Tooltip on Hover for Collapsed Mode */}
                       {isCollapsed && (
-                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2.5 py-1 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-medium rounded-md shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 z-50">
+                        <div data-dashboard-surface="elevated" className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2.5 py-1 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-medium rounded-md shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 z-50">
                           {item.label}
                           {item.badge !== undefined && (
                             <span className="ml-1.5 font-bold opacity-80">({item.badge})</span>
@@ -437,7 +438,7 @@ export const AdminLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top App Bar Header */}
-        <header className="sticky top-0 z-30 app-bg-header border-b border-slate-200 dark:border-slate-800 backdrop-blur-md px-4 md:px-6 py-2.5 flex items-center justify-between gap-4">
+        <header data-dashboard-surface="topbar" className="sticky top-0 z-30 app-bg-header border-b border-slate-200 dark:border-slate-800 backdrop-blur-md px-4 md:px-6 py-2.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -520,7 +521,7 @@ export const AdminLayout: React.FC = () => {
 
               {/* Profile Dropdown Panel */}
               {showProfileMenu && (
-                <div className="absolute right-0 mt-2 w-64 app-bg-card border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl p-2 space-y-1 z-50 animate-in fade-in zoom-in-95 duration-150">
+                <div data-dashboard-surface="elevated" className="absolute right-0 mt-2 w-64 app-bg-card border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl p-2 space-y-1 z-50 animate-in fade-in zoom-in-95 duration-150">
                   <div className="p-2 border-b border-slate-200 dark:border-slate-800 space-y-0.5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-bold app-text-main truncate">
