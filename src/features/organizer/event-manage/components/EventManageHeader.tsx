@@ -166,7 +166,7 @@ export const EventManageHeader: React.FC<EventManageHeaderProps> = ({
         accentColor="blue"
       />
 
-      <header className="sticky top-0 z-30 app-bg-header border-b app-border backdrop-blur-md px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
+      <header data-dashboard-surface="topbar" className="sticky top-0 z-30 app-bg-header border-b app-border backdrop-blur-md px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
         {/* Tiêu đề bên trái thanh đầu trang */}
         <div className="flex items-center gap-3">
           <button
@@ -226,8 +226,8 @@ export const EventManageHeader: React.FC<EventManageHeaderProps> = ({
             error={error}
             onRetry={() => void reload()}
             onNotificationClick={handleNotificationClick}
-            viewAllLink={eventId ? PATHS.EVENT_MANAGE_ANNOUNCEMENTS(eventId) : "/organizer/my-events"}
-            viewAllText={`${t("Xem tất cả thông báo")} →`}
+            viewAllLink={PATHS.ORGANIZER_NOTIFICATIONS}
+            viewAllText={t("Xem tất cả thông báo")}
             titleText={t("Thông báo Ban tổ chức")}
           />
 
@@ -263,7 +263,7 @@ export const EventManageHeader: React.FC<EventManageHeaderProps> = ({
                 }`}
                 role="menu"
               >
-                <div className="app-bg-card border app-border rounded-2xl p-2 shadow-2xl space-y-1 app-text-main animate-in zoom-in-95">
+                <div data-dashboard-surface="elevated" className="app-bg-card border app-border rounded-2xl p-2 shadow-2xl space-y-1 app-text-main animate-in zoom-in-95">
                   <div className="px-3 py-1.5 text-[10px] font-bold app-text-muted uppercase tracking-wider">
                     {t("Cá nhân")}
                   </div>

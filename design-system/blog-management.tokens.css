@@ -1,0 +1,32 @@
+:root {
+  /* Bảng và bộ lọc quản lý Blog. */
+  --blog-panel-radius: 0.8rem;
+  --blog-panel-shadow: 0 2px 5px rgb(36 70 140 / 5%), 0 9px 24px -17px rgb(36 70 140 / 18%);
+  --blog-control-radius: 0.55rem;
+  --blog-control-height: 2.1rem;
+  --blog-control-shadow: 0 1px 3px rgb(25 45 90 / 5%);
+  --blog-filter-height-compact: 1.9rem;
+  --blog-table-font-size: 0.8125rem;
+  --blog-table-header-radius: 0.65rem;
+  --blog-table-state-height: 10.5rem;
+  --blog-resize-header-padding: 1rem;
+  --blog-resize-hit-width: 9px;
+  --blog-resize-edge-offset: -1px;
+  --blog-resize-line-width: 1.5px;
+  --blog-resize-line-height: 54%;
+  --blog-resize-line-tint: 3%;
+  --blog-resize-active-line-width: 2px;
+  --blog-resize-active-line-height: 75%;
+  --blog-page-title-size-wide: 1.75rem;
+  --blog-filter-count-font-size: 0.625rem;
+  --blog-filter-count-size: 1rem;
+  --blog-on-selected-count: #1749df;
+  --blog-page-title-size: 1.5rem;
+  --blog-neutral-bg: #f4f4f5;
+  --blog-neutral-text: #3f3f46;
+}
+
+.dark {
+  --blog-neutral-bg: #27272a;
+  --blog-neutral-text: #e4e4e7;
+}

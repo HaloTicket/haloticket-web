@@ -2,7 +2,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FiChevronDown, FiChevronLeft, FiChevronRight, FiSettings, FiX, FiActivity, FiBarChart2, FiBell, FiCalendar, FiCheckSquare, FiDollarSign, FiGrid, FiShield, FiLayout, FiMapPin, FiSliders, FiUsers, FiZap } from "react-icons/fi";
+import { FiChevronDown, FiChevronLeft, FiChevronRight, FiSettings, FiX, FiActivity, FiBarChart2, FiBell, FiCalendar, FiCheckSquare, FiDollarSign, FiFileText, FiGrid, FiShield, FiLayout, FiMapPin, FiSliders, FiUsers, FiZap } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { useTranslation } from "react-i18next";
 
@@ -33,6 +33,7 @@ export const adminNavGroups: AdminNavGroup[] = [
   { id: "content", path: PATHS.ADMIN_CONTENT, label: "Quản lý nội dung", english: "Content management", icon: FiLayout, description: "Tổ chức nội dung hiển thị trên nền tảng HaloTicket.", items: [
     { path: PATHS.ADMIN_HOMEPAGE_CONTENT, label: "Nội dung & Ads", english: "Content & Advertising", icon: FiLayout, description: "Quản lý nội dung trang chủ và banner." },
     { path: PATHS.ADMIN_EVENT_CATEGORIES, label: "Danh mục sự kiện", english: "Event categories", icon: FiGrid, description: "Thêm, sắp xếp, ẩn hiện các danh mục sự kiện." },
+    { path: PATHS.ADMIN_BLOG, label: "Quản lý bài viết", english: "Post management", icon: FiFileText, description: "Quản lý nội dung và kiểm duyệt bài viết Blog." },
   ] },
   { id: "ai", path: PATHS.ADMIN_AI, label: "AI hỗ trợ quản trị", english: "AI administration support", icon: FiZap, description: "Tra cứu, phát hiện bất thường và đề xuất dựa trên dữ liệu.", items: [
     { path: PATHS.ADMIN_AI_ANALYTICS, label: "Phân tích & đề xuất", english: "Analysis & recommendations", icon: FiBarChart2, description: "Phân tích câu hỏi quản trị và xem gợi ý có nguồn đối chiếu." },
@@ -50,7 +51,7 @@ export const adminNavGroups: AdminNavGroup[] = [
 export function resolveAdminNavigation(pathname: string) {
   for (const group of adminNavGroups) {
     if (group.items.length > 1 && pathname === group.path) return { group, item: { path: group.path, label: group.label, english: group.english, icon: group.icon, description: group.description }, eventId: undefined, isGroup: true };
-    const item = group.items.find(({ path }) => pathname === path || ([PATHS.ADMIN_EVENTS_APPROVAL, PATHS.ADMIN_EVENT_REPORTS].includes(path) && pathname.startsWith(`${path}/`)));
+    const item = group.items.find(({ path }) => pathname === path || ([PATHS.ADMIN_EVENTS_APPROVAL, PATHS.ADMIN_EVENT_REPORTS, PATHS.ADMIN_BLOG].includes(path) && pathname.startsWith(`${path}/`)));
     if (!item) continue;
     const rawId = [PATHS.ADMIN_EVENTS_APPROVAL, PATHS.ADMIN_EVENT_REPORTS].includes(item.path) && pathname.startsWith(`${item.path}/`) ? pathname.slice(item.path.length + 1).split("/")[0] : undefined;
     let eventId = rawId;

@@ -34,6 +34,7 @@ export function AdminConfirmModal({ title, subtitle, confirmText = "Xác nhận"
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-[9998] bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in duration-150 motion-reduce:animate-none" />
         <AlertDialog.Content
+          data-dashboard-surface="elevated"
           ref={contentRef}
           tabIndex={-1}
           onEscapeKeyDown={(event) => { if (!canClose) event.preventDefault(); }}

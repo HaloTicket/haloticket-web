@@ -115,7 +115,7 @@ export function LanguageSwitcher({ className, direction = "auto" }: LanguageSwit
             : "opacity-0 pointer-events-none -translate-y-1 scale-95 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:scale-100"
         }`}
       >
-        <div className="app-bg-card border border-slate-200 dark:border-slate-800 rounded-xl p-1.5 shadow-xl space-y-1 animate-in zoom-in-95">
+        <div data-dashboard-surface="elevated" className="app-bg-card border border-slate-200 dark:border-slate-800 rounded-xl p-1.5 shadow-xl space-y-1 animate-in zoom-in-95">
           <button
             type="button"
             onClick={() => {

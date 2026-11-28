@@ -132,6 +132,12 @@ export const EventManageSidebar: React.FC<EventManageSidebarProps> = ({
           visible: myRole === "OWNER" || isManager,
         },
         {
+          label: t("Bài viết"),
+          path: PATHS.EVENT_MANAGE_POSTS(eventId!),
+          icon: <FiFileText className="w-4.5 h-4.5 shrink-0" />,
+          visible: isFullAccess,
+        },
+        {
           label: t("Voucher"),
           path: `/organizer/events/${eventId}/manage/vouchers`,
           icon: <FiTag className="w-4.5 h-4.5 shrink-0" />,
@@ -149,6 +155,7 @@ export const EventManageSidebar: React.FC<EventManageSidebarProps> = ({
   return (
     <>
       <aside
+        data-dashboard-surface="brand-sidebar"
         className={`fixed lg:sticky top-0 left-0 z-40 h-screen isolate bg-[#eef5ff] dark:bg-[#0b0f17] border-r border-blue-200/70 dark:border-white/10 flex flex-col transition-all duration-300 ${isCollapsed ? "w-20" : "w-64"
           } ${isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
@@ -246,11 +253,14 @@ export const EventManageSidebar: React.FC<EventManageSidebarProps> = ({
                   )}
                   <div className="space-y-1">
                     {group.items.map((item) => {
-                      const isActive = location.pathname === item.path;
+                      const isActive =
+                        location.pathname === item.path ||
+                        location.pathname.startsWith(`${item.path}/`);
                       return (
                         <Link
                           key={item.path}
                           to={item.path}
+                          aria-current={isActive ? "page" : undefined}
                           onClick={onCloseSidebar}
                           title={isCollapsed ? item.label : undefined}
                           className={`flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isCollapsed ? "justify-center px-0" : ""
@@ -272,7 +282,7 @@ export const EventManageSidebar: React.FC<EventManageSidebarProps> = ({
         </div>
 
         {/* Chuyển ngôn ngữ ở chân sidebar */}
-        <div className={`relative z-20 shrink-0 px-3.5 py-3 border-t border-blue-300/60 dark:border-white/10 bg-gradient-to-b from-[#b3d2fe] to-[#c7dffe] dark:from-[#0a0f1b] dark:to-[#080d17] flex items-center ${isCollapsed ? "justify-center" : "justify-between"}`}>
+        <div data-dashboard-surface="sidebar-footer" className={`relative z-20 shrink-0 px-3.5 py-3 border-t border-blue-300/60 dark:border-white/10 bg-gradient-to-b from-[#b3d2fe] to-[#c7dffe] dark:from-[#0a0f1b] dark:to-[#080d17] flex items-center ${isCollapsed ? "justify-center" : "justify-between"}`}>
           {!isCollapsed && <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{t("Ngôn ngữ")}</span>}
           <LanguageSwitcher direction="up" />
         </div>

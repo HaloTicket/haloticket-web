@@ -9,6 +9,7 @@ export type NotificationRole = "customer" | "organizer" | "admin";
 type Notice = Pick<NotificationItem, "type" | "message" | "variablesJson">;
 
 const PLAIN_CODE = /^[A-Za-z0-9_-]{1,100}$/;
+const PLAIN_SLUG = /^[A-Za-z0-9_-]{1,160}$/;
 const SAGA_ID = /Mã lời mời: ([a-f0-9-]{36})/i;
 const ADMIN_EVENT_REF = /EV_[a-zA-Z0-9_-]+/;
 
@@ -30,10 +31,15 @@ function variablesOf(notice: Notice): Record<string, unknown> {
   return {};
 }
 
+/** Đọc một mã hoặc slug thuần túy từ `variablesJson`, từ chối mọi giá trị chứa đường dẫn hoặc ký tự lạ. */
+function plainField(notice: Notice, key: string, pattern = PLAIN_CODE): string | null {
+  const value = variablesOf(notice)[key];
+  return typeof value === "string" && pattern.test(value) ? value : null;
+}
+
 /** Mã đặt vé trong thông báo, chỉ nhận khi đó là mã thuần túy (không bao giờ là đường dẫn hay địa chỉ). */
 function bookingCodeOf(notice: Notice): string | null {
-  const code = variablesOf(notice).bookingCode;
-  return typeof code === "string" && PLAIN_CODE.test(code) ? code : null;
+  return plainField(notice, "bookingCode");
 }
 
 /**
@@ -46,6 +52,10 @@ function adminTarget(notice: Notice): string | null {
   // khoản thanh toán cần người xử lý (thanh toán trễ, vé không phát hành được): trang đối soát liệt kê khoản này
   if (type === "PAYMENT_EXCEPTION") return PATHS.ADMIN_RECONCILIATION;
   if (type === "NEW_EVENT_APPROVAL" || type === "EVENT_UPDATED") return PATHS.ADMIN_EVENTS_APPROVAL;
+  if (type === "BLOG_SUBMITTED") {
+    const revisionId = plainField(notice, "revisionId");
+    return revisionId ? PATHS.ADMIN_BLOG_MODERATION_DETAIL(revisionId) : PATHS.ADMIN_BLOG_MODERATION;
+  }
   if (type.includes("PAYOUT")) return PATHS.ADMIN_FINANCE;
   return null;
 }
@@ -74,6 +84,14 @@ export function notificationTarget(notice: Notice, role: NotificationRole): stri
   }
   if (type === "PAYOUT_APPROVED" || type === "PAYOUT_REQUESTED") return PATHS.REPORTS;
   if (type === "EVENT_APPROVED" || type === "EVENT_UPDATE_APPROVED" || type === "EVENT_REJECTED") return eventTargetOfNotification(notice);
+  if (type === "BLOG_APPROVED") {
+    const slug = plainField(notice, "slug", PLAIN_SLUG);
+    return slug ? PATHS.BLOG_DETAIL(slug) : PATHS.ORGANIZER_POSTS;
+  }
+  if (type === "BLOG_REJECTED" || type === "BLOG_UNPUBLISHED") {
+    const postId = plainField(notice, "postId");
+    return postId ? PATHS.ORGANIZER_POST_EDIT(postId) : PATHS.ORGANIZER_POSTS;
+  }
   if (type === "TICKETS_ISSUED" || type === "TICKET_ISSUED") {
     const code = bookingCodeOf(notice);
     return code ? PATHS.ORDER_DETAIL(encodeURIComponent(code)) : PATHS.MY_TICKETS;

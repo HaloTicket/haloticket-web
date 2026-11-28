@@ -64,7 +64,7 @@ export const EventManageLayout: React.FC = () => {
   }, [eventId, subject]);
 
   return (
-    <div className="min-h-screen flex app-bg-page transition-colors duration-300 font-sans antialiased">
+    <div data-dashboard-shell="" className="min-h-screen flex app-bg-page transition-colors duration-300 font-sans antialiased">
       {/* Left Sidebar Navigation */}
       <EventManageSidebar
         eventData={eventData}
