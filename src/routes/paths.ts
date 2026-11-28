@@ -2,6 +2,9 @@ export const PATHS = {
   HOME: "/",
   EVENTS: "/events",
   SEARCH: "/search",
+  BLOG: "/blog",
+  /** Đường dẫn trang đọc chi tiết một bài viết Blog theo slug. */
+  BLOG_DETAIL: (slug: string) => `/blog/${encodeURIComponent(slug)}`,
   /** Đường dẫn trang chi tiết sự kiện theo mã sự kiện. */
   EVENT_DETAIL: (id: string | number) => `/events/${id}`,
   /** Đường dẫn bước chọn vé của một sự kiện. */

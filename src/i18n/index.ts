@@ -9,6 +9,7 @@ import ticketsVietnamese from './locales/tickets.vi.json';
 import aiEnglish from './locales/ai.en.json';
 import aiVietnamese from './locales/ai.vi.json';
 import financeEnglish from './locales/finance.en.json';
+import blogEnglish from './locales/blog.en.json';
 
 /** Ngôn ngữ giao diện được hỗ trợ. */
 export type Language = 'vi' | 'en';
@@ -18,7 +19,7 @@ export function getInitialLanguage(): Language {
   catch { return 'vi'; }
 }
 
-const english = { ...publicEnglish, ...managementEnglish, ...invitationEnglish, ...ticketsEnglish, ...aiEnglish, ...financeEnglish };
+const english = { ...publicEnglish, ...managementEnglish, ...invitationEnglish, ...ticketsEnglish, ...aiEnglish, ...financeEnglish, ...blogEnglish };
 const vietnamese = {
   ...Object.fromEntries(Object.keys(english).map(key => [key, key])),
   ...invitationVietnamese,
