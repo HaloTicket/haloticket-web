@@ -2,7 +2,7 @@ import { useId, useRef, type PointerEvent as ReactPointerEvent, type ReactNode }
 import { AlertCircle, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Filter, Loader2, MoreHorizontal, RefreshCw, X } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 
-export function AdminBlogRowMenu({ children }: { children: ReactNode }) {
+export function BlogRowMenu({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
@@ -10,10 +10,10 @@ export function AdminBlogRowMenu({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <button type="button" ref={trigger} popoverTarget={id} className="admin-blog-icon" aria-label={t("Thao tác khác")}>
+      <button type="button" ref={trigger} popoverTarget={id} className="blog-management-icon" aria-label={t("Thao tác khác")}>
         <MoreHorizontal size={16} aria-hidden="true" />
       </button>
-      <div id={id} ref={menu} popover="auto" className="admin-blog-panel fixed inset-auto m-0 w-56 max-w-[calc(100vw-1rem)] p-1.5 text-sm app-text-main"
+      <div id={id} ref={menu} popover="auto" className="blog-management-panel fixed inset-auto m-0 w-56 max-w-[calc(100vw-1rem)] p-1.5 text-sm app-text-main"
         onToggle={(event) => {
           if (event.newState !== "open" || !trigger.current) return;
           const panel = event.currentTarget;
@@ -32,21 +32,21 @@ export function AdminBlogRowMenu({ children }: { children: ReactNode }) {
   );
 }
 
-export function AdminBlogRefresh({ loading, disabled, onRefresh }: {
+export function BlogRefresh({ loading, disabled, onRefresh }: {
   loading: boolean;
   disabled?: boolean;
   onRefresh: () => void;
 }) {
   const { t } = useTranslation();
   return (
-    <button type="button" className="admin-blog-control admin-blog-button" disabled={loading || disabled} onClick={onRefresh}>
+    <button type="button" className="blog-management-control blog-management-button" disabled={loading || disabled} onClick={onRefresh}>
       <RefreshCw size={15} className={loading ? "motion-safe:animate-spin" : ""} aria-hidden="true" />
       {t("Làm mới")}
     </button>
   );
 }
 
-export function AdminBlogTableState({ columns, loading, error, title, children }: {
+export function BlogTableState({ columns, loading, error, title, children }: {
   columns: number;
   loading?: boolean;
   error?: string | null;
@@ -58,8 +58,8 @@ export function AdminBlogTableState({ columns, loading, error, title, children }
   return (
     <tr>
       <td colSpan={columns}>
-        <div className="admin-blog-table-state" role={error ? "alert" : "status"}>
-          <span className={`grid size-10 place-items-center rounded-xl ${error ? "bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-300" : "bg-blue-50 text-brand-primary dark:bg-blue-950/50"}`}>
+        <div className="blog-management-table-state" role={error ? "alert" : "status"}>
+          <span data-blog-tone={error ? "error" : "info"} className={`grid size-10 place-items-center rounded-xl ${error ? "bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-300" : "bg-blue-50 text-brand-primary dark:bg-blue-950/50"}`}>
             <Icon size={21} aria-hidden="true" className={loading ? "motion-safe:animate-spin" : ""} />
           </span>
           <span className="font-bold">{loading ? t("Đang tải") : error || title}</span>
@@ -70,7 +70,7 @@ export function AdminBlogTableState({ columns, loading, error, title, children }
   );
 }
 
-export function AdminBlogPagination({ page, size, total, onPage, onSize, itemsLabel }: {
+export function BlogPagination({ page, size, total, onPage, onSize, itemsLabel }: {
   page: number;
   size: number;
   total: number;
@@ -94,24 +94,24 @@ export function AdminBlogPagination({ page, size, total, onPage, onSize, itemsLa
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <label className="flex items-center gap-2">
           {t("Số bản ghi/trang")}
-          <select className="admin-blog-control min-w-16" value={size} onChange={(event) => onSize(Number(event.target.value))}>
+          <select className="blog-management-control min-w-16" value={size} onChange={(event) => onSize(Number(event.target.value))}>
             {[5, 10, 20, 50].map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
         <div className="flex flex-wrap gap-1">
-          <button type="button" className="admin-blog-icon" aria-label={t("Trang trước")} disabled={page === 0} onClick={() => onPage(page - 1)}><ChevronLeft size={16} /></button>
+          <button type="button" className="blog-management-icon" aria-label={t("Trang trước")} disabled={page === 0} onClick={() => onPage(page - 1)}><ChevronLeft size={16} /></button>
           {Array.from({ length: Math.min(pageCount, 5) }, (_, index) => firstPage + index).map((value) => (
-            <button key={value} type="button" className={`admin-blog-icon ${value === page ? "admin-blog-selected" : "admin-blog-page"}`}
+            <button key={value} type="button" className={`blog-management-icon ${value === page ? "blog-management-selected" : "blog-management-page"}`}
               aria-current={value === page ? "page" : undefined} onClick={() => onPage(value)}>{value + 1}</button>
           ))}
-          <button type="button" className="admin-blog-icon" aria-label={t("Trang sau")} disabled={page + 1 >= pageCount} onClick={() => onPage(page + 1)}><ChevronRight size={16} /></button>
+          <button type="button" className="blog-management-icon" aria-label={t("Trang sau")} disabled={page + 1 >= pageCount} onClick={() => onPage(page + 1)}><ChevronRight size={16} /></button>
         </div>
       </div>
     </div>
   );
 }
 
-export function AdminBlogSortHeader({ children, direction, onSort, className, resizeHandle }: {
+export function BlogSortHeader({ children, direction, onSort, className, resizeHandle }: {
   children: string;
   direction?: "asc" | "desc";
   onSort: () => void;
@@ -129,7 +129,7 @@ export function AdminBlogSortHeader({ children, direction, onSort, className, re
   );
 }
 
-export function AdminBlogColGroup({ widths }: { widths: number[] | null }) {
+export function BlogColGroup({ widths }: { widths: number[] | null }) {
   if (!widths) return null;
   return (
     <colgroup>
@@ -140,7 +140,7 @@ export function AdminBlogColGroup({ widths }: { widths: number[] | null }) {
   );
 }
 
-export function AdminBlogFilterButton({
+export function BlogFilterButton({
   open,
   activeCount = 0,
   controlsId,
@@ -158,7 +158,7 @@ export function AdminBlogFilterButton({
       aria-expanded={open}
       aria-controls={controlsId}
       data-filter-active={activeCount > 0}
-      className={`admin-blog-control admin-blog-button ${activeCount > 0 ? "border-brand-primary text-brand-primary" : ""}`}
+      className={`blog-management-control blog-management-button ${activeCount > 0 ? "border-brand-primary text-brand-primary" : ""}`}
       onClick={onToggle}
     >
       <Filter size={15} aria-hidden="true" />
@@ -172,7 +172,7 @@ export function AdminBlogFilterButton({
   );
 }
 
-export function AdminBlogDateRangePanel({
+export function BlogDateRangePanel({
   id,
   open,
   fromDate,
@@ -193,7 +193,7 @@ export function AdminBlogDateRangePanel({
 }) {
   const { t } = useTranslation();
   return (
-    <div id={id} hidden={!open} className="admin-blog-advanced-filters admin-blog-date-filters">
+    <div id={id} hidden={!open} className="blog-management-advanced-filters blog-management-date-filters">
       {label && (
         <span className="inline-flex items-center gap-1.5 self-center text-xs app-text-muted">
           <Calendar size={14} aria-hidden="true" />
@@ -208,7 +208,7 @@ export function AdminBlogDateRangePanel({
           max={toDate || undefined}
           aria-label={t("Từ ngày")}
           onChange={(e) => onFromChange(e.target.value)}
-          className="admin-blog-control"
+          className="blog-management-control"
         />
       </label>
       <label className="flex flex-col gap-1 text-xs app-text-muted">
@@ -219,14 +219,14 @@ export function AdminBlogDateRangePanel({
           min={fromDate || undefined}
           aria-label={t("Đến ngày")}
           onChange={(e) => onToChange(e.target.value)}
-          className="admin-blog-control"
+          className="blog-management-control"
         />
       </label>
       {(fromDate || toDate) && onClear && (
         <button
           type="button"
           onClick={onClear}
-          className="admin-blog-control admin-blog-button app-text-muted hover:text-rose-600"
+          className="blog-management-control blog-management-button app-text-muted hover:text-rose-600"
         >
           <X size={14} aria-hidden="true" />
           <span>{t("Xóa ngày")}</span>
@@ -236,7 +236,7 @@ export function AdminBlogDateRangePanel({
   );
 }
 
-export function AdminBlogResizeHandle({
+export function BlogResizeHandle({
   label,
   resizing,
   onPointerDown,
@@ -258,7 +258,7 @@ export function AdminBlogResizeHandle({
       tabIndex={0}
       data-resizing={resizing ? "true" : undefined}
       title={t("Thay đổi độ rộng cột {{column}} — Nhấn đúp để đặt lại", { column: label })}
-      className="admin-blog-col-resizer"
+      className="blog-management-col-resizer"
       onPointerDown={onPointerDown}
       onDoubleClick={(e) => {
         e.stopPropagation();

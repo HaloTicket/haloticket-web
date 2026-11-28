@@ -39,26 +39,27 @@ import { AdminModal } from "@/components/admin/AdminModal";
 import { BlogStatusBadge } from "@/components/blog/management/BlogStatusBadge";
 import { BlogPreviewModal } from "@/components/blog/management/BlogPreviewModal";
 import {
-  AdminBlogColGroup,
-  AdminBlogDateRangePanel,
-  AdminBlogFilterButton,
-  AdminBlogPagination,
-  AdminBlogRefresh,
-  AdminBlogResizeHandle,
-  AdminBlogRowMenu,
-  AdminBlogSortHeader,
-  AdminBlogTableState,
-} from "./AdminBlogTable";
-import { useResizableColumns } from "./useAdminBlogTable";
+  BlogColGroup,
+  BlogDateRangePanel,
+  BlogFilterButton,
+  BlogPagination,
+  BlogRefresh,
+  BlogResizeHandle,
+  BlogRowMenu,
+  BlogSortHeader,
+  BlogTableState,
+} from "@/components/blog/management/BlogManagementTable";
+import { useResizableColumns } from "@/components/blog/management/useResizableColumns";
 import { BlogRejectionDialog } from "@/components/blog/management/BlogRejectionDialog";
 import { AdminBlogModerationDecision, type BlogDecision } from "./AdminBlogModerationDecision";
+import { FilterChipGroup } from "@/components/common/FilterChip";
 
 const statusFilters = [
-  { value: "all", label: "Tất cả", metric: "total", tone: "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-200" },
-  { value: "published", label: "Đã xuất bản", metric: "published", tone: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/45 dark:text-emerald-200" },
-  { value: "draft", label: "Bản nháp", metric: "draft", tone: "admin-blog-pill-neutral" },
-  { value: "pending", label: "Chờ kiểm duyệt", metric: "pendingReview", tone: "bg-amber-50 text-amber-900 dark:bg-amber-950/45 dark:text-amber-200" },
-  { value: "unpublished", label: "Đã gỡ", metric: "unpublished", tone: "bg-rose-50 text-rose-800 dark:bg-rose-950/45 dark:text-rose-200" },
+  { value: "all", label: "Tất cả", metric: "total", showDot: false },
+  { value: "published", label: "Đã xuất bản", metric: "published", semanticColor: "success" },
+  { value: "draft", label: "Bản nháp", metric: "draft", semanticColor: "draft" },
+  { value: "pending", label: "Chờ kiểm duyệt", metric: "pendingReview", semanticColor: "pending" },
+  { value: "unpublished", label: "Đã gỡ", metric: "unpublished", semanticColor: "failure" },
 ] as const;
 
 const postStatusLabels: Record<BlogPostStatus, string> = {
@@ -365,46 +366,46 @@ export const AdminBlogPostsPage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <section className="admin-blog-panel admin-blog-filter-panel space-y-2">
+      <section className="blog-management-panel blog-management-filter-panel space-y-2">
         <form
-          className="admin-blog-post-filters"
+          className="blog-management-post-filters"
           onSubmit={(event) => {
             event.preventDefault();
             setSearchQuery(searchInput.trim());
             setPage(0);
           }}
         >
-          <label className="admin-blog-post-search relative min-w-0">
+          <label className="blog-management-post-search relative min-w-0">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 app-text-muted" aria-hidden="true" />
             <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)}
               aria-label={t("Tìm theo tiêu đề, nội dung...")} placeholder={t("Tìm theo tiêu đề, nội dung...")}
-              className="admin-blog-control w-full !pl-9" />
+              className="blog-management-control w-full !pl-9" />
           </label>
-          <select aria-label={t("Lọc theo nguồn bài viết")} className="admin-blog-control min-w-0" value={authorTypeFilter}
+          <select aria-label={t("Lọc theo nguồn bài viết")} className="blog-management-control min-w-0" value={authorTypeFilter}
             onChange={(event) => { setAuthorTypeFilter(event.target.value as BlogAuthorType | ""); setPage(0); }}>
             <option value="">{t("Nguồn: Tất cả")}</option>
             <option value="ADMIN">{t("Chính thức HaloTicket")}</option>
             <option value="ORGANIZER">{t("Ban tổ chức (BTC)")}</option>
           </select>
-          <select aria-label={t("Lọc theo danh mục")} className="admin-blog-control min-w-0" value={categoryFilter}
+          <select aria-label={t("Lọc theo danh mục")} className="blog-management-control min-w-0" value={categoryFilter}
             onChange={(event) => { setCategoryFilter(event.target.value); setPage(0); }}>
             <option value="">{t("Danh mục: Tất cả")}</option>
             {categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}
             <option value={BLOG_OTHER_ID}>{t("Khác")}</option>
           </select>
-          <div className="admin-blog-filter-actions flex flex-wrap gap-1.5">
-            <AdminBlogFilterButton
+          <div className="blog-management-filter-actions flex flex-wrap gap-1.5">
+            <BlogFilterButton
               open={advancedFilters}
               activeCount={dateFilterCount}
-              controlsId="admin-blog-extra-filters"
+              controlsId="blog-management-extra-filters"
               onToggle={() => setAdvancedFilters((open) => !open)}
             />
-            <button type="button" onClick={resetFilters} className="admin-blog-control admin-blog-button text-brand-primary">
+            <button type="button" onClick={resetFilters} className="blog-management-control blog-management-button text-brand-primary">
               <RefreshCw size={15} aria-hidden="true" />{t("Đặt lại")}
             </button>
           </div>
-          <AdminBlogDateRangePanel
-            id="admin-blog-extra-filters"
+          <BlogDateRangePanel
+            id="blog-management-extra-filters"
             open={advancedFilters}
             fromDate={fromDate}
             toDate={toDate}
@@ -415,71 +416,69 @@ export const AdminBlogPostsPage: React.FC = () => {
           />
         </form>
 
-        <div role="group" aria-label={t("Lọc theo trạng thái")} className="flex flex-wrap gap-1.5 border-t app-border pt-2">
-          {statusFilters.map(({ value, label, metric, tone }) => (
-            <button key={value} type="button" aria-pressed={statusFilter === value}
-              className={`admin-blog-pill ${tone}`} onClick={() => { setStatusFilter(value); setPage(0); }}>
-              {t(label)}
-              {stats && <span className="admin-blog-pill-count">{formatNumber.format(stats[metric])}</span>}
-            </button>
-          ))}
-        </div>
+        <FilterChipGroup label={t("Lọc theo trạng thái")} value={statusFilter}
+          className="border-t app-border pt-2"
+          onChange={(value) => { setStatusFilter(value); setPage(0); }}
+          options={statusFilters.map(({ value, label, metric, ...visual }) => ({
+            value, label: t(label), count: stats ? formatNumber.format(stats[metric]) : undefined,
+            reserveCount: !stats, ...visual,
+          }))} />
       </section>
 
-      <section className="admin-blog-panel space-y-2.5 p-3">
+      <section className="blog-management-panel space-y-2.5 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight sm:text-lg">
             <FileText className="size-5 text-brand-primary" aria-hidden="true" />{t("Danh sách bài viết")} ({formatNumber.format(total)})
           </h2>
           <div className="flex flex-wrap gap-2">
-            <AdminBlogRefresh loading={loading} onRefresh={refreshTable} />
+            <BlogRefresh loading={loading} onRefresh={refreshTable} />
             <button type="button" onClick={() => void exportPosts()} disabled={loading || exporting || !total || !!error}
-              className="admin-blog-control admin-blog-button">
+              className="blog-management-control blog-management-button">
               {exporting ? <Loader2 className="size-4 motion-safe:animate-spin" /> : <Download size={15} aria-hidden="true" />}
               {t("Xuất Excel")}
             </button>
           </div>
         </div>
 
-        <div className="admin-blog-table-scroll" role="region" aria-label={t("Danh sách bài viết")} tabIndex={0}>
-          <table ref={tableRef} style={tableStyle} className={`admin-blog-table ${tableClassName}`} aria-busy={loading}>
-            <AdminBlogColGroup widths={widths} />
+        <div className="blog-management-table-scroll" role="region" aria-label={t("Danh sách bài viết")} tabIndex={0}>
+          <table ref={tableRef} style={tableStyle} className={`blog-management-table ${tableClassName}`} aria-busy={loading}>
+            <BlogColGroup widths={widths} />
             <thead>
               <tr>
                 <th scope="col" className="w-10 text-center">
                   {t("STT")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(0, t("STT"))} />
+                  <BlogResizeHandle {...resizeHandleProps(0, t("STT"))} />
                 </th>
-                <AdminBlogSortHeader
+                <BlogSortHeader
                   direction={sortColumn === "title" ? direction : undefined}
                   onSort={() => sortBy("title")}
-                  resizeHandle={<AdminBlogResizeHandle {...resizeHandleProps(1, t("Tiêu đề bài viết"))} />}
+                  resizeHandle={<BlogResizeHandle {...resizeHandleProps(1, t("Tiêu đề bài viết"))} />}
                 >
                   {t("Tiêu đề bài viết")}
-                </AdminBlogSortHeader>
+                </BlogSortHeader>
                 <th scope="col" className="min-w-24">
                   {t("Tác giả")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(2, t("Tác giả"))} />
+                  <BlogResizeHandle {...resizeHandleProps(2, t("Tác giả"))} />
                 </th>
                 <th scope="col">
                   {t("Danh mục")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(3, t("Danh mục"))} />
+                  <BlogResizeHandle {...resizeHandleProps(3, t("Danh mục"))} />
                 </th>
                 <th scope="col">
                   {t("Trạng thái")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(4, t("Trạng thái"))} />
+                  <BlogResizeHandle {...resizeHandleProps(4, t("Trạng thái"))} />
                 </th>
                 <th scope="col" className="whitespace-nowrap text-right">
                   {t("Lượt đọc")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(5, t("Lượt đọc"))} />
+                  <BlogResizeHandle {...resizeHandleProps(5, t("Lượt đọc"))} />
                 </th>
-                <AdminBlogSortHeader
+                <BlogSortHeader
                   direction={sortColumn === "updated" ? direction : undefined}
                   onSort={() => sortBy("updated")}
-                  resizeHandle={<AdminBlogResizeHandle {...resizeHandleProps(6, t("Cập nhật"))} />}
+                  resizeHandle={<BlogResizeHandle {...resizeHandleProps(6, t("Cập nhật"))} />}
                 >
                   {t("Cập nhật")}
-                </AdminBlogSortHeader>
+                </BlogSortHeader>
                 <th scope="col" className="text-center">
                   {t("Thao tác")}
                 </th>
@@ -487,16 +486,16 @@ export const AdminBlogPostsPage: React.FC = () => {
             </thead>
             <tbody>
               {loading || error || posts.length === 0 ? (
-                <AdminBlogTableState columns={8} loading={loading} error={error}
+                <BlogTableState columns={8} loading={loading} error={error}
                   title={t(hasFilters ? "Không có bài viết nào phù hợp" : "Chưa có bài viết nào")}>
                   {error ? (
-                    <button type="button" onClick={refreshTable} className="admin-blog-control admin-blog-button">{t("Thử lại")}</button>
+                    <button type="button" onClick={refreshTable} className="blog-management-control blog-management-button">{t("Thử lại")}</button>
                   ) : !loading && !hasFilters && (
-                    <Link to={PATHS.ADMIN_BLOG_POST_NEW} className="admin-blog-control admin-blog-button">
+                    <Link to={PATHS.ADMIN_BLOG_POST_NEW} className="blog-management-control blog-management-button">
                       <Plus size={15} aria-hidden="true" />{t("Tạo bài viết đầu tiên")}
                     </Link>
                   )}
-                </AdminBlogTableState>
+                </BlogTableState>
               ) : posts.map((post, index) => {
                 const rev = post.latestRevision;
                 const actions = getAdminPostActions(post);
@@ -505,7 +504,7 @@ export const AdminBlogPostsPage: React.FC = () => {
                 const hasSeparatePublished = !!post.publishedRevisionId && post.publishedRevisionId !== rev.id;
                 const canDetach = Boolean(rev.categoryId || rev.tagIds.length || hasSeparatePublished);
                 return (
-                  <tr key={post.id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/15">
+                  <tr key={post.id} data-blog-data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/15">
                     <td className="text-center font-semibold tabular-nums">{page * size + index + 1}</td>
                     <td className="w-[29%] min-w-44 max-w-sm">
                       <div className="flex items-center gap-1.5">
@@ -518,14 +517,14 @@ export const AdminBlogPostsPage: React.FC = () => {
                     </td>
                     <td className="max-w-32 break-words">{name}</td>
                     <td>
-                      <span className="inline-flex max-w-40 items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-200">
+                      <span data-blog-tone="info" className="inline-flex max-w-40 items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-200">
                         <Tag size={13} className="shrink-0" aria-hidden="true" />
                         <span className="truncate" title={categoryName}>{categoryName}</span>
                       </span>
                     </td>
                     <td>
                       {rev.status === "PENDING_REVIEW" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                        <span data-blog-tone="warning" className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
                           <Hourglass size={13} aria-hidden="true" />{t("Chờ kiểm duyệt")}
                         </span>
                       ) : <BlogStatusBadge postStatus={post.status} revisionStatus={rev.status} showIcon />}
@@ -534,38 +533,38 @@ export const AdminBlogPostsPage: React.FC = () => {
                     <td className="whitespace-nowrap text-xs">{formatTime(post.updatedAt)}</td>
                     <td>
                       <div className="flex justify-end gap-1.5">
-                        <button type="button" onClick={() => void openPreview(post)} className="admin-blog-icon text-brand-primary" title={t("Xem trước")} aria-label={t("Xem trước")}>
+                        <button type="button" onClick={() => void openPreview(post)} className="blog-management-icon text-brand-primary" title={t("Xem trước")} aria-label={t("Xem trước")}>
                           <Eye size={16} aria-hidden="true" />
                         </button>
                         {actions.canEditOfficial && (
-                          <Link to={PATHS.ADMIN_BLOG_POST_EDIT(post.id)} className="admin-blog-icon text-brand-primary" title={t("Sửa")} aria-label={t("Sửa")}>
+                          <Link to={PATHS.ADMIN_BLOG_POST_EDIT(post.id)} className="blog-management-icon text-brand-primary" title={t("Sửa")} aria-label={t("Sửa")}>
                             <Edit3 size={16} aria-hidden="true" />
                           </Link>
                         )}
                         {(actions.canViewPublic || actions.canPublish || actions.canModerate || actions.canToggleFeatured || actions.canUnpublish || canDetach) && (
-                          <AdminBlogRowMenu>
-                              {actions.canViewPublic && <Link className="admin-blog-action" to={PATHS.BLOG_DETAIL(post.slug)} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />{t("Xem trên trang công khai")}</Link>}
-                              {actions.canPublish && <button type="button" className="admin-blog-action" onClick={() => setPublishTarget(post)}><Sparkles size={15} />{t(post.status === "UNPUBLISHED" ? "Khôi phục" : "Xuất bản")}</button>}
+                          <BlogRowMenu>
+                              {actions.canViewPublic && <Link className="blog-management-action" to={PATHS.BLOG_DETAIL(post.slug)} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />{t("Xem trên trang công khai")}</Link>}
+                              {actions.canPublish && <button type="button" className="blog-management-action" onClick={() => setPublishTarget(post)}><Sparkles size={15} />{t(post.status === "UNPUBLISHED" ? "Khôi phục" : "Xuất bản")}</button>}
                               {actions.canModerate && (
                                 <>
-                                  <Link className="admin-blog-action" to={PATHS.ADMIN_BLOG_MODERATION_DETAIL(rev.id)}><CheckCircle2 size={15} aria-hidden="true" />{t("Kiểm duyệt")}</Link>
-                                  <button type="button" className="admin-blog-action" onClick={() => setDecision({
+                                  <Link className="blog-management-action" to={PATHS.ADMIN_BLOG_MODERATION_DETAIL(rev.id)}><CheckCircle2 size={15} aria-hidden="true" />{t("Kiểm duyệt")}</Link>
+                                  <button type="button" className="blog-management-action" onClick={() => setDecision({
                                     revisionId: rev.id, version: rev.version, title: rev.title, approve: true,
                                     featuredRequested: rev.featuredRequested,
                                   })}><CheckCircle2 size={15} aria-hidden="true" />{t("Duyệt nhanh")}</button>
-                                  <button type="button" className="admin-blog-action text-rose-600 dark:text-rose-300" onClick={() => setDecision({
+                                  <button type="button" className="blog-management-action text-rose-600 dark:text-rose-300" onClick={() => setDecision({
                                     revisionId: rev.id, version: rev.version, title: rev.title, approve: false,
                                   })}><XCircle size={15} aria-hidden="true" />{t("Từ chối")}</button>
                                 </>
                               )}
-                              {actions.canToggleFeatured && <button type="button" className="admin-blog-action" onClick={() => setFeaturedTarget({ post, orderInput: post.featuredOrder == null ? "" : String(post.featuredOrder) })}><Star size={15} />{t("Nổi bật")}</button>}
+                              {actions.canToggleFeatured && <button type="button" className="blog-management-action" onClick={() => setFeaturedTarget({ post, orderInput: post.featuredOrder == null ? "" : String(post.featuredOrder) })}><Star size={15} />{t("Nổi bật")}</button>}
                               {canDetach && (
-                                <button type="button" className="admin-blog-action" onClick={() => setDetachTarget({
+                                <button type="button" className="blog-management-action" onClick={() => setDetachTarget({
                                   post, category: Boolean(rev.categoryId), tags: rev.tagIds.length > 0,
                                 })}><Tag size={15} aria-hidden="true" />{t("Gỡ phân loại")}</button>
                               )}
-                              {actions.canUnpublish && <button type="button" className="admin-blog-action text-rose-600 dark:text-rose-300" onClick={() => setUnpublishTarget(post)}><EyeOff size={15} />{t("Ngừng công khai bài viết")}</button>}
-                          </AdminBlogRowMenu>
+                              {actions.canUnpublish && <button type="button" className="blog-management-action text-rose-600 dark:text-rose-300" onClick={() => setUnpublishTarget(post)}><EyeOff size={15} />{t("Ngừng công khai bài viết")}</button>}
+                          </BlogRowMenu>
                         )}
                       </div>
                     </td>
@@ -575,7 +574,7 @@ export const AdminBlogPostsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
-        {!loading && !error && <AdminBlogPagination page={page} size={size} total={total} onPage={setPage} itemsLabel={t("bài viết")}
+        {!loading && !error && <BlogPagination page={page} size={size} total={total} onPage={setPage} itemsLabel={t("bài viết")}
           onSize={(value) => { setSize(value); setPage(0); }} />}
       </section>
 
@@ -597,9 +596,9 @@ export const AdminBlogPostsPage: React.FC = () => {
               </label>
             </div>
             <div className="flex justify-end gap-2">
-              <button type="button" disabled={actionPending} className="admin-blog-control admin-blog-button" onClick={() => setDetachTarget(null)}>{t("Hủy")}</button>
+              <button type="button" disabled={actionPending} className="blog-management-control blog-management-button" onClick={() => setDetachTarget(null)}>{t("Hủy")}</button>
               <button type="submit" disabled={actionPending || (!detachTarget.category && !detachTarget.tags)}
-                className="admin-blog-control admin-blog-button admin-blog-selected">{t("Xác nhận gỡ")}</button>
+                className="blog-management-control blog-management-button blog-management-selected">{t("Xác nhận gỡ")}</button>
             </div>
           </form>
         </AdminModal>

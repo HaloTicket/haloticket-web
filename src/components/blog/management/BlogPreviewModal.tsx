@@ -179,7 +179,7 @@ export const BlogPreviewModal: React.FC<BlogPreviewModalProps> = ({
       aria-label={t("Xem trước bài viết")}
       className="fixed inset-0 z-[9990] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border app-border app-bg-page shadow-2xl">
+      <div data-dashboard-surface="elevated" className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border app-border app-bg-page shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b app-border app-bg-card px-5 py-3">
           <div>
             <h2 className="text-sm font-extrabold app-text-main">{t("Xem trước bài viết")}</h2>

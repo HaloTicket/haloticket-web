@@ -302,3 +302,19 @@ export function mapBlogErrorMessage(code: string | null, fallback: string): stri
       return fallback;
   }
 }
+
+/** Kiểm tra mốc thời gian ISO có nằm trong khoảng [fromDate, toDate] theo ngày địa phương (YYYY-MM-DD) hay không. */
+export function matchesDateRange(
+  isoDate: string | null | undefined,
+  fromDate: string,
+  toDate: string,
+): boolean {
+  if (!fromDate && !toDate) return true;
+  if (!isoDate) return false;
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return false;
+  const localDay = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
+  if (fromDate && localDay < fromDate) return false;
+  if (toDate && localDay > toDate) return false;
+  return true;
+}

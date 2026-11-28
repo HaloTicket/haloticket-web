@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 import { AdminBlogModerationDetailPage } from "@/features/admin/blog/AdminBlogModerationDetailPage";
+import { EventManagePostsPage } from "@/features/organizer/blog/EventManagePostsPage";
 import { OrganizerPostsPage } from "@/features/organizer/blog/OrganizerPostsPage";
 import { BlogEventSelector } from "@/components/blog/management/BlogEventSelector";
 import { blogManagementApi } from "@/services/blogManagementApi";
@@ -47,6 +48,8 @@ vi.mock("@/services/eventApi", () => ({
     getMyEvents: vi.fn(),
   },
 }));
+
+afterEach(cleanup);
 
 describe("Admin Moderation — Preview vs Published & Version-Checked Decisions", () => {
   beforeEach(() => {
@@ -223,6 +226,93 @@ describe("Cross-scope link state — EventManage scoping & BlogEventSelector loc
     expect(
       await screen.findByText(/Bạn không có quyền quản lý Blog cho một hoặc nhiều sự kiện/i),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    { path: "/organizer/my-posts", scope: undefined, heading: "Bài viết của tôi" },
+    { path: "/organizer/events/evt-42/manage/posts", scope: "evt-42", heading: "Bài viết sự kiện" },
+  ])("retains the table and pagination with an empty list at $path", async ({ path, scope, heading }) => {
+    vi.mocked(blogManagementApi.organizerListPosts).mockResolvedValue({
+      content: [], number: 0, size: 5, totalElements: 0, totalPages: 0, numberOfElements: 0, first: true, last: true, empty: true,
+    });
+    vi.mocked(blogManagementApi.organizerGetStats).mockResolvedValue({
+      total: 0, draft: 0, pendingReview: 0, published: 0, rejected: 0, unpublished: 0, totalViews: 0,
+    });
+
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/organizer/my-posts" element={<OrganizerPostsPage />} />
+          <Route path="/organizer/events/:eventId/manage/posts" element={<EventManagePostsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(await screen.findByText("Chưa có bài viết nào")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "STT" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Số bản ghi/trang" })).toHaveValue("5");
+    expect(Boolean(screen.queryByRole("combobox", { name: "Lọc theo sự kiện liên kết" }))).toBe(!scope);
+
+    const table = screen.getByRole("table");
+    const titleColumn = within(table).getByRole("columnheader", { name: /^Tiêu đề bài viết$/ });
+    const resizeHandle = within(titleColumn).getByRole("separator");
+    expect(table).not.toHaveClass("blog-management-table-resizable");
+    table.querySelectorAll("thead th").forEach((header) => {
+      vi.spyOn(header, "getBoundingClientRect").mockReturnValue({ width: 240 } as DOMRect);
+    });
+    fireEvent.keyDown(resizeHandle, { key: "ArrowRight" });
+    expect(table).toHaveClass("blog-management-table-resizable");
+    expect(table.querySelectorAll("col")).toHaveLength(scope ? 7 : 8);
+    const resizedWidths = Array.from(table.querySelectorAll("col"), (column) => Number.parseFloat((column as HTMLElement).style.width));
+    expect(resizedWidths[1]).toBe(256);
+    expect(resizedWidths[2]).toBe(224);
+    expect(resizedWidths.reduce((sum, width) => sum + width, 0)).toBe((scope ? 7 : 8) * 240);
+    fireEvent.doubleClick(resizeHandle);
+    expect(table).not.toHaveClass("blog-management-table-resizable");
+
+    for (let index = 0; index < 20; index += 1) {
+      fireEvent.keyDown(resizeHandle, { key: "ArrowLeft" });
+    }
+    const minTitleWidth = Array.from(table.querySelectorAll("col"), (column) => Number.parseFloat((column as HTMLElement).style.width))[1];
+    expect(minTitleWidth).toBe(176);
+
+    fireEvent.doubleClick(resizeHandle);
+    for (let index = 0; index < 20; index += 1) {
+      fireEvent.keyDown(resizeHandle, { key: "ArrowRight" });
+    }
+    const minimumWidths = Array.from(table.querySelectorAll("col"), (column) => Number.parseFloat((column as HTMLElement).style.width));
+    expect(minimumWidths[2]).toBe(scope ? 78 : 112);
+    expect(minimumWidths[1]).toBe(560);
+    expect(minimumWidths.reduce((sum, width) => sum + width, 0)).toBe((scope ? 7 : 8) * 240 + 320 - (240 - minimumWidths[2]));
+    fireEvent.doubleClick(resizeHandle);
+    expect(table).not.toHaveClass("blog-management-table-resizable");
+
+    const dateFilter = screen.getByRole("button", { name: "Bộ lọc" });
+    expect(dateFilter).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(dateFilter);
+    expect(dateFilter).toHaveAttribute("aria-expanded", "true");
+    fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-11-28" } });
+    await waitFor(() => expect(blogManagementApi.organizerListPosts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ eventId: scope, fromDate: "2026-11-01", toDate: "2026-11-28", page: 0 }),
+    ));
+    fireEvent.click(screen.getByRole("button", { name: "Xóa ngày" }));
+    await waitFor(() => expect(blogManagementApi.organizerListPosts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ eventId: scope, fromDate: undefined, toDate: undefined }),
+    ));
+
+
+    fireEvent.click(screen.getByRole("button", { name: /Bản nháp/ }));
+    await waitFor(() => expect(blogManagementApi.organizerListPosts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ eventId: scope, revisionStatus: "DRAFT", page: 0, size: 5 }),
+    ));
+    expect(screen.getByRole("button", { name: /Bản nháp/ })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Số bản ghi/trang" }), { target: { value: "10" } });
+    await waitFor(() => expect(blogManagementApi.organizerListPosts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ eventId: scope, revisionStatus: "DRAFT", page: 0, size: 10 }),
+    ));
   });
 
   it("prevents unlinking lockedEventId while allowing additional events to be linked", () => {

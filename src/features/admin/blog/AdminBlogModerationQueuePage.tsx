@@ -17,16 +17,16 @@ import { blogManagementApi, extractBlogApiError } from "@/services/blogManagemen
 import { formatBlogDate } from "@/utils/blogRichText";
 import { mapBlogErrorMessage } from "@/utils/blogManagement";
 import {
-  AdminBlogColGroup,
-  AdminBlogDateRangePanel,
-  AdminBlogFilterButton,
-  AdminBlogPagination,
-  AdminBlogRefresh,
-  AdminBlogResizeHandle,
-  AdminBlogRowMenu,
-  AdminBlogTableState,
-} from "./AdminBlogTable";
-import { useResizableColumns } from "./useAdminBlogTable";
+  BlogColGroup,
+  BlogDateRangePanel,
+  BlogFilterButton,
+  BlogPagination,
+  BlogRefresh,
+  BlogResizeHandle,
+  BlogRowMenu,
+  BlogTableState,
+} from "@/components/blog/management/BlogManagementTable";
+import { useResizableColumns } from "@/components/blog/management/useResizableColumns";
 import { AdminBlogModerationDecision, type BlogDecision } from "./AdminBlogModerationDecision";
 
 /**
@@ -131,43 +131,43 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <form className="admin-blog-panel admin-blog-filter-panel admin-blog-post-filters" onSubmit={(event) => {
+      <form className="blog-management-panel blog-management-filter-panel blog-management-post-filters" onSubmit={(event) => {
         event.preventDefault();
         setQuery(searchInput.trim());
         setPage(0);
       }}>
-        <label className="admin-blog-post-search relative min-w-0">
+        <label className="blog-management-post-search relative min-w-0">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 app-text-muted" aria-hidden="true" />
           <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)}
-            className="admin-blog-control w-full !pl-9" aria-label={t("Tìm theo tiêu đề, nội dung...")}
+            className="blog-management-control w-full !pl-9" aria-label={t("Tìm theo tiêu đề, nội dung...")}
             placeholder={t("Tìm theo tiêu đề, nội dung...")} />
         </label>
-        <select aria-label={t("Lọc theo danh mục")} className="admin-blog-control min-w-0" value={categoryId}
+        <select aria-label={t("Lọc theo danh mục")} className="blog-management-control min-w-0" value={categoryId}
           onChange={(event) => { setCategoryId(event.target.value); setPage(0); }}>
           <option value="">{t("Danh mục: Tất cả")}</option>
           {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           <option value={BLOG_OTHER_ID}>{t("Khác")}</option>
         </select>
-        <select aria-label={t("Loại yêu cầu")} className="admin-blog-control min-w-0" value={requestType}
+        <select aria-label={t("Loại yêu cầu")} className="blog-management-control min-w-0" value={requestType}
           onChange={(event) => { setRequestType(event.target.value as typeof requestType); setPage(0); }}>
           <option value="">{t("Tất cả loại yêu cầu")}</option>
           <option value="NEW_POST">{t("Bài viết mới")}</option>
           <option value="EDIT">{t("Bản chỉnh sửa")}</option>
         </select>
-        <div className="admin-blog-filter-actions flex flex-wrap gap-1.5">
-          <AdminBlogFilterButton
+        <div className="blog-management-filter-actions flex flex-wrap gap-1.5">
+          <BlogFilterButton
             open={advancedFilters}
             activeCount={dateFilterCount}
-            controlsId="admin-blog-moderation-extra-filters"
+            controlsId="blog-management-moderation-extra-filters"
             onToggle={() => setAdvancedFilters((open) => !open)}
           />
-          <button type="button" className="admin-blog-control admin-blog-button text-brand-primary"
+          <button type="button" className="blog-management-control blog-management-button text-brand-primary"
             onClick={() => { setSearchInput(""); setQuery(""); setCategoryId(""); setRequestType(""); setFromDate(""); setToDate(""); setDirection("asc"); setPage(0); }}>
             <RotateCcw size={15} aria-hidden="true" />{t("Đặt lại")}
           </button>
         </div>
-        <AdminBlogDateRangePanel
-          id="admin-blog-moderation-extra-filters"
+        <BlogDateRangePanel
+          id="blog-management-moderation-extra-filters"
           open={advancedFilters}
           fromDate={fromDate}
           toDate={toDate}
@@ -177,7 +177,7 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
           onClear={() => { setFromDate(""); setToDate(""); setPage(0); }}
         />
       </form>
-      <section className="admin-blog-panel space-y-2.5 p-3">
+      <section className="blog-management-panel space-y-2.5 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight sm:text-lg">
             <Hourglass className="size-5 text-brand-primary" aria-hidden="true" />{t("Danh sách chờ kiểm duyệt")} ({total})
@@ -189,43 +189,43 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
                 setDirection((prev) => (prev === "asc" ? "desc" : "asc"));
                 setPage(0);
               }}
-              className="admin-blog-control admin-blog-button"
+              className="blog-management-control blog-management-button"
             >
               <ArrowUpDown size={15} className="text-brand-primary" aria-hidden="true" />
               {t(direction === "asc" ? "Chờ lâu nhất trước" : "Mới gửi trước")}
             </button>
-            <AdminBlogRefresh loading={loading} onRefresh={() => void loadQueue()} />
+            <BlogRefresh loading={loading} onRefresh={() => void loadQueue()} />
           </div>
         </div>
 
-        <div className="admin-blog-table-scroll" role="region" aria-label={t("Chờ kiểm duyệt")} tabIndex={0}>
-          <table ref={tableRef} style={tableStyle} className={`admin-blog-table ${tableClassName}`} aria-busy={loading}>
-            <AdminBlogColGroup widths={widths} />
+        <div className="blog-management-table-scroll" role="region" aria-label={t("Chờ kiểm duyệt")} tabIndex={0}>
+          <table ref={tableRef} style={tableStyle} className={`blog-management-table ${tableClassName}`} aria-busy={loading}>
+            <BlogColGroup widths={widths} />
             <thead>
               <tr>
                 <th scope="col" className="w-10 text-center">
                   {t("STT")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(0, t("STT"))} />
+                  <BlogResizeHandle {...resizeHandleProps(0, t("STT"))} />
                 </th>
                 <th scope="col">
                   {t("Bài viết")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(1, t("Bài viết"))} />
+                  <BlogResizeHandle {...resizeHandleProps(1, t("Bài viết"))} />
                 </th>
                 <th scope="col">
                   {t("Ban tổ chức")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(2, t("Ban tổ chức"))} />
+                  <BlogResizeHandle {...resizeHandleProps(2, t("Ban tổ chức"))} />
                 </th>
                 <th scope="col">
                   {t("Gửi lúc")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(3, t("Gửi lúc"))} />
+                  <BlogResizeHandle {...resizeHandleProps(3, t("Gửi lúc"))} />
                 </th>
                 <th scope="col">
                   {t("Loại yêu cầu")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(4, t("Loại yêu cầu"))} />
+                  <BlogResizeHandle {...resizeHandleProps(4, t("Loại yêu cầu"))} />
                 </th>
                 <th scope="col">
                   {t("Trạng thái")}
-                  <AdminBlogResizeHandle {...resizeHandleProps(5, t("Trạng thái"))} />
+                  <BlogResizeHandle {...resizeHandleProps(5, t("Trạng thái"))} />
                 </th>
                 <th scope="col" className="text-right">
                   {t("Thao tác")}
@@ -234,18 +234,18 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
             </thead>
             <tbody>
               {loading || error || items.length === 0 ? (
-                <AdminBlogTableState columns={7} loading={loading} error={error}
+                <BlogTableState columns={7} loading={loading} error={error}
                   title={t(hasFilters ? "Không có bài viết nào phù hợp" : "Không có bài viết nào đang chờ kiểm duyệt")}>
                   {error ? (
-                    <button type="button" onClick={() => void loadQueue()} className="admin-blog-control admin-blog-button">{t("Thử lại")}</button>
+                    <button type="button" onClick={() => void loadQueue()} className="blog-management-control blog-management-button">{t("Thử lại")}</button>
                   ) : !loading && !hasFilters && (
                     <p className="text-xs app-text-muted">{t("Tất cả yêu cầu kiểm duyệt từ Ban tổ chức đã được xử lý.")}</p>
                   )}
-                </AdminBlogTableState>
+                </BlogTableState>
               ) : items.map((item, index) => {
                 const submittedAt = new Date(item.submittedAt);
                 return (
-                  <tr key={item.revisionId} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/15">
+                  <tr key={item.revisionId} data-blog-data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/15">
                     <td className="text-center font-semibold tabular-nums">{page * size + index + 1}</td>
                     <td className="w-[29%]">
                       <div className="font-bold [overflow-wrap:anywhere]">{item.title}</div>
@@ -261,14 +261,14 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
                       {!Number.isNaN(submittedAt.getTime()) && <div>{timeFormat.format(submittedAt)}</div>}
                     </td>
                     <td className="whitespace-nowrap">
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.requestType === "EDIT"
+                      <span data-blog-tone="info" className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.requestType === "EDIT"
                         ? "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"
                         : "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"}`}>
                         {item.requestType === "EDIT" ? t("Bản chỉnh sửa") : t("Bài viết mới")}
                       </span>
                     </td>
                     <td className="whitespace-nowrap">
-                      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                      <span data-blog-tone="warning" className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
                         {t("Chờ kiểm duyệt")}
                       </span>
                     </td>
@@ -280,19 +280,19 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
                         <ShieldCheck className="size-4" aria-hidden="true" />
                         {t("Kiểm duyệt")}
                       </Link>
-                      <AdminBlogRowMenu>
-                        <button type="button" className="admin-blog-action" onClick={() => setDecision({
+                      <BlogRowMenu>
+                        <button type="button" className="blog-management-action" onClick={() => setDecision({
                           revisionId: item.revisionId, version: item.version, title: item.title, approve: true,
                           featuredRequested: item.featuredRequested,
                         })}>
                           <CheckCircle2 size={15} aria-hidden="true" />{t("Duyệt nhanh")}
                         </button>
-                        <button type="button" className="admin-blog-action text-rose-600 dark:text-rose-300" onClick={() => setDecision({
+                        <button type="button" className="blog-management-action text-rose-600 dark:text-rose-300" onClick={() => setDecision({
                           revisionId: item.revisionId, version: item.version, title: item.title, approve: false,
                         })}>
                           <XCircle size={15} aria-hidden="true" />{t("Từ chối")}
                         </button>
-                      </AdminBlogRowMenu>
+                      </BlogRowMenu>
                     </div></td>
                   </tr>
                 );
@@ -301,7 +301,7 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
           </table>
         </div>
 
-        {!loading && !error && <AdminBlogPagination page={page} size={size} total={total} itemsLabel={t("bài viết")}
+        {!loading && !error && <BlogPagination page={page} size={size} total={total} itemsLabel={t("bài viết")}
           onPage={setPage} onSize={(value) => { setSize(value); setPage(0); }} />}
       </section>
       {decision && (

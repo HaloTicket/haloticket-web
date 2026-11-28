@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
-  AlertCircle,
-  Calendar,
   Edit3,
   ExternalLink,
   Eye,
@@ -13,11 +11,10 @@ import {
   History,
   Loader2,
   Plus,
-  RefreshCw,
   RotateCcw,
   Search,
   Send,
-  ShieldAlert,
+  Tag,
   X,
 } from "lucide-react";
 import type {
@@ -41,7 +38,43 @@ import { BlogStatusBadge } from "@/components/blog/management/BlogStatusBadge";
 import { BlogPreviewModal } from "@/components/blog/management/BlogPreviewModal";
 import { BlogRevisionHistory } from "@/components/blog/management/BlogRevisionHistory";
 
-type FilterTab = "ALL" | "PUBLISHED" | "PENDING_REVIEW" | "REJECTED" | "DRAFT" | "UNPUBLISHED";
+import {
+  BlogColGroup,
+  BlogDateRangePanel,
+  BlogFilterButton,
+  BlogPagination,
+  BlogRefresh,
+  BlogResizeHandle,
+  BlogRowMenu,
+  BlogTableState,
+} from "@/components/blog/management/BlogManagementTable";
+import { useResizableColumns } from "@/components/blog/management/useResizableColumns";
+import "@/components/blog/management/blogManagement.css";
+import { FilterChipGroup } from "@/components/common/FilterChip";
+
+const statusFilters = [
+  { id: "ALL", label: "Tất cả", metric: "total", showDot: false },
+  { id: "PUBLISHED", label: "Đã xuất bản", metric: "published", semanticColor: "success" },
+  { id: "DRAFT", label: "Bản nháp", metric: "draft", semanticColor: "draft" },
+  { id: "PENDING_REVIEW", label: "Chờ kiểm duyệt", metric: "pendingReview", semanticColor: "pending" },
+  { id: "REJECTED", label: "Bị từ chối", metric: "rejected", semanticColor: "failure" },
+  { id: "UNPUBLISHED", label: "Ngừng công khai", metric: "unpublished", semanticColor: "inactive" },
+] as const;
+
+type FilterTab = (typeof statusFilters)[number]["id"];
+
+const organizerPostColumns = [
+  { label: "STT", minWidth: 44, className: "w-10 text-center" },
+  { label: "Tiêu đề bài viết", minWidth: 176 },
+  { label: "Sự kiện liên kết", minWidth: 112 },
+  { label: "Danh mục", minWidth: 78 },
+  { label: "Trạng thái", minWidth: 104 },
+  { label: "Lượt đọc", minWidth: 88, className: "whitespace-nowrap text-right" },
+  { label: "Cập nhật", minWidth: 86, className: "whitespace-nowrap" },
+  { label: "Thao tác", minWidth: 124, className: "text-right" },
+];
+
+const eventPostColumns = organizerPostColumns.filter(({ label }) => label !== "Sự kiện liên kết");
 
 export interface OrganizerPostsPageProps {
   /** Khi truyền `scopedEventId`, trang hoạt động trong ngữ cảnh Quản trị sự kiện (`/organizer/events/:eventId/manage/posts`). */
@@ -57,13 +90,14 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
   scopedEventId,
   scopedEventTitle,
 }) => {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
+  const formatNumber = new Intl.NumberFormat(i18n.language);
 
   const [posts, setPosts] = useState<BlogManagePost[]>([]);
   const [totalElements, setTotalElements] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const requestSequence = useRef(0);
   const [page, setPage] = useState(0);
+  const [size, setSize] = useState(5);
   const [stats, setStats] = useState<BlogManagementStats | null>(null);
   const [categories, setCategories] = useState<BlogTerm[]>([]);
   const [tags, setTags] = useState<BlogTerm[]>([]);
@@ -74,6 +108,14 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [eventFilter, setEventFilter] = useState(scopedEventId ?? "");
+  const [dateFilterOpen, setDateFilterOpen] = useState(false);
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const dateFilterId = useId();
+
+  const columns = scopedEventId ? eventPostColumns : organizerPostColumns;
+  const minWidths = useMemo(() => columns.map(({ minWidth }) => minWidth), [columns]);
+  const { tableRef, widths, tableClassName, tableStyle, resizeHandleProps } = useResizableColumns(columns.length, minWidths);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +176,7 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
   }, []);
 
   const loadPosts = useCallback(async () => {
+    const request = ++requestSequence.current;
     setLoading(true);
     setError(null);
     setForbidden(false);
@@ -153,33 +196,46 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
           revisionStatus,
           categoryId: categoryFilter || undefined,
           eventId: effectiveEventId || undefined,
+          fromDate: fromDate || undefined,
+          toDate: toDate || undefined,
           page,
-          size: 12,
+          size,
         }),
         scopedEventId
           ? Promise.resolve(null)
           : blogManagementApi.organizerGetStats().catch(() => null),
       ]);
 
+      if (request !== requestSequence.current) return;
+      const lastPage = Math.max(0, pageData.totalPages - 1);
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       setPosts(pageData.content);
       setTotalElements(pageData.totalElements);
-      setTotalPages(pageData.totalPages);
-      if (statsData) setStats(statsData);
+      setStats(statsData);
     } catch (err) {
+      if (request !== requestSequence.current) return;
       const info = extractBlogApiError(err);
       setForbidden(info.isForbidden);
       setError(mapBlogErrorMessage(info.code, info.message));
     } finally {
-      setLoading(false);
+      if (request === requestSequence.current) setLoading(false);
     }
-  }, [activeTab, categoryFilter, effectiveEventId, page, scopedEventId, searchQuery]);
+  }, [activeTab, categoryFilter, effectiveEventId, fromDate, page, scopedEventId, searchQuery, setPage, size, toDate]);
+
+  const invalidateRequests = useCallback(() => { requestSequence.current++; }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       void loadPosts();
     }, 0);
-    return () => clearTimeout(timer);
-  }, [loadPosts]);
+    return () => {
+      clearTimeout(timer);
+      invalidateRequests();
+    };
+  }, [invalidateRequests, loadPosts]);
 
   const openHistory = async (post: BlogManagePost) => {
     setHistoryTarget({ post, revisions: [], audit: [], loading: true });
@@ -250,403 +306,224 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
     return map;
   }, [myEvents]);
 
-  const scopedTotalViews = useMemo(
-    () => posts.reduce((sum, p) => sum + (p.viewCount || 0), 0),
-    [posts],
-  );
+  const dateFilterCount = Number(Boolean(fromDate)) + Number(Boolean(toDate));
+  const hasFilters = activeTab !== "ALL" || Boolean(searchQuery || categoryFilter || dateFilterCount || (!scopedEventId && eventFilter));
+  const createLabel = t(scopedEventId ? "Viết bài về sự kiện" : "Tạo bài viết");
+  const listLabel = t("Danh sách bài viết");
 
-  const tabs: { id: FilterTab; label: string; count?: number }[] = [
-    { id: "ALL", label: t("Tất cả"), count: stats?.total },
-    { id: "PUBLISHED", label: t("Đã xuất bản"), count: stats?.published },
-    { id: "PENDING_REVIEW", label: t("Chờ duyệt"), count: stats?.pendingReview },
-    { id: "REJECTED", label: t("Bị từ chối"), count: stats?.rejected },
-    { id: "DRAFT", label: t("Bản nháp"), count: stats?.draft },
-    { id: "UNPUBLISHED", label: t("Ngừng công khai"), count: stats?.unpublished },
-  ];
+  const clearDates = () => {
+    setFromDate("");
+    setToDate("");
+    setPage(0);
+  };
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setSearchQuery("");
+    setCategoryFilter("");
+    setEventFilter(scopedEventId ?? "");
+    setActiveTab("ALL");
+    clearDates();
+  };
 
   return (
-    <div className={scopedEventId ? "space-y-5" : "mx-auto max-w-7xl px-4 py-6 md:px-8 space-y-6"}>
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-extrabold tracking-tight app-text-main">
-            {scopedEventId ? t("Bài viết sự kiện") : t("Bài viết của tôi")}
+    <section className="blog-management-workspace min-w-0 space-y-3 app-text-main">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div className="min-w-0 space-y-0.5">
+          <h2 className="blog-management-page-title">
+            {t(scopedEventId ? "Bài viết sự kiện" : "Bài viết của tôi")}
           </h2>
-          <p className="mt-1 text-xs sm:text-sm app-text-muted">
+          <p className="text-sm app-text-muted">
             {scopedEventId
               ? scopedEventTitle || t("Quản lý các bài viết Blog được liên kết với sự kiện này.")
               : t("Soạn thảo, liên kết sự kiện và theo dõi kiểm duyệt bài viết Blog của Ban tổ chức.")}
           </p>
         </div>
+        <Link to={createPath} className="blog-management-control blog-management-button blog-management-create">
+          <Plus size={16} aria-hidden="true" />{createLabel}
+        </Link>
+      </header>
 
-        <button
-          type="button"
-          onClick={() => navigate(createPath)}
-          className="inline-flex items-center gap-2 rounded-xl bg-brand-primary px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-hover)] cursor-pointer"
-        >
-          <Plus className="h-4 w-4" />
-          <span>{scopedEventId ? t("Viết bài về sự kiện") : t("Tạo bài viết")}</span>
-        </button>
-      </div>
-
-      {/* Thống kê gọn gàng */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <div className="rounded-xl border app-border app-bg-card px-4 py-3">
-          <div className="text-[11px] font-semibold app-text-muted">
-            {scopedEventId ? t("Bài viết liên quan") : t("Tổng bài viết")}
-          </div>
-          <div className="mt-1 text-xl font-extrabold app-text-main">
-            {scopedEventId ? totalElements : (stats?.total ?? totalElements)}
-          </div>
-        </div>
-        {!scopedEventId && (
-          <>
-            <div className="rounded-xl border app-border app-bg-card px-4 py-3">
-              <div className="text-[11px] font-semibold app-text-muted">{t("Đã xuất bản")}</div>
-              <div className="mt-1 text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                {stats?.published ?? 0}
-              </div>
-            </div>
-            <div className="rounded-xl border app-border app-bg-card px-4 py-3">
-              <div className="text-[11px] font-semibold app-text-muted">{t("Chờ duyệt")}</div>
-              <div className="mt-1 text-xl font-extrabold text-blue-600 dark:text-blue-400">
-                {stats?.pendingReview ?? 0}
-              </div>
-            </div>
-            <div className="rounded-xl border app-border app-bg-card px-4 py-3">
-              <div className="text-[11px] font-semibold app-text-muted">{t("Bản nháp")}</div>
-              <div className="mt-1 text-xl font-extrabold app-text-main">{stats?.draft ?? 0}</div>
-            </div>
-          </>
-        )}
-        <div className="rounded-xl border app-border app-bg-card px-4 py-3">
-          <div className="text-[11px] font-semibold app-text-muted">{t("Tổng lượt đọc")}</div>
-          <div className="mt-1 text-xl font-extrabold app-text-main">
-            {(scopedEventId ? scopedTotalViews : (stats?.totalViews ?? 0)).toLocaleString()}
-          </div>
-        </div>
-      </div>
-
-      {/* Bộ lọc trạng thái & tìm kiếm */}
-      <div className="rounded-2xl border app-border app-bg-card p-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {tabs.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  setPage(0);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  active
-                    ? "border-brand-primary bg-brand-primary text-white"
-                    : "app-border app-bg-page app-text-muted hover:border-brand-primary hover:app-text-main"
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.count !== undefined && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                      active ? "bg-white/20 text-white" : "bg-slate-200/80 dark:bg-zinc-800"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <form
-            className="relative flex-1 min-w-[220px]"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSearchQuery(searchInput);
-              setPage(0);
-            }}
-          >
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 app-text-muted" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder={t("Tìm kiếm theo tiêu đề bài viết...")}
-              className="w-full rounded-xl border app-border app-bg-page pl-9 pr-3 py-2 text-xs app-text-main focus:border-brand-primary focus:outline-none"
-            />
-          </form>
-
-          <select
-            aria-label={t("Lọc theo danh mục")}
-            value={categoryFilter}
-            onChange={(e) => {
-              setCategoryFilter(e.target.value);
-              setPage(0);
-            }}
-            className="rounded-xl border app-border app-bg-page px-3 py-2 text-xs app-text-main focus:border-brand-primary focus:outline-none"
-          >
+      <section className="blog-management-panel blog-management-filter-panel space-y-2">
+        <form className="blog-management-post-filters" data-scope={scopedEventId ? "event" : undefined}
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSearchQuery(searchInput.trim());
+            setPage(0);
+          }}>
+          <label className="blog-management-post-search relative min-w-0">
+            <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 app-text-muted" />
+            <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)}
+              aria-label={t("Tìm kiếm theo tiêu đề bài viết...")} placeholder={t("Tìm kiếm theo tiêu đề bài viết...")}
+              className="blog-management-control w-full !pl-9" />
+          </label>
+          <select aria-label={t("Lọc theo danh mục")} value={categoryFilter} className="blog-management-control min-w-0"
+            onChange={(event) => { setCategoryFilter(event.target.value); setPage(0); }}>
             <option value="">{t("Tất cả danh mục")}</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
+            {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
-
           {!scopedEventId && (
-            <select
-              aria-label={t("Lọc theo sự kiện liên kết")}
-              value={eventFilter}
-              onChange={(e) => {
-                setEventFilter(e.target.value);
-                setPage(0);
-              }}
-              className="rounded-xl border app-border app-bg-page px-3 py-2 text-xs app-text-main focus:border-brand-primary focus:outline-none max-w-[220px]"
-            >
+            <select aria-label={t("Lọc theo sự kiện liên kết")} value={eventFilter} className="blog-management-control min-w-0"
+              onChange={(event) => { setEventFilter(event.target.value); setPage(0); }}>
               <option value="">{t("Tất cả sự kiện")}</option>
-              {myEvents.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.title}
-                </option>
-              ))}
+              {myEvents.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
             </select>
           )}
-
-          <button
-            type="button"
-            onClick={() => void loadPosts()}
-            title={t("Làm mới danh sách")}
-            className="inline-flex items-center gap-1.5 rounded-xl border app-border app-bg-page px-3 py-2 text-xs font-semibold app-text-main hover:border-brand-primary cursor-pointer"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>{t("Làm mới")}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Nội dung danh sách */}
-      {loading ? (
-        <div className="flex min-h-[240px] items-center justify-center rounded-2xl border app-border app-bg-card">
-          <Loader2 className="h-6 w-6 animate-spin text-brand-primary" />
-        </div>
-      ) : error ? (
-        <div
-          role="alert"
-          className="rounded-2xl border border-rose-200 dark:border-rose-500/30 app-bg-card p-8 text-center space-y-3"
-        >
-          <AlertCircle className="mx-auto h-9 w-9 text-rose-500" />
-          <div className="text-sm font-bold app-text-main">
-            {forbidden ? t("Không đủ quyền truy cập Blog") : t("Không thể tải danh sách bài viết")}
-          </div>
-          <p className="text-xs app-text-muted max-w-md mx-auto">{error}</p>
-          {!forbidden && (
-            <button
-              type="button"
-              onClick={() => void loadPosts()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-primary px-4 py-2 text-xs font-bold text-white cursor-pointer"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>{t("Thử lại")}</span>
+          <div className="blog-management-filter-actions flex flex-wrap gap-1.5">
+            <button type="submit" className="blog-management-control blog-management-button">
+              <Search size={15} aria-hidden="true" />{t("Tìm kiếm")}
             </button>
-          )}
+            <BlogFilterButton open={dateFilterOpen} activeCount={dateFilterCount} controlsId={dateFilterId}
+              onToggle={() => setDateFilterOpen((open) => !open)} />
+            <button type="button" onClick={resetFilters} className="blog-management-control blog-management-button text-brand-primary">
+              <RotateCcw size={15} aria-hidden="true" />{t("Đặt lại")}
+            </button>
+          </div>
+          <BlogDateRangePanel
+            id={dateFilterId}
+            open={dateFilterOpen}
+            fromDate={fromDate}
+            toDate={toDate}
+            label={t("Lọc theo ngày cập nhật")}
+            onFromChange={(value) => { setFromDate(value); setPage(0); }}
+            onToChange={(value) => { setToDate(value); setPage(0); }}
+            onClear={clearDates}
+          />
+        </form>
+
+        <FilterChipGroup label={t("Lọc theo trạng thái")} value={activeTab}
+          className="border-t app-border pt-2"
+          onChange={(value) => { setActiveTab(value); setPage(0); }}
+          options={statusFilters.map(({ id, label, metric, ...visual }) => ({
+            value: id, label: t(label), count: stats ? formatNumber.format(stats[metric]) : undefined,
+            reserveCount: !stats, ...visual,
+          }))} />
+      </section>
+
+      <section className="blog-management-panel space-y-2.5 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 text-base font-extrabold tracking-tight sm:text-lg">
+              <FileText className="size-5 text-brand-primary" aria-hidden="true" />
+              {listLabel} ({formatNumber.format(totalElements)})
+            </h3>
+            {stats && <p className="mt-0.5 text-xs app-text-muted">{t("Tổng lượt đọc")}: {formatNumber.format(stats.totalViews)}</p>}
+          </div>
+          <BlogRefresh loading={loading} onRefresh={() => void loadPosts()} />
         </div>
-      ) : posts.length === 0 ? (
-        <div className="rounded-2xl border border-dashed app-border app-bg-card p-10 text-center space-y-3">
-          <FileText className="mx-auto h-10 w-10 app-text-muted opacity-50" />
-          <div className="text-sm font-bold app-text-main">{t("Chưa có bài viết nào")}</div>
-          <p className="text-xs app-text-muted">
-            {scopedEventId
-              ? t("Bắt đầu viết bài giới thiệu hoặc tổng kết để quảng bá cho sự kiện này.")
-              : t("Tạo bài viết đầu tiên để chia sẻ câu chuyện và quảng bá sự kiện trên HaloTicket Blog.")}
-          </p>
-          <button
-            type="button"
-            onClick={() => navigate(createPath)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-primary px-4 py-2 text-xs font-bold text-white cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>{scopedEventId ? t("Viết bài về sự kiện") : t("Tạo bài viết")}</span>
-          </button>
+
+        <div className="blog-management-table-scroll" role="region" aria-label={listLabel} tabIndex={0}>
+          <table ref={tableRef} style={tableStyle} className={"blog-management-table " + tableClassName} aria-busy={loading}>
+            <BlogColGroup widths={widths} />
+            <thead>
+              <tr>
+                {columns.map(({ label, className }, index) => (
+                  <th key={label} scope="col" className={className}>
+                    {t(label)}
+                    <BlogResizeHandle {...resizeHandleProps(index, t(label))} />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {loading || error || posts.length === 0 ? (
+                <BlogTableState columns={columns.length} loading={loading}
+                  error={error ? t(forbidden ? "Không đủ quyền truy cập Blog" : "Không thể tải danh sách bài viết") : null}
+                  title={t(hasFilters ? "Không có bài viết nào phù hợp" : "Chưa có bài viết nào")}>
+                  {error && !loading && <p className="max-w-sm text-xs app-text-muted">{error}</p>}
+                  {error && !loading && !forbidden && (
+                    <button type="button" className="blog-management-control blog-management-button" onClick={() => void loadPosts()}>{t("Thử lại")}</button>
+                  )}
+                  {!error && !loading && !hasFilters && (
+                    <Link to={createPath} className="blog-management-control blog-management-button">
+                      <Plus size={15} aria-hidden="true" />{t("Tạo bài viết đầu tiên")}
+                    </Link>
+                  )}
+                </BlogTableState>
+              ) : posts.map((post, index) => {
+                const rev = post.latestRevision;
+                const actions = getOrganizerPostActions(post);
+                const category = categoryMap.get(rev.categoryId ?? "")?.name ?? t("Khác");
+                const eventTitles = rev.relatedEventIds.map((id) => eventTitleMap.get(id) ?? id).join(", ");
+                const cover = rev.coverMediaId ? post.media?.[rev.coverMediaId] : undefined;
+
+                return (
+                  <tr key={post.id} data-blog-data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/15">
+                    <td className="text-center font-semibold tabular-nums">{page * size + index + 1}</td>
+                    <td className="w-[29%] min-w-44">
+                      <div className="flex items-start gap-2">
+                        {cover && <img src={cover} alt="" loading="lazy" className="h-9 w-14 shrink-0 rounded-md object-cover" />}
+                        <div className="min-w-0">
+                          <span className="line-clamp-2 font-bold [overflow-wrap:anywhere]" title={rev.title}>{rev.title}</span>
+                          {rev.excerpt && <p className="mt-0.5 line-clamp-1 text-xs app-text-muted">{rev.excerpt}</p>}
+                          <span className="text-xs app-text-muted">v{rev.versionNumber}</span>
+                          {actions.canViewRejection && (
+                            <p className="mt-0.5 text-xs text-rose-700 [overflow-wrap:anywhere] dark:text-rose-300">
+                              <strong>{t("Lý do từ chối")}</strong> · {rev.rejectionReason}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    {!scopedEventId && (
+                      <td className="min-w-28">
+                        <span className="line-clamp-2 app-text-muted [overflow-wrap:anywhere]" title={eventTitles}>{eventTitles || "—"}</span>
+                      </td>
+                    )}
+                    <td>
+                      <span data-blog-tone="info" className="inline-flex max-w-36 items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-200">
+                        <Tag size={13} className="shrink-0" aria-hidden="true" />
+                        <span className="truncate" title={category}>{category}</span>
+                      </span>
+                    </td>
+                    <td><BlogStatusBadge postStatus={post.status} revisionStatus={rev.status} showIcon /></td>
+                    <td className="text-right font-bold tabular-nums">{formatNumber.format(post.viewCount)}</td>
+                    <td className="whitespace-nowrap text-xs app-text-muted">{post.updatedAt ? formatBlogDate(post.updatedAt) : "—"}</td>
+                    <td>
+                      <div className="flex justify-end gap-1.5">
+                        <button type="button" className="blog-management-icon text-brand-primary" onClick={() => setPreviewPost(post)}
+                          aria-label={t("Xem trước")} title={t("Xem trước")}><Eye size={16} aria-hidden="true" /></button>
+                        {actions.canEdit && (
+                          <Link to={buildEditPath(post.id)} className="blog-management-icon text-brand-primary"
+                            aria-label={t("Chỉnh sửa")} title={t("Chỉnh sửa")}><Edit3 size={16} aria-hidden="true" /></Link>
+                        )}
+                        <BlogRowMenu>
+                          {actions.canViewPublic && (
+                            <Link to={PATHS.BLOG_DETAIL(post.slug)} target="_blank" rel="noopener noreferrer" className="blog-management-action">
+                              <ExternalLink size={15} aria-hidden="true" />{t("Xem bài")}
+                            </Link>
+                          )}
+                          {actions.canSubmit && (
+                            <button type="button" className="blog-management-action" onClick={() => setConfirmAction({ type: "submit", post })}>
+                              <Send size={15} aria-hidden="true" />{t("Gửi duyệt")}
+                            </button>
+                          )}
+                          {actions.canWithdraw && (
+                            <button type="button" className="blog-management-action" onClick={() => setConfirmAction({ type: "withdraw", post })}>
+                              <RotateCcw size={15} aria-hidden="true" />{t("Rút duyệt")}
+                            </button>
+                          )}
+                          <button type="button" className="blog-management-action" onClick={() => void openHistory(post)}>
+                            <History size={15} aria-hidden="true" />{t("Lịch sử")}
+                          </button>
+                          {actions.canUnpublish && (
+                            <button type="button" className="blog-management-action text-rose-600 dark:text-rose-300" onClick={() => setConfirmAction({ type: "unpublish", post })}>
+                              <EyeOff size={15} aria-hidden="true" />{t("Ngừng công khai")}
+                            </button>
+                          )}
+                        </BlogRowMenu>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {posts.map((post) => {
-            const rev = post.latestRevision;
-            const actions = getOrganizerPostActions(post);
-            const category = rev.categoryId ? categoryMap.get(rev.categoryId) : null;
 
-            return (
-              <div
-                key={post.id}
-                className="rounded-2xl border app-border app-bg-card p-4 transition-colors hover:border-brand-primary/40 space-y-3"
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <BlogStatusBadge postStatus={post.status} revisionStatus={rev.status} />
-                      {category && (
-                        <span className="rounded-full bg-slate-100 dark:bg-zinc-800 px-2.5 py-0.5 text-[11px] font-semibold app-text-muted">
-                          {category.name}
-                        </span>
-                      )}
-                      <span className="text-[11px] font-mono app-text-muted">v{rev.versionNumber}</span>
-                    </div>
-
-                    <h3 className="text-base font-extrabold app-text-main line-clamp-2">
-                      {rev.title}
-                    </h3>
-
-                    {rev.excerpt && (
-                      <p className="text-xs app-text-muted line-clamp-2">{rev.excerpt}</p>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] app-text-muted">
-                      <span>{t("Lượt đọc")}: {post.viewCount.toLocaleString()}</span>
-                      {post.updatedAt && (
-                        <span>{t("Cập nhật: {{date}}", { date: formatBlogDate(post.updatedAt) })}</span>
-                      )}
-                      {post.publishedAt && (
-                        <span>{t("Xuất bản: {{date}}", { date: formatBlogDate(post.publishedAt) })}</span>
-                      )}
-                      {rev.relatedEventIds.length > 0 && (
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="h-3 w-3 text-brand-primary" />
-                          <span>
-                            {rev.relatedEventIds
-                              .slice(0, 2)
-                              .map((id) => eventTitleMap.get(id) ?? id)
-                              .join(", ")}
-                            {rev.relatedEventIds.length > 2
-                              ? ` +${rev.relatedEventIds.length - 2}`
-                              : ""}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Các thao tác hợp lệ theo trạng thái */}
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {actions.canViewPublic && (
-                      <Link
-                        to={PATHS.BLOG_DETAIL(post.slug)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border app-border px-2.5 py-1.5 text-xs font-semibold app-text-main hover:border-brand-primary hover:text-brand-primary"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>{t("Xem bài")}</span>
-                      </Link>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setPreviewPost(post)}
-                      className="inline-flex items-center gap-1 rounded-lg border app-border px-2.5 py-1.5 text-xs font-semibold app-text-main hover:border-brand-primary hover:text-brand-primary cursor-pointer"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      <span>{t("Xem trước")}</span>
-                    </button>
-
-                    {actions.canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => navigate(buildEditPath(post.id))}
-                        className="inline-flex items-center gap-1 rounded-lg border app-border px-2.5 py-1.5 text-xs font-semibold app-text-main hover:border-brand-primary hover:text-brand-primary cursor-pointer"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        <span>{t("Chỉnh sửa")}</span>
-                      </button>
-                    )}
-
-                    {actions.canSubmit && (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmAction({ type: "submit", post })}
-                        className="inline-flex items-center gap-1 rounded-lg bg-brand-primary px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[var(--color-brand-hover)] cursor-pointer"
-                      >
-                        <Send className="h-3.5 w-3.5" />
-                        <span>{t("Gửi duyệt")}</span>
-                      </button>
-                    )}
-
-                    {actions.canWithdraw && (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmAction({ type: "withdraw", post })}
-                        className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        <span>{t("Rút duyệt")}</span>
-                      </button>
-                    )}
-
-                    {actions.canUnpublish && (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmAction({ type: "unpublish", post })}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-500/40 px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                      >
-                        <EyeOff className="h-3.5 w-3.5" />
-                        <span>{t("Ngừng công khai")}</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => void openHistory(post)}
-                      title={t("Xem lịch sử kiểm duyệt")}
-                      className="inline-flex items-center gap-1 rounded-lg border app-border px-2.5 py-1.5 text-xs font-semibold app-text-muted hover:app-text-main cursor-pointer"
-                    >
-                      <History className="h-3.5 w-3.5" />
-                      <span>{t("Lịch sử")}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {actions.canViewRejection && rev.rejectionReason && (
-                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
-                    <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-bold">{t("Lý do từ chối")}: </span>
-                      <span>{rev.rejectionReason}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {/* Phân trang */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2 text-xs app-text-muted">
-              <span>{t("Trang {{current}} / {{total}}", { current: page + 1, total: totalPages })}</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={page === 0}
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  className="rounded-lg border app-border app-bg-card px-3 py-1.5 font-semibold app-text-main disabled:opacity-40 cursor-pointer"
-                >
-                  {t("Trang trước")}
-                </button>
-                <button
-                  type="button"
-                  disabled={page + 1 >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="rounded-lg border app-border app-bg-card px-3 py-1.5 font-semibold app-text-main disabled:opacity-40 cursor-pointer"
-                >
-                  {t("Trang sau")}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+        <BlogPagination page={page} size={size} total={totalElements} itemsLabel={t("bài viết")}
+          onPage={setPage} onSize={(value) => { setSize(value); setPage(0); }} />
+      </section>
 
       {/* Modal Xem trước */}
       {previewPost && (
@@ -686,7 +563,7 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
           aria-modal="true"
           className="fixed inset-0 z-[9990] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
-          <div className="flex max-h-[85dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border app-border app-bg-card shadow-2xl">
+          <div data-dashboard-surface="elevated" className="flex max-h-[85dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border app-border app-bg-card shadow-2xl">
             <div className="flex items-center justify-between border-b app-border px-5 py-3.5">
               <div className="min-w-0">
                 <h3 className="text-sm font-extrabold app-text-main truncate">
@@ -751,7 +628,7 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
           onConfirm={() => void executeLifecycleAction()}
         />
       )}
-    </div>
+    </section>
   );
 };
 

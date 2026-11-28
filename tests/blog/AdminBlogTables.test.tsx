@@ -157,7 +157,7 @@ it("shows draft as a neutral status and refreshes without resetting the filter",
 
   expect(screen.getByText("1 – 1 / 1").tagName).toBe("STRONG");
   const draft = screen.getByRole("button", { name: /Bản nháp/ });
-  expect(draft.classList.contains("admin-blog-pill-neutral")).toBe(true);
+  expect(draft.querySelector("[data-semantic-dot]")?.getAttribute("data-semantic-dot")).toBe("draft");
   fireEvent.click(draft);
   await waitFor(() => expect(blogManagementApi.adminListPosts).toHaveBeenLastCalledWith(expect.objectContaining({ status: "DRAFT" })));
   await screen.findByText("Halo Music Night");
@@ -227,9 +227,9 @@ it("uses from/to date filters across posts, moderation and taxonomy tables and s
   fireEvent.pointerDown(separators[1], { clientX: 200 });
   fireEvent.pointerMove(window, { clientX: 260 });
   fireEvent.pointerUp(window);
-  expect(postsTable.className).toContain("admin-blog-table-resizable");
+  expect(postsTable.className).toContain("blog-management-table-resizable");
   fireEvent.doubleClick(separators[1]);
-  expect(postsTable.className).not.toContain("admin-blog-table-resizable");
+  expect(postsTable.className).not.toContain("blog-management-table-resizable");
 
   fireEvent.click(screen.getByRole("button", { name: /Bộ lọc/ }));
   fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-11-01" } });

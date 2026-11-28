@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 
-/** Kiểm tra mốc thời gian ISO có nằm trong khoảng [fromDate, toDate] theo ngày địa phương (YYYY-MM-DD) hay không. */
-export function matchesDateRange(
-  isoDate: string | null | undefined,
-  fromDate: string,
-  toDate: string,
-): boolean {
-  if (!fromDate && !toDate) return true;
-  if (!isoDate) return false;
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) return false;
-  const localDay = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
-  if (fromDate && localDay < fromDate) return false;
-  if (toDate && localDay > toDate) return false;
-  return true;
+function measureHeaderWidth(cell: HTMLTableCellElement) {
+  const label = cell.ownerDocument.createRange();
+  label.selectNodeContents(cell);
+  const handle = cell.querySelector(":scope > [data-resize-col]");
+  if (handle) label.setEndBefore(handle);
+
+  const contentWidth = label.getBoundingClientRect?.().width ?? 0;
+  const style = getComputedStyle(cell);
+  return Math.ceil(contentWidth + (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0));
 }
 
-/** Hook hỗ trợ kéo mở rộng / thu hẹp độ rộng từng cột trên header bảng Admin Blog. */
+function resizeColumn(source: number[], minimums: number[], index: number, delta: number) {
+  const width = Math.max(minimums[index], source[index] + delta);
+  const next = [...source];
+  next[index] = width;
+  const neighbor = index + 1;
+  if (neighbor < source.length) {
+    // Bảng rộng thêm khi cột bên phải đã co hết mức.
+    next[neighbor] = Math.max(minimums[neighbor], source[neighbor] - (width - source[index]));
+  }
+  return next;
+}
+
+/** Hook hỗ trợ kéo mở rộng / thu hẹp độ rộng từng cột trong bảng quản lý Blog. */
 export function useResizableColumns(columnCount: number, minWidths: readonly number[] = []) {
   const tableRef = useRef<HTMLTableElement>(null);
   const [widths, setWidths] = useState<number[] | null>(null);
@@ -29,13 +36,16 @@ export function useResizableColumns(columnCount: number, minWidths: readonly num
     };
   }, []);
 
-  const measureCurrentWidths = useCallback((): number[] => {
+  const measureColumns = useCallback(() => {
     const cells = tableRef.current?.querySelectorAll<HTMLTableCellElement>("thead th");
-    return Array.from({ length: columnCount }, (_, i) => {
-      const min = minWidths[i] ?? 56;
-      const measured = cells?.[i]?.getBoundingClientRect().width ?? 0;
-      return Math.max(min, Math.round(measured || min));
+    const minimums = Array.from({ length: columnCount }, (_, index) => {
+      const cell = cells?.[index];
+      return Math.max(minWidths[index] ?? 56, cell ? measureHeaderWidth(cell) : 0);
     });
+    const current = minimums.map((min, index) =>
+      Math.max(min, cells?.[index]?.getBoundingClientRect().width ?? 0),
+    );
+    return { current, minimums };
   }, [columnCount, minWidths]);
 
   const startResize = useCallback(
@@ -44,21 +54,13 @@ export function useResizableColumns(columnCount: number, minWidths: readonly num
       event.stopPropagation();
       cleanupRef.current?.();
 
-      const base = widths && widths.length === columnCount ? widths : measureCurrentWidths();
+      const { current, minimums } = measureColumns();
       const startX = event.clientX;
-      const startWidth = base[index] ?? minWidths[index] ?? 80;
-      const min = minWidths[index] ?? 56;
-      setWidths(base);
       setResizingIndex(index);
 
       const handleMove = (moveEvent: PointerEvent) => {
-        const nextWidth = Math.min(640, Math.max(min, Math.round(startWidth + (moveEvent.clientX - startX))));
-        setWidths((prev) => {
-          const source = prev && prev.length === columnCount ? prev : base;
-          const updated = [...source];
-          updated[index] = nextWidth;
-          return updated;
-        });
+        const delta = Math.round(moveEvent.clientX - startX);
+        setWidths(resizeColumn(current, minimums, index, delta));
       };
 
       const stop = () => {
@@ -74,20 +76,20 @@ export function useResizableColumns(columnCount: number, minWidths: readonly num
       window.addEventListener("pointercancel", stop);
       cleanupRef.current = stop;
     },
-    [columnCount, measureCurrentWidths, minWidths, widths],
+    [measureColumns],
   );
 
   const adjustWidth = useCallback(
     (index: number, delta: number) => {
-      const min = minWidths[index] ?? 56;
+      const { current, minimums } = measureColumns();
       setWidths((prev) => {
-        const base = prev && prev.length === columnCount ? prev : measureCurrentWidths();
-        const updated = [...base];
-        updated[index] = Math.min(640, Math.max(min, (updated[index] ?? min) + delta));
-        return updated;
+        const base = prev?.length === columnCount
+          ? prev.map((width, column) => Math.max(width, minimums[column]))
+          : current;
+        return resizeColumn(base, minimums, index, delta);
       });
     },
-    [columnCount, measureCurrentWidths, minWidths],
+    [columnCount, measureColumns],
   );
 
   const resetWidths = useCallback(() => {
@@ -98,9 +100,9 @@ export function useResizableColumns(columnCount: number, minWidths: readonly num
 
   const activeWidths = widths && widths.length === columnCount ? widths : null;
   const totalWidth = activeWidths ? activeWidths.reduce((sum, w) => sum + w, 0) : null;
-  const tableClassName = activeWidths ? "admin-blog-table-resizable" : "";
+  const tableClassName = activeWidths ? "blog-management-table-resizable" : "";
   const tableStyle: CSSProperties | undefined = totalWidth
-    ? { width: `${totalWidth}px`, minWidth: "100%" }
+    ? { width: `${totalWidth}px` }
     : undefined;
 
   const resizeHandleProps = useCallback(

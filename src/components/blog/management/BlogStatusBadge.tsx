@@ -3,50 +3,62 @@ import { Archive, CheckCircle2, EyeOff, FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { BlogPostStatus, BlogRevisionStatus } from "@/types/blog";
 
-const POST_STATUS_STYLES: Record<BlogPostStatus, { label: string; className: string }> = {
+type BadgeStyle = { label: string; className: string; tone: "neutral" | "success" | "warning" | "error" | "info" };
+
+const POST_STATUS_STYLES: Record<BlogPostStatus, BadgeStyle> = {
   DRAFT: {
     label: "Bản nháp",
+    tone: "neutral",
     className: "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
   },
   PUBLISHED: {
     label: "Đã xuất bản",
+    tone: "success",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60",
   },
   UNPUBLISHED: {
     label: "Ngừng công khai",
+    tone: "warning",
     className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60",
   },
   ARCHIVED: {
     label: "Đã lưu trữ",
+    tone: "neutral",
     className: "bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700",
   },
 };
 
 const POST_STATUS_ICONS = { DRAFT: FileText, PUBLISHED: CheckCircle2, UNPUBLISHED: EyeOff, ARCHIVED: Archive };
 
-const REVISION_STATUS_STYLES: Record<BlogRevisionStatus, { label: string; className: string }> = {
+const REVISION_STATUS_STYLES: Record<BlogRevisionStatus, BadgeStyle> = {
   DRAFT: {
     label: "Nháp chỉnh sửa",
+    tone: "neutral",
     className: "bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-800/80 dark:text-zinc-300 dark:border-zinc-700",
   },
   PENDING_REVIEW: {
     label: "Chờ duyệt",
+    tone: "warning",
     className: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/60",
   },
   APPROVED: {
     label: "Đã duyệt",
+    tone: "success",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60",
   },
   REJECTED: {
     label: "Bị từ chối",
+    tone: "error",
     className: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/60",
   },
   WITHDRAWN: {
     label: "Đã rút duyệt",
+    tone: "warning",
     className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60",
   },
   SUPERSEDED: {
     label: "Phiên bản cũ",
+    tone: "neutral",
     className: "bg-zinc-100 text-zinc-500 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700",
   },
 };
@@ -97,6 +109,7 @@ export const BlogStatusBadge: React.FC<BlogStatusBadgeProps> = ({
   return (
     <span className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
       <span
+        data-blog-tone={postMeta.tone}
         className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${postMeta.className}`}
       >
         {showIcon && <StatusIcon size={13} aria-hidden="true" />}
@@ -104,6 +117,7 @@ export const BlogStatusBadge: React.FC<BlogStatusBadgeProps> = ({
       </span>
       {shouldShowSecondary && revMeta && (
         <span
+          data-blog-tone={revMeta.tone}
           className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${revMeta.className}`}
         >
           {secondaryLabel}
@@ -118,6 +132,7 @@ export const BlogRevisionStatusPill: React.FC<{ status: BlogRevisionStatus }> = 
   const meta = REVISION_STATUS_STYLES[status] ?? REVISION_STATUS_STYLES.DRAFT;
   return (
     <span
+      data-blog-tone={meta.tone}
       className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.className}`}
     >
       {t(meta.label)}
