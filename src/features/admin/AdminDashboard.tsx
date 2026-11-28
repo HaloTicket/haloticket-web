@@ -185,10 +185,10 @@ export const AdminDashboard: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Banner tổng hợp ở đầu trang */}
-      <div className="p-6 md:p-8 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white shadow-xl relative overflow-hidden border border-blue-500/30 space-y-5">
+      <div data-dashboard-summary="" className="p-6 md:p-8 rounded-2xl bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white shadow-xl relative overflow-hidden border border-blue-500/30 space-y-5">
         {/* Quầng sáng trang trí ở nền */}
-        <div className="absolute -right-16 -top-16 w-80 h-80 rounded-full bg-blue-500/15 blur-3xl pointer-events-none" />
-        <div className="absolute right-1/4 -bottom-20 w-96 h-96 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
+        <div data-dashboard-decoration="" className="absolute -right-16 -top-16 w-80 h-80 rounded-full bg-blue-500/15 blur-3xl pointer-events-none" />
+        <div data-dashboard-decoration="" className="absolute right-1/4 -bottom-20 w-96 h-96 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
 
         {/* Hàng tiêu đề phía trên */}
         <div className="flex items-center justify-between gap-4 relative z-10">
@@ -198,8 +198,8 @@ export const AdminDashboard: React.FC = () => {
               <FiActivity className="w-3.5 h-3.5" />
               <span>{translate("Hệ thống Quản trị HaloTicket Admin")}</span>
             </div>
-            <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight leading-tight text-white">
-              {translate("Chào mừng trở lại")}, <span className="bg-gradient-to-r from-blue-200 via-indigo-200 to-white bg-clip-text text-transparent">{adminName}</span>!
+            <h2 data-dashboard-summary-title="" className="text-2xl md:text-3xl font-extrabold tracking-tight leading-tight text-white">
+              {translate("Chào mừng trở lại")}, <span data-dashboard-summary-title="" className="bg-gradient-to-r from-blue-200 via-indigo-200 to-white bg-clip-text text-transparent">{adminName}</span>!
             </h2>
           </div>
 

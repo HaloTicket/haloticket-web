@@ -361,7 +361,7 @@ export const Header: React.FC = () => {
                   }`}
                 role="menu"
               >
-                <div className="app-bg-card border app-border rounded-2xl p-2 shadow-2xl space-y-1 app-text-main animate-in zoom-in-95">
+                <div data-dashboard-surface="elevated" className="app-bg-card border app-border rounded-2xl p-2 shadow-2xl space-y-1 app-text-main animate-in zoom-in-95">
                   {/* Customer section */}
                   <div className="px-3 py-1.5 text-[10px] font-bold app-text-muted uppercase tracking-wider">
                     {translate("Cá nhân")}</div>
@@ -478,7 +478,7 @@ export const Header: React.FC = () => {
                 : "opacity-0 pointer-events-none -translate-y-1 scale-95 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:scale-100"
                 }`}
             >
-              <div className="app-bg-card border app-border rounded-2xl p-1.5 shadow-2xl space-y-1 animate-in zoom-in-95">
+              <div data-dashboard-surface="elevated" className="app-bg-card border app-border rounded-2xl p-1.5 shadow-2xl space-y-1 animate-in zoom-in-95">
                 <button
                   type="button"
                   onClick={() => {
@@ -785,7 +785,8 @@ function UnifiedNotificationBell({ userIds }: { userIds: string[] }) {
         error={error}
         onRetry={() => void reload()}
         onNotificationClick={onClick}
-        viewAllLink={PATHS.MY_EVENTS}
+        viewAllLink={PATHS.NOTIFICATIONS}
+        viewAllText={t("Xem tất cả thông báo")}
         titleText={t("Thông báo")}
       />
       <NotificationToast

@@ -46,7 +46,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   };
 
   return (
-    <div className="pt-4 border-t app-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+    <div data-table-pagination="" className="pt-4 border-t app-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
       <div className="app-text-muted font-medium">
         {t("Hiển thị")}{" "}
         <strong className="app-text-main font-black">
@@ -98,6 +98,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
             <button
               key={p}
               type="button"
+              aria-current={isActive ? "page" : undefined}
               onClick={() => onPageChange(p)}
               className={`h-11 w-11 sm:h-9 sm:w-9 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center ${
                 isActive

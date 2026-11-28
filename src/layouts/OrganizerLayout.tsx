@@ -90,7 +90,8 @@ export const OrganizerLayout: React.FC = () => {
 
   const userTargetIds = [userProfile?.keycloakId, userProfile?.id].filter(Boolean) as string[];
   const isAdmin = Boolean(userProfile?.roles?.includes("ADMIN"));
-  const { notifications, unreadCount, markAsRead, markAsUnread, markAllAsRead, latestToast, clearToast, removeNotification, pendingIds, markingAll, loading, error, reload } = useNotificationSocket(userTargetIds, { channel: "ALL" });
+  const notificationState = useNotificationSocket(userTargetIds, { channel: "ALL" });
+  const { notifications, unreadCount, markAsRead, markAsUnread, markAllAsRead, latestToast, clearToast, removeNotification, pendingIds, markingAll, loading, error, reload } = notificationState;
 
   /** Ẩn toast và chuyển tới trang liên quan dành cho ban tổ chức nếu có. */
   const handleNotificationClick = (n: NotificationItem) => {
@@ -139,6 +140,11 @@ export const OrganizerLayout: React.FC = () => {
       icon: <FiStar className="w-4 h-4 shrink-0" />,
     },
     {
+      label: "Bài viết của tôi",
+      path: PATHS.ORGANIZER_POSTS,
+      icon: <FiFileText className="w-4 h-4 shrink-0" />,
+    },
+    {
       label: "Doanh thu & Rút tiền",
       path: PATHS.FINANCE,
       icon: <FiFolder className="w-4 h-4 shrink-0" />,
@@ -153,6 +159,10 @@ export const OrganizerLayout: React.FC = () => {
   /** Trả tiêu đề thanh trên cùng theo đường dẫn hiện tại; đường dẫn không nhận ra thì dùng "Organizer Center". */
   const getHeaderTitle = () => {
     if (location.pathname === "/organizer/my-events") return "Sự kiện của tôi";
+    if (location.pathname === PATHS.ORGANIZER_NOTIFICATIONS) return "Thông báo Ban tổ chức";
+    if (location.pathname === PATHS.ORGANIZER_POSTS || location.pathname.startsWith(`${PATHS.ORGANIZER_POSTS}/`)) {
+      return "Bài viết của tôi";
+    }
     if (location.pathname === "/organizer/finance" || location.pathname === "/organizer/reports") {
       return "Doanh thu & Rút tiền";
     }
@@ -162,9 +172,10 @@ export const OrganizerLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex app-bg-page transition-colors duration-300 font-sans antialiased">
+    <div data-dashboard-shell="" className="min-h-screen flex app-bg-page transition-colors duration-300 font-sans antialiased">
       {/* Left side bar */}
       <aside
+        data-dashboard-surface="brand-sidebar"
         className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-64 isolate bg-[#eef5ff] dark:bg-[#0b0f17] border-r border-blue-200/70 dark:border-white/10 flex flex-col transition-transform duration-300 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           }`}
       >
@@ -193,11 +204,15 @@ export const OrganizerLayout: React.FC = () => {
             {/* Navigation Links */}
             <nav className="space-y-1.5">
               {sidebarItems.map((item) => {
-                const isActive = location.pathname === item.path || (item.path === PATHS.FINANCE && location.pathname.startsWith(`${PATHS.FINANCE}/withdrawals/`));
+                const isActive =
+                  location.pathname === item.path ||
+                  (item.path === PATHS.ORGANIZER_POSTS && location.pathname.startsWith(`${PATHS.ORGANIZER_POSTS}/`)) ||
+                  (item.path === PATHS.FINANCE && location.pathname.startsWith(`${PATHS.FINANCE}/withdrawals/`));
                 return (
                   <Link
                     key={item.label}
                     to={item.search ? { pathname: item.path, search: item.search } : item.path}
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => setIsSidebarOpen(false)}
                     className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isActive
                       ? "bg-blue-600 text-white shadow-sm shadow-blue-600/25"
@@ -222,7 +237,7 @@ export const OrganizerLayout: React.FC = () => {
         </div>
 
         {/* Bottom Language Switcher */}
-        <div className="relative z-20 shrink-0 px-4 py-3 border-t border-blue-300/60 dark:border-white/10 bg-gradient-to-b from-[#b3d2fe] to-[#c7dffe] dark:from-[#0a0f1b] dark:to-[#080d17] flex items-center justify-between">
+        <div data-dashboard-surface="sidebar-footer" className="relative z-20 shrink-0 px-4 py-3 border-t border-blue-300/60 dark:border-white/10 bg-gradient-to-b from-[#b3d2fe] to-[#c7dffe] dark:from-[#0a0f1b] dark:to-[#080d17] flex items-center justify-between">
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{translate("Ngôn ngữ")}</span>
           <LanguageSwitcher direction="up" />
         </div>
@@ -239,7 +254,7 @@ export const OrganizerLayout: React.FC = () => {
       {/* Right main content area  */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top header bar */}
-        <header className="sticky top-0 z-30 app-bg-header border-b app-border backdrop-blur-md px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
+        <header data-dashboard-surface="topbar" className="sticky top-0 z-30 app-bg-header border-b app-border backdrop-blur-md px-4 md:px-8 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -286,8 +301,8 @@ export const OrganizerLayout: React.FC = () => {
               error={error}
               onRetry={() => void reload()}
               onNotificationClick={handleNotificationClick}
-              viewAllLink="/organizer/my-events"
-              viewAllText={translate("Xem danh sách Sự kiện →")}
+              viewAllLink={PATHS.ORGANIZER_NOTIFICATIONS}
+              viewAllText={translate("Xem tất cả thông báo")}
               titleText={translate("Thông báo Ban tổ chức")}
             />
 
@@ -321,7 +336,7 @@ export const OrganizerLayout: React.FC = () => {
                     }`}
                   role="menu"
                 >
-                  <div className="app-bg-card border app-border rounded-2xl p-2 shadow-2xl space-y-1 app-text-main animate-in zoom-in-95">
+                  <div data-dashboard-surface="elevated" className="app-bg-card border app-border rounded-2xl p-2 shadow-2xl space-y-1 app-text-main animate-in zoom-in-95">
                     {/* Customer section */}
                     <div className="px-3 py-1.5 text-[10px] font-bold app-text-muted uppercase tracking-wider">
                       {translate("Cá nhân")} </div>
@@ -422,7 +437,7 @@ export const OrganizerLayout: React.FC = () => {
 
         {/* Dynamic Organizer Page Content (CreateEvent, etc.) */}
         <main className="flex-1">
-          <Outlet />
+          <Outlet context={notificationState} />
         </main>
       </div>
 

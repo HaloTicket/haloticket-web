@@ -94,6 +94,7 @@ export function NotificationDropdown({
       {open && (
         <div
           ref={panel}
+          data-dashboard-surface="elevated"
           id={id}
           role="region"
           aria-label={displayTitle}

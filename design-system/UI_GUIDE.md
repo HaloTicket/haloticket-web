@@ -19,8 +19,8 @@ For HaloTicket, it defines:
 Primary source of truth:
 
 - `design-system/DESIGN.md` for design intent and UI rules.
-- `design-system/tokens.css` for runtime CSS variables.
-- `src/index.css` for importing tokens into the app.
+- `src/index.css` for the app theme entry point and Light Mode.
+- [charcoal-dark.tokens.css](charcoal-dark.tokens.css) for the Dark Mode palette and aliases.
 
 ## UI Personality
 
@@ -86,6 +86,61 @@ Admin layout:
 - Use admin layout components under `src/layouts`, still inside the same Vite app.
 - Prefer tables, filter bars, compact panels, and status chips.
 - Use borders and row hover states more than shadows.
+
+## Trang quản lý bài viết Blog
+
+Dùng giao diện **Quản lý bài viết** của Admin làm mẫu cho **Bài viết của tôi** và **Bài viết sự kiện**.
+
+- Token CSS của Blog bắt đầu bằng `--blog-` trong [blog-management.tokens.css](blog-management.tokens.css). Các màu nền, chữ, viền và nút chính kế thừa theme HaloTicket qua `--bg-page`, `--bg-card`, `--text-main`, `--border-color` và `--color-brand-primary`.
+- Dùng [blogManagement.css](../src/components/blog/management/blogManagement.css) với container `blog-management-workspace`. Bộ lọc xếp theo chiều rộng vùng nội dung để phù hợp khi sidebar mở. Bọc bảng bằng `blog-management-table-scroll` để chỉ cuộn ngang bên trong bảng. Ẩn thanh cuộn khi cột ở kích thước mặc định. Khi người dùng kéo rộng cột quá khung, thanh cuộn xuất hiện.
+- Dùng [BlogManagementTable.tsx](../src/components/blog/management/BlogManagementTable.tsx) cho nút làm mới, menu thao tác, bộ lọc khoảng ngày, nội dung khi bảng rỗng hoặc lỗi và phân trang. Luôn giữ hàng tiêu đề và cột STT. Phân trang dùng tổng bản ghi từ API.
+- Chip lọc dùng độ đậm thường khi chưa chọn. Chip **Bản nháp** có màu xám trung tính, chuyển sang màu chính với chữ đậm khi chọn. Dùng `BlogStatusBadge` cho trạng thái trên từng dòng.
+- [OrganizerPostsPage.tsx](../src/features/organizer/blog/OrganizerPostsPage.tsx) phục vụ cả hai trang của BTC. Truyền `scopedEventId` để giới hạn danh sách và đường dẫn soạn bài theo sự kiện. Bộ lọc sự kiện xuất hiện ở **Bài viết của tôi**. Quyền hiển thị thao tác lấy từ `getOrganizerPostActions`.
+
+### Kéo chỉnh độ rộng cột
+
+| Token | Giá trị và cách dùng |
+|---|---|
+| `--blog-resize-header-padding` | `1rem` bên phải tiêu đề có vạch kéo |
+| `--blog-resize-hit-width`, `--blog-resize-edge-offset` | Vùng kéo rộng `9px`, đặt lệch `-1px` ở mép phải |
+| `--blog-resize-line-width`, `--blog-resize-line-height`, `--blog-resize-line-tint` | Vạch mặc định dày `1.5px`, cao `54%` của ô tiêu đề, pha `3%` màu `--text-muted` |
+| `--blog-resize-active-line-width`, `--blog-resize-active-line-height` | Khi hover, focus bằng bàn phím hoặc đang kéo, vạch dày `2px`, cao `75%` và dùng `--color-brand-primary` |
+
+1. Gắn `tableRef`, `tableStyle` và `tableClassName` từ [useResizableColumns.ts](../src/components/blog/management/useResizableColumns.ts) vào bảng. Đặt `BlogColGroup` ngay trước `thead` và truyền `widths`. Bảng dùng bố cục tự động ban đầu và chuyển sang độ rộng cố định theo từng cột khi chỉnh.
+2. Đặt `BlogResizeHandle` sau nội dung ô `th` và truyền `resizeHandleProps(index, label)`. Tiêu đề giữ trên một dòng. Giới hạn co là giá trị lớn hơn giữa chiều rộng tối thiểu của cột và chiều rộng nội dung tiêu đề đo được, gồm biểu tượng sắp xếp và khoảng đệm.
+3. Khi kéo, dùng vị trí con trỏ và độ rộng các cột lúc bắt đầu. Cột bên phải co tới giới hạn, sau đó bảng mở rộng trong vùng `blog-management-table-scroll`. Kéo mép phải của cột cuối chỉnh riêng cột đó.
+4. Tab tới vạch kéo và dùng phím mũi tên trái hoặc phải để chỉnh `16px` mỗi lần. Nhấn đúp vào vạch kéo để trả bảng về bố cục tự động.
+
+### Bộ lọc nhanh Semantic Dot
+
+Áp dụng `FilterChipGroup` hiện tại cho đúng ba trang **Quản lý bài viết** của Admin, **Bài viết của tôi** và **Bài viết sự kiện** của BTC. `OrganizerPostsPage.tsx` dùng chung cho hai trang BTC; `scopedEventId` xác định phạm vi bài viết sự kiện. Giữ các trang khác nguyên trạng cho đến khi có yêu cầu mở rộng phạm vi.
+
+Token và CSS nằm tại [filterChip.css](../src/components/common/filterChip.css), được nạp cùng [FilterChip.tsx](../src/components/common/FilterChip.tsx). Token dùng theme HaloTicket hiện có và có giá trị riêng cho `.dark`:
+
+| Token | Vai trò |
+|---|---|
+| `--filter-chip-border`, `--filter-chip-text`, `--filter-chip-bg` | Viền, chữ và nền mặc định |
+| `--filter-chip-hover-bg`, `--filter-chip-hover-border` | Nền và viền khi hover |
+| `--filter-chip-selected-bg`, `--filter-chip-selected-hover-bg`, `--filter-chip-active-text` | Lựa chọn hiện tại và hover trên lựa chọn |
+| `--filter-chip-count-bg`, `--filter-chip-count-text` | Nền và chữ của số đếm |
+
+- Mặc định: nền theo `--bg-card`, viền Slate 200, chữ Slate 600, chữ thường `500`. Hover pha primary nhẹ vào nền và viền; chip giữ nguyên kích thước.
+- Được chọn: nền primary tint, viền và chữ primary, chữ đậm `600`; icon Check thay chấm trạng thái. Hover trên chip đang chọn tăng tint nhẹ.
+- Chấm trạng thái giữ màu ý nghĩa: success Emerald 500, pending Amber 500, review Orange 500, processing Blue 500, failure Red 500, draft Slate 400, inactive Slate 500. Chấm mặc định biến mất khi chip được chọn.
+- Kích thước chuẩn: cao `2rem`, padding ngang `0.75rem`, gap nhóm `0.5rem`, chữ `0.8125rem`, dot `0.4375rem`, khung icon `0.875rem`, count tối thiểu `1.125rem`. Trong thanh lọc Blog trên desktop, `blogManagement.css` thu gọn chiều cao chip còn `1.9rem`.
+- Chuyển trạng thái trong `150ms`; hỗ trợ `:focus-visible` và `prefers-reduced-motion`. Không thêm shadow, scale hoặc dịch chuyển cho chip.
+
+Dùng component theo kiểu controlled: truyền `value`, `options` và `onChange`; mỗi option có `value`, `label`, `count` cùng `semanticColor` khi phù hợp. `FilterChipGroup` chỉ hiển thị trạng thái và phát lựa chọn; logic lọc, đếm và tải lại dữ liệu vẫn thuộc trang/API. Dùng `reserveCount` nếu count xuất hiện sau khi tải để chừa sẵn chỗ; đặt `selectOnArrow` khi cần điều hướng nhóm bằng phím mũi tên. Giữ `role="group"`, nhãn truy cập được và `aria-pressed` do component cung cấp.
+
+## Charcoal Dark
+
+Customer Website, Admin Center và Organizer Center dùng cùng bảng màu khi `ThemeProvider` đặt `dark` trên `html`. Các modal, dropdown và portal kế thừa token từ đó.
+
+- Nền trang `--bg-page` là `#27272A`, card và thân bảng dùng `--bg-card` (`#202024`), tiêu đề bảng dùng `--bg-table-header` (`#2C2C30`). Dùng `--bg-elevated` (`#303034`) cho menu và hộp thoại, `--bg-input` cho ô nhập và `--bg-card-hover` cho hover.
+- [charcoalDark.css](../src/layouts/charcoalDark.css) dùng `data-dashboard-shell` để áp dụng quy tắc bảng và form quản trị. Các thành phần dùng chung đánh dấu bề mặt qua `data-dashboard-surface`. Sidebar BTC giữ ảnh thương hiệu. Ánh xanh mờ được đặt trong hero sự kiện của Customer.
+- Dùng `--text-main` cho nội dung chính, `--text-secondary` cho nhãn và tiêu đề cột, `--text-muted` cho metadata và placeholder. Viền nhập liệu dùng `--border-input-visible`, đường phân cách dùng `--border-divider`.
+- Dùng `--color-brand-text` cho chữ, icon tương tác và gạch chân tab. Dùng `--color-brand-button` cho nền nút chính. Các badge dùng cặp `--status-*-bg` / `--status-*-text`. Chip **Đã gỡ** dùng chấm đỏ theo `semanticColor="failure"` khi chưa chọn.
+- Dùng `:focus-visible` với `--focus-ring-color` để thể hiện vị trí focus. Tab dùng gạch chân theo `aria-current="page"`, dành vòng focus cho điều hướng bàn phím.
 
 ## Component Rules
 

@@ -2,6 +2,9 @@ export const PATHS = {
   HOME: "/",
   EVENTS: "/events",
   SEARCH: "/search",
+  BLOG: "/blog",
+  /** Đường dẫn trang đọc chi tiết một bài viết Blog theo slug. */
+  BLOG_DETAIL: (slug: string) => `/blog/${encodeURIComponent(slug)}`,
   /** Đường dẫn trang chi tiết sự kiện theo mã sự kiện. */
   EVENT_DETAIL: (id: string | number) => `/events/${id}`,
   /** Đường dẫn bước chọn vé của một sự kiện. */
@@ -22,9 +25,15 @@ export const PATHS = {
   /** Đường dẫn chi tiết một vé của người dùng. */
   TICKET_DETAIL: (id: string | number) => `/my-tickets/${id}`,
   PROFILE: "/profile",
+  NOTIFICATIONS: "/notifications",
   EKYC: "/ekyc",
   ORGANIZER: "/organizer",
   MY_EVENTS: "/organizer/my-events",
+  ORGANIZER_NOTIFICATIONS: "/organizer/notifications",
+  ORGANIZER_POSTS: "/organizer/my-posts",
+  ORGANIZER_POST_NEW: "/organizer/my-posts/new",
+  /** Đường dẫn chỉnh sửa một bài viết Blog trong Organizer Center. */
+  ORGANIZER_POST_EDIT: (postId: string) => `/organizer/my-posts/${encodeURIComponent(postId)}/edit`,
   FINANCE: "/organizer/finance",
   /** Đường dẫn chi tiết một yêu cầu rút tiền của nhà tổ chức. */
   FINANCE_WITHDRAWAL: (id: string | number) => `/organizer/finance/withdrawals/${id}`,
@@ -41,8 +50,14 @@ export const PATHS = {
   EVENT_MANAGE_CHECKIN: (id: string | number) => `/organizer/events/${id}/manage/checkin`,
   /** Đường dẫn tab thành viên trong cổng quản lý sự kiện. */
   EVENT_MANAGE_MEMBERS: (id: string | number) => `/organizer/events/${id}/manage/members`,
-  /** Đường dẫn tab voucher trong cổng quản lý sự kiện. */
+  /** Đường dẫn tab thông báo trong cổng quản lý sự kiện. */
   EVENT_MANAGE_ANNOUNCEMENTS: (id: string | number) => `/organizer/events/${id}/manage/announcements`,
+  /** Đường dẫn tab bài viết Blog (Marketing) trong cổng quản lý sự kiện. */
+  EVENT_MANAGE_POSTS: (id: string | number) => `/organizer/events/${id}/manage/posts`,
+  /** Đường dẫn tạo bài viết mới gắn sẵn sự kiện hiện tại. */
+  EVENT_MANAGE_POST_NEW: (id: string | number) => `/organizer/events/${id}/manage/posts/new`,
+  /** Đường dẫn chỉnh sửa bài viết trong ngữ cảnh quản lý sự kiện. */
+  EVENT_MANAGE_POST_EDIT: (id: string | number, postId: string) => `/organizer/events/${id}/manage/posts/${encodeURIComponent(postId)}/edit`,
   EVENT_MANAGE_VOUCHERS: (id: string | number) => `/organizer/events/${id}/manage/vouchers`,
   /** Đường dẫn tab sơ đồ chỗ ngồi trong cổng quản lý sự kiện. */
   EVENT_MANAGE_SEATING: (id: string | number) => `/organizer/events/${id}/manage/seating`,
@@ -80,6 +95,15 @@ export const PATHS = {
   ADMIN_HOMEPAGE_CONTENT: "/admin/content/homepage",
   ADMIN_EVENT_CATEGORIES: "/admin/content/categories",
   ADMIN_ADVERTISING_BANNERS: "/admin/content/banners",
+  ADMIN_BLOG: "/admin/blog",
+  ADMIN_BLOG_POSTS: "/admin/blog/posts",
+  ADMIN_BLOG_POST_NEW: "/admin/blog/posts/new",
+  /** Đường dẫn chỉnh sửa bài viết chính thức phía Admin. */
+  ADMIN_BLOG_POST_EDIT: (postId: string) => `/admin/blog/posts/${encodeURIComponent(postId)}/edit`,
+  ADMIN_BLOG_MODERATION: "/admin/blog/moderation",
+  /** Đường dẫn trang kiểm duyệt chi tiết một phiên bản bài viết Blog. */
+  ADMIN_BLOG_MODERATION_DETAIL: (revisionId: string) => `/admin/blog/moderation/${encodeURIComponent(revisionId)}`,
+  ADMIN_BLOG_TAXONOMY: "/admin/blog/taxonomy",
   ADMIN_AI: "/admin/ai",
   ADMIN_AI_ASSISTANT: "/admin/ai/assistant",
   ADMIN_AI_ANOMALIES: "/admin/ai/anomalies",

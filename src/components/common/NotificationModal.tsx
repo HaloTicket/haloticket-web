@@ -96,6 +96,7 @@ export function NotificationModal({
     >
       <div
         role="dialog"
+        data-dashboard-surface="elevated"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={messageId}

@@ -110,7 +110,7 @@ export function CustomSelect({
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
         >
-          <div className="max-h-60 w-full overflow-auto rounded-lg border app-border app-bg-card p-1 shadow-xl animate-in fade-in zoom-in-95 duration-150 scrollbar-thin">
+          <div data-dashboard-surface="elevated" className="max-h-60 w-full overflow-auto rounded-lg border app-border app-bg-card p-1 shadow-xl animate-in fade-in zoom-in-95 duration-150 scrollbar-thin">
             {options.length === 0 ? (
               <div className="px-3 py-2 text-xs app-text-muted text-center">{t("Trống")}</div>
           ) : (
