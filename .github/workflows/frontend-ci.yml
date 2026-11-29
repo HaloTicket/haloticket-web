@@ -22,7 +22,7 @@ jobs:
         run: npm ci
 
       - name: Type Check (TypeScript Validation)
-        run: npx tsc --noEmit
+        run: npx tsc --noEmit -p tsconfig.app.json
 
       - name: Unit tests (Vitest)
         run: npx vitest run
