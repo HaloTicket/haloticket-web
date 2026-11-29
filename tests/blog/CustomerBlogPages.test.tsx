@@ -149,9 +149,24 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
     expect(screen.getAllByText("Chính thức từ HaloTicket").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Ban tổ chức").length).toBeGreaterThan(0);
 
-    // Click category filter -> triggers API call with category slug
+    // Linked events section uses Ticket icon instead of Link2
+    const eventsHeading = screen.getByRole("heading", { name: "Sự kiện liên quan" });
+    expect(eventsHeading.parentElement?.querySelector("svg.lucide-ticket")).toBeTruthy();
+    expect(eventsHeading.parentElement?.querySelector("svg.lucide-link-2")).toBeNull();
+
+    // Dragging the category bar scrolls horizontally without triggering a category click
+    const tablist = screen.getByRole("tablist", { name: "Blog categories" });
+    const callCountBeforeDrag = vi.mocked(blogApi.getPosts).mock.calls.length;
+    fireEvent.pointerDown(tablist, { button: 0, pointerId: 1, pointerType: "mouse", clientX: 200 });
+    fireEvent.pointerMove(tablist, { pointerId: 1, clientX: 120 });
+    fireEvent.pointerUp(tablist, { pointerId: 1, clientX: 120 });
+    expect(tablist.scrollLeft).toBe(80);
     fireEvent.click(screen.getByRole("tab", { name: "Âm nhạc" }));
+    expect(vi.mocked(blogApi.getPosts)).toHaveBeenCalledTimes(callCountBeforeDrag);
+
+    // Wait for click suppression reset, then normal click filters by category slug
     await waitFor(() => {
+      fireEvent.click(screen.getByRole("tab", { name: "Âm nhạc" }));
       expect(blogApi.getPosts).toHaveBeenCalledWith(
         expect.objectContaining({ category: "am-nhac", page: 0 }),
       );
