@@ -52,6 +52,7 @@ function adminTarget(notice: Notice): string | null {
   // khoản thanh toán cần người xử lý (thanh toán trễ, vé không phát hành được): trang đối soát liệt kê khoản này
   if (type === "PAYMENT_EXCEPTION") return PATHS.ADMIN_RECONCILIATION;
   if (type === "NEW_EVENT_APPROVAL" || type === "EVENT_UPDATED") return PATHS.ADMIN_EVENTS_APPROVAL;
+  if (type === "INTERACTION_REPORT_CREATED") return PATHS.ADMIN_INTERACTIONS_REPORTS;
   if (type === "BLOG_SUBMITTED") {
     const revisionId = plainField(notice, "revisionId");
     return revisionId ? PATHS.ADMIN_BLOG_MODERATION_DETAIL(revisionId) : PATHS.ADMIN_BLOG_MODERATION;

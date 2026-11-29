@@ -1,0 +1,227 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useOutletContext } from "react-router-dom";
+import { FiShield } from "react-icons/fi";
+import { BlogFilterPanel, BlogFilterSearch, BlogFilterSelect } from "@/components/blog/management/BlogManagementTable";
+import { FilterChipGroup } from "@/components/common/FilterChip";
+import { InteractionTable } from "@/components/interaction/InteractionTable";
+import { formatInteractionDate } from "@/components/interaction";
+import { getInteractionErrorMessage, interactionApi } from "@/services/interactionApi";
+import type { ReportItem } from "@/types/interaction";
+import { AdminModerationDrawer } from "./AdminModerationDrawer";
+import {
+  REPORT_REASON_LABELS,
+  REPORT_STATUS_BADGE,
+  REPORT_TARGET_LABELS,
+  type AdminInteractionsOutletContext,
+} from "./adminInteractionHelpers";
+
+const reportStatuses = [
+  { value: "ALL", label: "Tất cả" },
+  { value: "PENDING", label: "Chờ xử lý", semanticColor: "processing" },
+  { value: "RESOLVED", label: "Đã xử lý", semanticColor: "success" },
+  { value: "DISMISSED", label: "Đã bác bỏ", semanticColor: "draft" },
+] as const;
+type ReportStatusFilter = (typeof reportStatuses)[number]["value"];
+type ReportTargetFilter = "" | "REVIEW" | "REVIEW_REPLY" | "COMMENT";
+
+export const AdminInteractionReportsPage: React.FC = () => {
+  const outlet = useOutletContext<AdminInteractionsOutletContext | null>();
+  const summary = outlet?.summary ?? null;
+
+  const [statusFilter, setStatusFilter] = useState<ReportStatusFilter>("ALL");
+  const [targetFilter, setTargetFilter] = useState<ReportTargetFilter>("");
+  const [keyword, setKeyword] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [sortDirection, setSortDirection] = useState<"ASC" | "DESC">("DESC");
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [items, setItems] = useState<ReportItem[]>([]);
+  const [totalItems, setTotalItems] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [activeReport, setActiveReport] = useState<ReportItem | null>(null);
+
+  const latestRequest = useRef(0);
+  const loadReports = useCallback(async () => {
+    const requestId = ++latestRequest.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await interactionApi.adminListReports({
+        status: statusFilter === "ALL" ? undefined : statusFilter,
+        targetType: targetFilter || undefined,
+        keyword: keyword || undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        grouped: true,
+        sortDirection,
+        page,
+        pageSize,
+      });
+      if (requestId !== latestRequest.current) return;
+      const total = res?.totalItems ?? 0;
+      const lastPage = Math.max(0, Math.ceil(total / pageSize) - 1);
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
+      setItems(Array.isArray(res?.items) ? res.items : []);
+      setTotalItems(total);
+    } catch (err) {
+      if (requestId !== latestRequest.current) return;
+      setError(getInteractionErrorMessage(err, "Không thể tải danh sách báo cáo."));
+    } finally {
+      if (requestId === latestRequest.current) setLoading(false);
+    }
+  }, [dateFrom, dateTo, keyword, page, pageSize, sortDirection, statusFilter, targetFilter]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadReports());
+  }, [loadReports]);
+
+  const resetFilters = () => {
+    setTargetFilter("");
+    setStatusFilter("ALL");
+    setKeyword("");
+    setDateFrom("");
+    setDateTo("");
+    setPage(0);
+  };
+
+  return (
+    <div className="space-y-3">
+      <BlogFilterPanel onClear={resetFilters} dateLabel="Ngày gửi báo cáo"
+        onApply={(filters) => {
+          setTargetFilter(String(filters.get("targetType") ?? "") as ReportTargetFilter);
+          setKeyword(String(filters.get("keyword") ?? "").trim());
+          setDateFrom(String(filters.get("fromDate") ?? ""));
+          setDateTo(String(filters.get("toDate") ?? ""));
+          setPage(0);
+        }}
+        chips={
+          <FilterChipGroup label="Trạng thái báo cáo" value={statusFilter}
+            onChange={(value) => { setStatusFilter(value); setPage(0); }}
+            options={reportStatuses.map((option) => ({
+              ...option, count: option.value === "PENDING" ? summary?.pendingReports : undefined,
+            }))}
+          />
+        }
+      >
+        <BlogFilterSearch label="Tìm theo nội dung báo cáo, người báo cáo..." />
+        <BlogFilterSelect label="Loại nội dung" aria-label="Lọc loại nội dung bị báo cáo" name="targetType">
+          <option value="">Tất cả</option>
+          <option value="REVIEW">Đánh giá</option>
+          <option value="REVIEW_REPLY">Phản hồi BTC</option>
+          <option value="COMMENT">Bình luận / Hỏi đáp</option>
+        </BlogFilterSelect>
+        <BlogFilterSelect label="Trạng thái" aria-label="Lọc trạng thái báo cáo" name="status" value={statusFilter}
+          onChange={(event) => { setStatusFilter(event.target.value as ReportStatusFilter); setPage(0); }}>
+          {reportStatuses.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </BlogFilterSelect>
+      </BlogFilterPanel>
+
+      <InteractionTable
+        label="Báo cáo vi phạm"
+        columns={["Loại nội dung", "Nội dung bị báo cáo", "Lý do", "Người báo cáo", "Trạng thái", "Ngày gửi", "Thao tác"]}
+        loading={loading}
+        error={error}
+        empty="Không có báo cáo nào trong mục này."
+        hasRows={items.length > 0}
+        onRefresh={() => {
+          outlet?.refreshSummary();
+          void loadReports();
+        }}
+        sort={{
+          columns: { "Ngày gửi": "createdAt" },
+          active: "createdAt",
+          direction: sortDirection,
+          onSort: () => {
+            setSortDirection((current) => current === "DESC" ? "ASC" : "DESC");
+            setPage(0);
+          },
+        }}
+        pagination={{
+          page,
+          size: pageSize,
+          total: totalItems,
+          itemsLabel: "báo cáo",
+          onPage: setPage,
+          onSize: (size) => {
+            setPageSize(size);
+            setPage(0);
+          },
+        }}
+      >
+        {items.map((rep, index) => {
+          const badge = REPORT_STATUS_BADGE[rep.status] ?? {
+            label: rep.status,
+            className: "bg-slate-100 text-slate-700 border-slate-300",
+          };
+          return (
+            <tr key={rep.id} data-blog-data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/15">
+              <td className="text-center font-semibold tabular-nums">{page * pageSize + index + 1}</td>
+              <td className="whitespace-nowrap font-bold app-text-main">
+                {REPORT_TARGET_LABELS[rep.targetType] || rep.targetType}
+                {rep.pendingGroupCount > 1 && (
+                  <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                    {rep.pendingGroupCount} báo cáo
+                  </span>
+                )}
+              </td>
+              <td className="max-w-[260px]">
+                <p className="app-text-sub line-clamp-2">
+                  {rep.targetSnippet || rep.targetId}
+                </p>
+              </td>
+              <td className="whitespace-nowrap font-semibold app-text-main">
+                {REPORT_REASON_LABELS[rep.reason] || rep.reason}
+              </td>
+              <td className="whitespace-nowrap app-text-sub">
+                {rep.reporterName}
+              </td>
+              <td className="whitespace-nowrap">
+                <span
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badge.className}`}
+                >
+                  {badge.label}
+                </span>
+              </td>
+              <td className="whitespace-nowrap text-xs app-text-muted">
+                {formatInteractionDate(rep.createdAt)}
+              </td>
+              <td className="text-right whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => setActiveReport(rep)}
+                  className="blog-management-icon text-brand-primary"
+                  title="Xử lý"
+                  aria-label="Xử lý"
+                >
+                  <FiShield className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </td>
+            </tr>
+          );
+        })}
+      </InteractionTable>
+
+      {activeReport && (
+        <AdminModerationDrawer
+          key={activeReport.id}
+          targetType={activeReport.targetType}
+          targetId={activeReport.targetId}
+          reportId={activeReport.status === "PENDING" ? activeReport.id : null}
+          onClose={() => setActiveReport(null)}
+          onModerated={() => {
+            outlet?.refreshSummary();
+            void loadReports();
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+export default AdminInteractionReportsPage;

@@ -112,6 +112,10 @@ export const PATHS = {
   /** Đường dẫn trang kiểm duyệt chi tiết một phiên bản bài viết Blog. */
   ADMIN_BLOG_MODERATION_DETAIL: (revisionId: string) => `/admin/blog/moderation/${encodeURIComponent(revisionId)}`,
   ADMIN_BLOG_TAXONOMY: "/admin/blog/taxonomy",
+  ADMIN_INTERACTIONS: "/admin/interactions",
+  ADMIN_INTERACTIONS_REVIEWS: "/admin/interactions/reviews",
+  ADMIN_INTERACTIONS_COMMENTS: "/admin/interactions/comments",
+  ADMIN_INTERACTIONS_REPORTS: "/admin/interactions/reports",
   ADMIN_AI: "/admin/ai",
   ADMIN_AI_ASSISTANT: "/admin/ai/assistant",
   ADMIN_AI_ANOMALIES: "/admin/ai/anomalies",

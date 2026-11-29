@@ -112,6 +112,10 @@ import AdminBlogPostEditorPage from "@/features/admin/blog/AdminBlogPostEditorPa
 import AdminBlogModerationQueuePage from "@/features/admin/blog/AdminBlogModerationQueuePage";
 import AdminBlogModerationDetailPage from "@/features/admin/blog/AdminBlogModerationDetailPage";
 import AdminBlogTaxonomyPage from "@/features/admin/blog/AdminBlogTaxonomyPage";
+import { AdminInteractionsLayout } from "@/features/admin/interactions/AdminInteractionsLayout";
+import AdminInteractionReviewsPage from "@/features/admin/interactions/AdminInteractionReviewsPage";
+import AdminInteractionCommentsPage from "@/features/admin/interactions/AdminInteractionCommentsPage";
+import AdminInteractionReportsPage from "@/features/admin/interactions/AdminInteractionReportsPage";
 
 // Dùng chung / trang lỗi
 import NotFound from "@/features/common/NotFound";
@@ -692,6 +696,15 @@ export const router = createBrowserRouter([
       { path: PATHS.ADMIN_BLOG_POST_NEW, element: <AdminBlogPostEditorPage /> },
       { path: "/admin/blog/posts/:postId/edit", element: <AdminBlogPostEditorPage /> },
       { path: "/admin/blog/moderation/:revisionId", element: <AdminBlogModerationDetailPage /> },
+      { path: PATHS.ADMIN_INTERACTIONS, element: <Navigate to={PATHS.ADMIN_INTERACTIONS_REVIEWS} replace /> },
+      {
+        element: <AdminInteractionsLayout />,
+        children: [
+          { path: PATHS.ADMIN_INTERACTIONS_REVIEWS, element: <AdminInteractionReviewsPage /> },
+          { path: PATHS.ADMIN_INTERACTIONS_COMMENTS, element: <AdminInteractionCommentsPage /> },
+          { path: PATHS.ADMIN_INTERACTIONS_REPORTS, element: <AdminInteractionReportsPage /> },
+        ],
+      },
       { path: PATHS.ADMIN_AI_ANALYTICS, element: <AdminAiAnalytics /> },
       { path: PATHS.ADMIN_SYSTEM_MONITORING, element: <SystemHealth /> },
       { path: PATHS.ADMIN_SYSTEM_SETTINGS, element: <AdminSettings /> },

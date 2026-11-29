@@ -46,6 +46,7 @@ export const AdminLayout: React.FC = () => {
   const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
+  const activeNavigation = resolveAdminNavigation(location.pathname);
 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(() => getCachedUserProfile());
   const token = getKeycloakSession().getCurrentToken();
@@ -275,7 +276,7 @@ export const AdminLayout: React.FC = () => {
 
   /** Xác định tiêu đề và nhóm của mục điều hướng khớp với đường dẫn hiện tại; không khớp thì dùng tiêu đề mặc định của cổng quản trị. */
   const getSectionTitle = () => {
-    const nav = resolveAdminNavigation(location.pathname);
+    const nav = activeNavigation;
     if (nav) {
       return { 
         title: label(nav.item.label, nav.item.english), 
@@ -341,15 +342,13 @@ export const AdminLayout: React.FC = () => {
                 )}
 
                 {group.items.map((item) => {
-                  const isActive =
-                    location.pathname === item.path ||
-                    (item.path === PATHS.ADMIN_BLOG &&
-                      location.pathname.startsWith(`${item.path}/`));
+                  const isActive = activeNavigation?.item.path === item.path;
                   return (
                     <div key={item.path} className="relative group">
                       <Link
                         to={item.path}
                         aria-current={isActive ? "page" : undefined}
+                        aria-label={isCollapsed ? item.label : undefined}
                         onClick={() => setIsMobileOpen(false)}
                         className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs font-medium transition-all duration-150 cursor-pointer relative ${isActive
                           ? "bg-blue-600 text-white shadow-xs font-semibold"
