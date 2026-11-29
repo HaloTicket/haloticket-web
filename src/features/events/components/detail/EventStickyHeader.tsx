@@ -3,11 +3,23 @@ import React from "react";
 import { FiMapPin } from "react-icons/fi";
 import { FaTicketAlt } from "react-icons/fa";
 import type { EventDetailData } from "@/types";
-import { isTicketInStock } from "@/utils/ticketQuantities";
+import { isTicketInStock, type TicketQuantityFields } from "@/utils/ticketQuantities";
+
+type SaleDate = string | number[] | null;
+type SaleTicket = TicketQuantityFields & { available?: boolean };
+type SaleShowtime = EventDetailData["showtimes"][number] & {
+  saleStartTime?: SaleDate;
+  saleEndTime?: SaleDate;
+};
 
 /** Props của thanh tiêu đề dính: sự kiện hiển thị, trạng thái hiện/ẩn và hàm xử lý khi bấm nút mua vé. */
 interface EventStickyHeaderProps {
-  event: EventDetailData;
+  event: Omit<EventDetailData, "showtimes"> & {
+    showtimes: SaleShowtime[];
+    tickets?: SaleTicket[];
+    ticketTypes?: SaleTicket[];
+    isSoldOut?: boolean;
+  };
   isVisible: boolean;
   onBuyTicketsClick: () => void;
 }
@@ -38,7 +50,7 @@ export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
     const now = new Date();
     
     /** Chuyển giá trị ngày (mảng [năm, tháng, ngày, giờ, phút, giây] hoặc chuỗi) thành {@code Date}; trả về {@code null} nếu rỗng hoặc không hợp lệ. */
-    const parseSafeDate = (dateVal: any): Date | null => {
+    const parseSafeDate = (dateVal?: SaleDate): Date | null => {
       if (!dateVal) return null;
       if (Array.isArray(dateVal)) {
         const [y, m, d, h = 0, min = 0, s = 0] = dateVal;
@@ -61,7 +73,7 @@ export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
     let earliestSaleStart: Date | null = null;
 
     if (Array.isArray(event.showtimes) && event.showtimes.length > 0) {
-      event.showtimes.forEach((st: any) => {
+      event.showtimes.forEach((st) => {
         const saleStart = parseSafeDate(st.saleStartTime) || globalSaleStart;
         const saleEnd = parseSafeDate(st.saleEndTime) || globalSaleEnd;
         const isUpcoming = saleStart && now < saleStart;
@@ -80,7 +92,7 @@ export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
         // kiểm tra còn vé của suất diễn này
         if (Array.isArray(st.tickets)) {
           hasTicketInventory ||= st.tickets.length > 0;
-          st.tickets.forEach((t: any) => {
+          st.tickets.forEach((t) => {
             if (isTicketInStock(t)) {
               hasAnyTicketsAvailable = true;
             }
@@ -100,10 +112,10 @@ export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
       }
       if (!isUpcoming && !isEnded) hasAnyShowtimeOnSale = true;
 
-      const rawTickets = (event as any).tickets || (event as any).ticketTypes;
+      const rawTickets = event.tickets || event.ticketTypes;
       if (Array.isArray(rawTickets) && rawTickets.length > 0) {
         hasTicketInventory = true;
-        rawTickets.forEach((t: any) => {
+        rawTickets.forEach((t) => {
           if (isTicketInStock(t)) {
             hasAnyTicketsAvailable = true;
           }
@@ -111,7 +123,7 @@ export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
       }
     }
 
-    const isSoldOut = (event as any).isSoldOut || (hasTicketInventory && !hasAnyTicketsAvailable && !hasAnyShowtimeUpcoming);
+    const isSoldOut = event.isSoldOut || (hasTicketInventory && !hasAnyTicketsAvailable && !hasAnyShowtimeUpcoming);
 
     if (isSoldOut) {
       return { isClosed: true, buttonText: translate("Đã hết vé") };
@@ -130,12 +142,13 @@ export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
 
     // mặc định: đã ngừng bán
     return { isClosed: true, buttonText: translate("Ngừng Bán vé") };
-  }, [event]);
+  }, [event, translate]);
 
   return (
     <div
       style={{ top: headerHeight }}
-      className={`fixed inset-x-0 z-40 h-18 app-bg-header backdrop-blur-xl border-b app-border shadow-2xl transition-all duration-300 flex items-center justify-between px-4 md:px-12 lg:px-16 ${isVisible ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0 pointer-events-none"
+      inert={!isVisible}
+      className={`fixed inset-x-0 z-40 h-18 app-bg-header backdrop-blur-xl border-b app-border shadow-2xl transition-all duration-300 hidden lg:flex items-center justify-between px-4 md:px-12 lg:px-16 ${isVisible ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0 pointer-events-none"
         }`}
     >
       {/* Bên trái: tên sự kiện và địa điểm */}

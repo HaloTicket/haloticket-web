@@ -23,6 +23,7 @@ import {
   FiX,
   FiHome,
   FiChevronDown,
+  FiMessageSquare,
 } from "react-icons/fi";
 import {
   LuTicket,
@@ -140,6 +141,16 @@ export const OrganizerLayout: React.FC = () => {
       icon: <FiStar className="w-4 h-4 shrink-0" />,
     },
     {
+      label: "Ban tổ chức của tôi",
+      path: PATHS.ORGANIZER_ORGANIZATIONS,
+      icon: <LuBuilding2 className="w-4 h-4 shrink-0" />,
+    },
+    {
+      label: "Đánh giá & phản hồi",
+      path: PATHS.ORGANIZER_REVIEWS,
+      icon: <FiMessageSquare className="w-4 h-4 shrink-0" />,
+    },
+    {
       label: "Bài viết của tôi",
       path: PATHS.ORGANIZER_POSTS,
       icon: <FiFileText className="w-4 h-4 shrink-0" />,
@@ -159,6 +170,8 @@ export const OrganizerLayout: React.FC = () => {
   /** Trả tiêu đề thanh trên cùng theo đường dẫn hiện tại; đường dẫn không nhận ra thì dùng "Organizer Center". */
   const getHeaderTitle = () => {
     if (location.pathname === "/organizer/my-events") return "Sự kiện của tôi";
+    if (location.pathname === PATHS.ORGANIZER_ORGANIZATIONS) return "Ban tổ chức của tôi";
+    if (location.pathname === PATHS.ORGANIZER_REVIEWS) return "Đánh giá & phản hồi";
     if (location.pathname === PATHS.ORGANIZER_NOTIFICATIONS) return "Thông báo Ban tổ chức";
     if (location.pathname === PATHS.ORGANIZER_POSTS || location.pathname.startsWith(`${PATHS.ORGANIZER_POSTS}/`)) {
       return "Bài viết của tôi";
@@ -214,7 +227,7 @@ export const OrganizerLayout: React.FC = () => {
                     to={item.search ? { pathname: item.path, search: item.search } : item.path}
                     aria-current={isActive ? "page" : undefined}
                     onClick={() => setIsSidebarOpen(false)}
-                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isActive
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer focus:not-focus-visible:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${isActive
                       ? "bg-blue-600 text-white shadow-sm shadow-blue-600/25"
                       : "text-slate-800 dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/10"
                       }`}

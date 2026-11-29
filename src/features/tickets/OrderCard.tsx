@@ -10,15 +10,21 @@ import {
   FiTag,
   FiGift,
   FiEye,
+  FiStar,
 } from "react-icons/fi";
 import { FaTicketAlt } from "react-icons/fa";
 import { PATHS } from "@/routes/paths";
+import type { EligibleEventItem, MyReviewItem } from "@/types/interaction";
 import {
   type OrderGroup,
   type TicketItem,
   StatusBadge,
   downloadTicketAsImage,
 } from "./MyTickets";
+
+export type OrderReviewAction =
+  | { type: "WRITE"; item: EligibleEventItem }
+  | { type: "VIEW"; review: MyReviewItem };
 
 /** Props của thẻ đơn hàng trong danh sách vé; `isMenuOpen` và `onToggleMenu` do component cha điều khiển menu thao tác. */
 export interface OrderCardProps {
@@ -29,6 +35,8 @@ export interface OrderCardProps {
   onViewTicket?: (ticket: TicketItem) => void;
   onResale?: (ticket: TicketItem) => void;
   onGift?: (ticket: TicketItem) => void;
+  reviewAction?: OrderReviewAction;
+  onWriteReview?: (item: EligibleEventItem) => void;
 }
 
 /** Tách ngày đặt thành ngày, nhãn tháng và năm để vẽ khối ngày; giá trị sai hoặc thiếu thì dùng ngày mặc định. */
@@ -53,6 +61,8 @@ export function OrderCard({
   onToggleMenu,
   onResale,
   onGift,
+  reviewAction,
+  onWriteReview,
 }: OrderCardProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -169,7 +179,7 @@ export function OrderCard({
             </div>
 
             {/* Bottom summary bar */}
-            <div className="mt-4 pt-3 border-t app-border flex items-center justify-between gap-3 text-xs sm:text-sm">
+            <div className="mt-4 pt-3 border-t app-border flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
               <span className="flex items-center gap-1.5 font-bold app-text-main truncate">
                 <FaTicketAlt className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span>
@@ -178,10 +188,38 @@ export function OrderCard({
                 </span>
               </span>
 
-              <span className="inline-flex items-center gap-1 font-bold text-blue-600 dark:text-blue-400 group-hover/card:translate-x-0.5 transition-transform shrink-0">
-                <span>{t("Xem đơn hàng")}</span>
-                <FiArrowRight className="w-3.5 h-3.5" />
-              </span>
+              <div className="flex items-center gap-3 shrink-0">
+                {reviewAction?.type === "WRITE" && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onWriteReview?.(reviewAction.item);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:hover:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900 text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <FiStar className="w-3.5 h-3.5" />
+                    <span>{t("Viết đánh giá")}</span>
+                  </button>
+                )}
+
+                {reviewAction?.type === "VIEW" && (
+                  <Link
+                    to={PATHS.MY_REVIEWS}
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900 text-xs font-bold transition-colors"
+                  >
+                    <FiStar className="w-3.5 h-3.5" />
+                    <span>{t("Xem đánh giá")}</span>
+                  </Link>
+                )}
+
+                <span className="inline-flex items-center gap-1 font-bold text-blue-600 dark:text-blue-400 group-hover/card:translate-x-0.5 transition-transform shrink-0">
+                  <span>{t("Xem đơn hàng")}</span>
+                  <FiArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
             </div>
           </div>
         </div>

@@ -35,6 +35,7 @@ import {
   LuBuilding2,
   LuLogOut,
   LuUser,
+  LuStar,
 } from "react-icons/lu";
 
 /**
@@ -393,6 +394,15 @@ export const Header: React.FC = () => {
                     <span>{translate("Thẻ thành viên")}</span>
                   </Link>
 
+                  <Link
+                    to={PATHS.MY_REVIEWS}
+                    onClick={() => setIsAccountOpen(false)}
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition-colors"
+                  >
+                    <LuStar className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span>{translate("Đánh giá của tôi")}</span>
+                  </Link>
+
                   <div className="my-1 border-t app-border" />
 
                   {/* Organizer section */}
@@ -625,6 +635,12 @@ export const Header: React.FC = () => {
                       className="flex items-center gap-3 text-xs font-semibold py-2 px-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors app-text-main"
                     >
                       <LuGem className="h-4 w-4 text-amber-500" /> {translate("Thẻ thành viên")}</Link>
+                    <Link
+                      to={PATHS.MY_REVIEWS}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center gap-3 text-xs font-semibold py-2 px-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors app-text-main"
+                    >
+                      <LuStar className="h-4 w-4 text-amber-500" /> {translate("Đánh giá của tôi")}</Link>
                     <Link
                       to={PATHS.MY_EVENTS}
                       onClick={() => setIsMobileMenuOpen(false)}

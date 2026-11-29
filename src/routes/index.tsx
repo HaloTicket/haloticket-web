@@ -47,6 +47,9 @@ import MemberInvitation from "@/features/organizer/event-manage/MemberInvitation
 import Profile from "@/features/user/Profile";
 import EkycVerification from "@/features/ekyc/EkycVerification";
 import { CustomerNotificationsPage, OrganizerNotificationsPage } from "@/features/notifications/NotificationsPage";
+import MyReviewsPage from "@/features/reviews/MyReviewsPage";
+import OrganizerPublicProfilePage from "@/features/organizer/OrganizerPublicProfilePage";
+import { FeaturedStars } from "@/features/events/components/FeaturedStars";
 
 // Tính năng nhà tổ chức
 import CreateEvent from "@/features/organizer/CreateEvent";
@@ -57,6 +60,10 @@ import OrganizerTerms from "@/features/organizer/OrganizerTerms";
 import OrganizerPostsPage from "@/features/organizer/blog/OrganizerPostsPage";
 import OrganizerPostEditorPage from "@/features/organizer/blog/OrganizerPostEditorPage";
 import EventManagePostsPage from "@/features/organizer/blog/EventManagePostsPage";
+import MyOrganizationsPage from "@/features/organizer/MyOrganizationsPage";
+import OrganizerReviewsPage from "@/features/organizer/OrganizerReviewsPage";
+import EventManageReviewsPage from "@/features/organizer/event-manage/EventManageReviewsPage";
+import EventManageQuestionsPage from "@/features/organizer/event-manage/EventManageQuestionsPage";
 
 // Tính năng cổng quản lý sự kiện
 import EventManageLayout from "@/layouts/EventManageLayout";
@@ -318,6 +325,18 @@ export const router = createBrowserRouter([
         element: <EventDetail />,
       },
       {
+        path: "/organizers/:slug",
+        element: <OrganizerPublicProfilePage />,
+      },
+      {
+        path: PATHS.ARTISTS,
+        element: <main className="mx-auto max-w-[1280px] px-4 py-6 md:px-8"><FeaturedStars directory /></main>,
+      },
+      {
+        path: "/artists/:slug",
+        element: <OrganizerPublicProfilePage />,
+      },
+      {
         path: PATHS.BLOG,
         element: <BlogListPage />,
       },
@@ -374,6 +393,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <Profile />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: PATHS.MY_REVIEWS,
+        element: (
+          <ProtectedRoute>
+            <MyReviewsPage />
           </ProtectedRoute>
         ),
       },
@@ -438,6 +465,14 @@ export const router = createBrowserRouter([
       {
         path: PATHS.MY_EVENTS,
         element: <MyEvents />,
+      },
+      {
+        path: PATHS.ORGANIZER_ORGANIZATIONS,
+        element: <MyOrganizationsPage />,
+      },
+      {
+        path: PATHS.ORGANIZER_REVIEWS,
+        element: <OrganizerReviewsPage />,
       },
       {
         path: PATHS.ORGANIZER_NOTIFICATIONS,
@@ -596,6 +631,22 @@ export const router = createBrowserRouter([
         element: (
           <EventManageRoleGate allow={VIEW_ACCESS_ROLES}>
             <EventTransfers />
+          </EventManageRoleGate>
+        ),
+      },
+      {
+        path: "questions",
+        element: (
+          <EventManageRoleGate allow={VIEW_ACCESS_ROLES}>
+            <EventManageQuestionsPage />
+          </EventManageRoleGate>
+        ),
+      },
+      {
+        path: "reviews",
+        element: (
+          <EventManageRoleGate allow={VIEW_ACCESS_ROLES}>
+            <EventManageReviewsPage />
           </EventManageRoleGate>
         ),
       },

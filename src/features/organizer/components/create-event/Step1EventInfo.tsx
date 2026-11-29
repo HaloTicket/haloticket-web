@@ -29,6 +29,7 @@ import {
   FiCalendar
 } from "react-icons/fi";
 import type { Step1Errors } from "@/types/organizer";
+import type { MyOrganizationItem } from "@/types/interaction";
 import { eventApi, type EventApiData } from "@/services/eventApi";
 import { mediaApi } from "@/services/mediaApi";
 import { adminConfigApi } from "@/services/adminConfigApi";
@@ -73,6 +74,9 @@ interface Step1EventInfoProps {
   setOrganizerInfo: (v: string) => void;
   organizerLogo: string | null;
   setOrganizerLogo: (v: string | null) => void;
+  myOrganizations?: MyOrganizationItem[];
+  selectedOrganizerId?: string;
+  onSelectOrganization?: (org: MyOrganizationItem) => void;
   errors: Step1Errors;
   isOrganizerPreFilled?: boolean;
   onSaveDraft?: () => void;
@@ -112,6 +116,9 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
   setOrganizerInfo,
   organizerLogo,
   setOrganizerLogo,
+  myOrganizations = [],
+  selectedOrganizerId = "",
+  onSelectOrganization,
   errors,
   isOrganizerPreFilled = false,
   onSaveDraft,
@@ -1564,6 +1571,30 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
             </span>
           )}
         </div>
+
+        {myOrganizations.length > 0 && onSelectOrganization && (
+          <div className="space-y-1.5">
+            <label htmlFor="select-event-organizer" className="text-xs font-bold app-text-main block">
+              {t("Ban tổ chức phụ trách sự kiện")}
+            </label>
+            <select
+              id="select-event-organizer"
+              value={selectedOrganizerId}
+              onChange={(e) => {
+                const chosen = myOrganizations.find((o) => o.id === e.target.value);
+                if (chosen) onSelectOrganization(chosen);
+              }}
+              className="w-full app-bg-subnav app-text-main text-sm font-semibold rounded-xl px-4 py-2.5 border app-border"
+            >
+              <option value="">{t("— Chọn Ban tổ chức —")}</option>
+              {myOrganizations.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.name} ({org.role})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
           {/* Tải logo */}

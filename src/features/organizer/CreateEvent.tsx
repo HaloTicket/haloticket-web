@@ -14,6 +14,8 @@ import SuccessSubmittedModal from "./components/create-event/SuccessSubmittedMod
 import EkycRequiredModal from "./components/create-event/EkycRequiredModal";
 import { eventApi, type EventApiData } from "@/services/eventApi";
 import { organizerApi } from "@/services/organizerApi";
+import { organizerProfileApi } from "@/services/organizerProfileApi";
+import type { MyOrganizationItem } from "@/types/interaction";
 import { mediaApi } from "@/services/mediaApi";
 import { getCachedUserProfile } from "@/services/userApi";
 import { ekycApi } from "@/services/ekycApi";
@@ -182,6 +184,8 @@ export const CreateEvent: React.FC = () => {
   const [organizerName, setOrganizerName] = useState("");
   const [organizerInfo, setOrganizerInfo] = useState("");
   const [organizerLogo, setOrganizerLogo] = useState<string | null>(null);
+  const [myOrganizations, setMyOrganizations] = useState<MyOrganizationItem[]>([]);
+  const [selectedOrganizerId, setSelectedOrganizerId] = useState<string>("");
 
   // bước 2: thời gian và vé
   const [startDate, setStartDate] = useState("");
@@ -325,7 +329,19 @@ export const CreateEvent: React.FC = () => {
         const cachedUser = getCachedUserProfile();
         const currentUserId = cachedUser?.id || cachedUser?.keycloakId;
 
-        // lấy hồ sơ ban tổ chức
+        // lấy hồ sơ ban tổ chức & danh sách các BTC thuộc quyền quản lý
+        try {
+          const orgs = await organizerProfileApi.getMyOrganizations();
+          if (isMounted && Array.isArray(orgs) && orgs.length > 0) {
+            setMyOrganizations(orgs);
+            if (orgs.length === 1) {
+              setSelectedOrganizerId(orgs[0].id);
+            }
+          }
+        } catch {
+          // Bỏ qua nếu chưa có BTC nào
+        }
+
         if (currentUserId) {
           try {
             const orgProfile = await organizerApi.getOrganizerProfile(currentUserId);
@@ -485,6 +501,11 @@ export const CreateEvent: React.FC = () => {
             }
             if (Array.isArray(parsedQList)) setQuestions(parsedQList as CustomQuestionItem[]);
           }
+
+          const draftOrgId =
+            (draftEventData as { primaryOrganizerId?: string }).primaryOrganizerId ||
+            draftEventData.organizer?.id;
+          if (draftOrgId) setSelectedOrganizerId(draftOrgId);
 
           const orgName = draftEventData.organizerName || draftEventData.organizer?.name;
           if (orgName) setOrganizerName(orgName);
@@ -656,6 +677,7 @@ export const CreateEvent: React.FC = () => {
         const draftPayload = {
           eventId: activeEventId,
           userId: currentUserId,
+          organizerId: selectedOrganizerId || undefined,
           title,
           categoryName: category,
           locationType,
@@ -733,6 +755,7 @@ export const CreateEvent: React.FC = () => {
     organizerName,
     organizerInfo,
     organizerLogo,
+    selectedOrganizerId,
     startDate,
     endDate,
     tickets,
@@ -776,6 +799,7 @@ export const CreateEvent: React.FC = () => {
       const draftPayload = {
         eventId: activeEventId,
         userId: currentUserId,
+        organizerId: selectedOrganizerId || undefined,
         title,
         categoryName: category,
         locationType,
@@ -974,6 +998,7 @@ export const CreateEvent: React.FC = () => {
       const payload = {
         eventId: activeEventId,
         userId: currentUserId,
+        organizerId: selectedOrganizerId || undefined,
         status: "PENDING",
         title,
         categoryName: category,
@@ -1146,6 +1171,14 @@ export const CreateEvent: React.FC = () => {
             setOrganizerInfo={setOrganizerInfo}
             organizerLogo={organizerLogo}
             setOrganizerLogo={setOrganizerLogo}
+            myOrganizations={myOrganizations}
+            selectedOrganizerId={selectedOrganizerId}
+            onSelectOrganization={(org) => {
+              setSelectedOrganizerId(org.id);
+              if (org.name) setOrganizerName(org.name);
+              if (org.description) setOrganizerInfo(org.description);
+              if (org.logo) setOrganizerLogo(org.logo);
+            }}
             errors={step1Errors}
             isOrganizerPreFilled={isOrganizerPreFilled}
             onSaveDraft={handleSaveDraft}

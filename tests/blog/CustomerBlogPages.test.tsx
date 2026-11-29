@@ -9,6 +9,23 @@ import BlogDetailPage from "@/features/blog/BlogDetailPage";
 import { blogApi } from "@/services/blogApi";
 import type { BlogLinkedEvent, BlogPostDetail, BlogPostListResponse, BlogPostSummary } from "@/types/blog";
 
+vi.mock("@/services/interactionApi", async () => {
+  const actual = await vi.importActual<typeof import("@/services/interactionApi")>("@/services/interactionApi");
+  return {
+    ...actual,
+    interactionApi: {
+      ...actual.interactionApi,
+      getBlogComments: vi.fn().mockResolvedValue({
+        items: [],
+        page: 0,
+        pageSize: 10,
+        totalItems: 0,
+        totalPages: 0,
+      }),
+    },
+  };
+});
+
 vi.mock("@/services/blogApi", async () => {
   const actual = await vi.importActual<typeof import("@/services/blogApi")>("@/services/blogApi");
   return {
@@ -245,9 +262,10 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
     const jsonLd = document.head.querySelector('script[type="application/ld+json"]');
     expect(jsonLd?.textContent).toContain('"@type":"Article"');
 
-    // No comment/rating/reaction UI
-    expect(screen.queryByText(/Bình luận/i)).toBeNull();
+    // Text-only Blog comments enabled in Phase 6; still no rating stars or helpful reaction
+    expect(await screen.findByRole("heading", { name: /Bình luận bài viết/i })).toBeTruthy();
     expect(screen.queryByText(/hữu ích/i)).toBeNull();
+    expect(screen.queryByText(/Viết đánh giá/i)).toBeNull();
   });
 
   it("does not count a preview as a public view", async () => {

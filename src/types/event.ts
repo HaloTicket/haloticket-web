@@ -37,6 +37,7 @@ export interface TicketTier {
 /** Một suất diễn trong chi tiết sự kiện, kèm ngày giờ đã định dạng và các hạng vé. */
 export interface Showtime {
   id: string;
+  endTime?: string;
   dateStr: string;
   timeStr: string;
   fullDateTime: string;
@@ -49,15 +50,22 @@ export interface Showtime {
 
 /** Thông tin người tổ chức hiển thị trên trang sự kiện. */
 export interface EventOrganizerInfo {
+  id?: string;
+  slug?: string;
   name: string;
   avatar: string;
+  coverImage?: string;
   description?: string;
+  verificationStatus?: string;
+  joinedYear?: number;
 }
 
 /** Dữ liệu chi tiết sự kiện đã chuẩn hóa cho trang chi tiết: áp phích, suất diễn, thời gian mở bán, nghệ sĩ. */
 export interface EventDetailData {
   id: string;
+  eventStatus?: string;
   title: string;
+  primaryOrganizerId?: string;
   locationName: string;
   address: string;
   minPrice: string | number;

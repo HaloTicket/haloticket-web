@@ -70,6 +70,14 @@ function adminTarget(notice: Notice): string | null {
  * @returns Đường dẫn đích, hoặc `null`.
  */
 export function notificationTarget(notice: Notice, role: NotificationRole): string | null {
+  if (notice.type === "FOLLOWED_POST_PUBLISHED") {
+    const slug = plainField(notice, "postSlug", PLAIN_SLUG);
+    return slug ? PATHS.BLOG_DETAIL(slug) : null;
+  }
+  if (notice.type === "FOLLOWED_EVENT_SALE_UPCOMING") {
+    const eventId = plainField(notice, "eventId");
+    return eventId ? PATHS.EVENT_DETAIL(eventId) : null;
+  }
   if (role === "admin") {
     const known = adminTarget(notice);
     if (known) return known;
@@ -78,6 +86,24 @@ export function notificationTarget(notice: Notice, role: NotificationRole): stri
     return ref ? `${PATHS.ADMIN_EVENTS_APPROVAL}?eventId=${ref}` : null;
   }
   const type = notice.type || "";
+  if (type === "REVIEW_CREATED") {
+    const eventId = plainField(notice, "eventId");
+    return eventId ? PATHS.EVENT_MANAGE_REVIEWS(eventId) : PATHS.ORGANIZER_REVIEWS;
+  }
+  if (type === "EVENT_QUESTION_CREATED") {
+    const eventId = plainField(notice, "eventId");
+    return eventId ? PATHS.EVENT_MANAGE_QUESTIONS(eventId) : PATHS.MY_EVENTS;
+  }
+  if (type === "EVENT_QUESTION_REPLIED") {
+    const eventId = plainField(notice, "eventId");
+    return eventId ? `${PATHS.EVENT_DETAIL(eventId)}#event-qa-section` : PATHS.HOME;
+  }
+  if (type === "REVIEW_REPLIED" || type === "REVIEW_HIDDEN" || type === "REVIEW_ELIGIBLE_REMINDER") {
+    return PATHS.MY_REVIEWS;
+  }
+  if (type === "REPORT_RESOLVED") {
+    return role === "organizer" ? PATHS.ORGANIZER_REVIEWS : PATHS.MY_REVIEWS;
+  }
   if (type === "GIFT_INVITATION") {
     const sagaId = notice.message?.match(SAGA_ID)?.[1];
     return sagaId ? `${PATHS.GIFT_ACCEPT}?sagaId=${encodeURIComponent(sagaId)}` : null;

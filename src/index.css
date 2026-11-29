@@ -1872,7 +1872,7 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 @media (max-width: 1023px) {
-  body:has(.event-detail-screen) header.app-bg-header.border-b.app-border.sticky {
+  body:has(.event-detail-screen) :is(header.app-bg-header.border-b.app-border.sticky, .site-scroll-to-top) {
     display: none;
   }
 }

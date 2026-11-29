@@ -32,12 +32,13 @@ import { BlogReadingProgress } from "./components/BlogReadingProgress";
 import { BlogTableOfContents } from "./components/BlogTableOfContents";
 import { BlogShareBar } from "./components/BlogShareBar";
 import { useBlogSeo } from "./useBlogSeo";
+import { BlogCommentSection } from "@/components/interaction";
 
 /**
  * Trang đọc chi tiết bài viết Blog (/blog/:slug):
  * thanh tiến độ đọc, breadcrumb, phân biệt tác giả HaloTicket/BTC, mục lục tự động,
- * nội dung Rich Text JSON dùng chung, sự kiện liên quan thực tế, bài viết phổ biến/liên quan và SEO.
- * Không triển khai comment, rating, review hoặc reaction.
+ * nội dung Rich Text JSON dùng chung, sự kiện liên quan thực tế, bình luận bài viết,
+ * bài viết phổ biến/liên quan và SEO. Không có đánh giá sao hay điểm uy tín.
  */
 export const BlogDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -417,6 +418,8 @@ export const BlogDetailPage: React.FC = () => {
             )}
 
             {/* Bài viết liên quan */}
+            <BlogCommentSection key={post.id} postId={post.id} />
+
             {post.relatedPosts.length > 0 && (
               <section aria-labelledby="blog-related-posts-heading" className="mt-10 space-y-4">
                 <div className="flex items-center justify-between gap-3">
