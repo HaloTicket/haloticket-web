@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -12,7 +12,6 @@ import {
   Loader2,
   Plus,
   RotateCcw,
-  Search,
   Send,
   Tag,
   X,
@@ -39,9 +38,10 @@ import { BlogPreviewModal } from "@/components/blog/management/BlogPreviewModal"
 import { BlogRevisionHistory } from "@/components/blog/management/BlogRevisionHistory";
 
 import {
+  BlogFilterSearch,
+  BlogFilterPanel,
+  BlogFilterSelect,
   BlogColGroup,
-  BlogDateRangePanel,
-  BlogFilterButton,
   BlogPagination,
   BlogRefresh,
   BlogResizeHandle,
@@ -104,14 +104,11 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
   const [myEvents, setMyEvents] = useState<{ id: string; title: string; linked?: BlogLinkedEvent }[]>([]);
 
   const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
-  const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [eventFilter, setEventFilter] = useState(scopedEventId ?? "");
-  const [dateFilterOpen, setDateFilterOpen] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const dateFilterId = useId();
 
   const columns = scopedEventId ? eventPostColumns : organizerPostColumns;
   const minWidths = useMemo(() => columns.map(({ minWidth }) => minWidth), [columns]);
@@ -306,8 +303,7 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
     return map;
   }, [myEvents]);
 
-  const dateFilterCount = Number(Boolean(fromDate)) + Number(Boolean(toDate));
-  const hasFilters = activeTab !== "ALL" || Boolean(searchQuery || categoryFilter || dateFilterCount || (!scopedEventId && eventFilter));
+  const hasFilters = activeTab !== "ALL" || Boolean(searchQuery || categoryFilter || fromDate || toDate || (!scopedEventId && eventFilter));
   const createLabel = t(scopedEventId ? "Viết bài về sự kiện" : "Tạo bài viết");
   const listLabel = t("Danh sách bài viết");
 
@@ -318,7 +314,6 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
   };
 
   const resetFilters = () => {
-    setSearchInput("");
     setSearchQuery("");
     setCategoryFilter("");
     setEventFilter(scopedEventId ?? "");
@@ -344,61 +339,39 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
         </Link>
       </header>
 
-      <section className="blog-management-panel blog-management-filter-panel space-y-2">
-        <form className="blog-management-post-filters" data-scope={scopedEventId ? "event" : undefined}
-          onSubmit={(event) => {
-            event.preventDefault();
-            setSearchQuery(searchInput.trim());
-            setPage(0);
-          }}>
-          <label className="blog-management-post-search relative min-w-0">
-            <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 app-text-muted" />
-            <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)}
-              aria-label={t("Tìm kiếm theo tiêu đề bài viết...")} placeholder={t("Tìm kiếm theo tiêu đề bài viết...")}
-              className="blog-management-control w-full !pl-9" />
-          </label>
-          <select aria-label={t("Lọc theo danh mục")} value={categoryFilter} className="blog-management-control min-w-0"
-            onChange={(event) => { setCategoryFilter(event.target.value); setPage(0); }}>
-            <option value="">{t("Tất cả danh mục")}</option>
-            {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </select>
-          {!scopedEventId && (
-            <select aria-label={t("Lọc theo sự kiện liên kết")} value={eventFilter} className="blog-management-control min-w-0"
-              onChange={(event) => { setEventFilter(event.target.value); setPage(0); }}>
-              <option value="">{t("Tất cả sự kiện")}</option>
-              {myEvents.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-            </select>
-          )}
-          <div className="blog-management-filter-actions flex flex-wrap gap-1.5">
-            <button type="submit" className="blog-management-control blog-management-button">
-              <Search size={15} aria-hidden="true" />{t("Tìm kiếm")}
-            </button>
-            <BlogFilterButton open={dateFilterOpen} activeCount={dateFilterCount} controlsId={dateFilterId}
-              onToggle={() => setDateFilterOpen((open) => !open)} />
-            <button type="button" onClick={resetFilters} className="blog-management-control blog-management-button text-brand-primary">
-              <RotateCcw size={15} aria-hidden="true" />{t("Đặt lại")}
-            </button>
-          </div>
-          <BlogDateRangePanel
-            id={dateFilterId}
-            open={dateFilterOpen}
-            fromDate={fromDate}
-            toDate={toDate}
-            label={t("Lọc theo ngày cập nhật")}
-            onFromChange={(value) => { setFromDate(value); setPage(0); }}
-            onToChange={(value) => { setToDate(value); setPage(0); }}
-            onClear={clearDates}
-          />
-        </form>
-
-        <FilterChipGroup label={t("Lọc theo trạng thái")} value={activeTab}
-          className="border-t app-border pt-2"
-          onChange={(value) => { setActiveTab(value); setPage(0); }}
-          options={statusFilters.map(({ id, label, metric, ...visual }) => ({
-            value: id, label: t(label), count: stats ? formatNumber.format(stats[metric]) : undefined,
-            reserveCount: !stats, ...visual,
-          }))} />
-      </section>
+      <BlogFilterPanel
+        key={scopedEventId ?? "all"}
+        dateLabel={t("Ngày cập nhật")}
+        onApply={(filters) => {
+          setSearchQuery(String(filters.get("keyword") ?? "").trim());
+          setCategoryFilter(String(filters.get("category") ?? ""));
+          setEventFilter(scopedEventId ?? String(filters.get("event") ?? ""));
+          setFromDate(String(filters.get("fromDate") ?? ""));
+          setToDate(String(filters.get("toDate") ?? ""));
+          setPage(0);
+        }}
+        onClear={resetFilters}
+        chips={
+          <FilterChipGroup label={t("Lọc theo trạng thái")} value={activeTab}
+            onChange={(value) => { setActiveTab(value); setPage(0); }}
+            options={statusFilters.map(({ id, label, metric, ...visual }) => ({
+              value: id, label: t(label), count: stats ? formatNumber.format(stats[metric]) : undefined,
+              reserveCount: !stats, ...visual,
+            }))} />
+        }
+      >
+        <BlogFilterSearch label={t("Tìm kiếm theo tiêu đề bài viết...")} />
+        <BlogFilterSelect label={t("Danh mục")} aria-label={t("Lọc theo danh mục")} name="category">
+          <option value="">{t("Tất cả")}</option>
+          {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </BlogFilterSelect>
+        {!scopedEventId && (
+          <BlogFilterSelect label={t("Sự kiện")} aria-label={t("Lọc theo sự kiện liên kết")} name="event">
+            <option value="">{t("Tất cả")}</option>
+            {myEvents.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+          </BlogFilterSelect>
+        )}
+      </BlogFilterPanel>
 
       <section className="blog-management-panel space-y-2.5 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -445,24 +418,20 @@ export const OrganizerPostsPage: React.FC<OrganizerPostsPageProps> = ({
                 const actions = getOrganizerPostActions(post);
                 const category = categoryMap.get(rev.categoryId ?? "")?.name ?? t("Khác");
                 const eventTitles = rev.relatedEventIds.map((id) => eventTitleMap.get(id) ?? id).join(", ");
-                const cover = rev.coverMediaId ? post.media?.[rev.coverMediaId] : undefined;
 
                 return (
                   <tr key={post.id} data-blog-data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/15">
                     <td className="text-center font-semibold tabular-nums">{page * size + index + 1}</td>
                     <td className="w-[29%] min-w-44">
-                      <div className="flex items-start gap-2">
-                        {cover && <img src={cover} alt="" loading="lazy" className="h-9 w-14 shrink-0 rounded-md object-cover" />}
-                        <div className="min-w-0">
-                          <span className="line-clamp-2 font-bold [overflow-wrap:anywhere]" title={rev.title}>{rev.title}</span>
-                          {rev.excerpt && <p className="mt-0.5 line-clamp-1 text-xs app-text-muted">{rev.excerpt}</p>}
-                          <span className="text-xs app-text-muted">v{rev.versionNumber}</span>
-                          {actions.canViewRejection && (
-                            <p className="mt-0.5 text-xs text-rose-700 [overflow-wrap:anywhere] dark:text-rose-300">
-                              <strong>{t("Lý do từ chối")}</strong> · {rev.rejectionReason}
-                            </p>
-                          )}
-                        </div>
+                      <div className="min-w-0">
+                        <span className="line-clamp-2 font-bold [overflow-wrap:anywhere]" title={rev.title}>{rev.title}</span>
+                        {rev.excerpt && <p className="mt-0.5 line-clamp-1 text-xs app-text-muted">{rev.excerpt}</p>}
+                        <span className="text-xs app-text-muted">v{rev.versionNumber}</span>
+                        {actions.canViewRejection && (
+                          <p className="mt-0.5 text-xs text-rose-700 [overflow-wrap:anywhere] dark:text-rose-300">
+                            <strong>{t("Lý do từ chối")}</strong> · {rev.rejectionReason}
+                          </p>
+                        )}
                       </div>
                     </td>
                     {!scopedEventId && (

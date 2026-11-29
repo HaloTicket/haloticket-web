@@ -5,8 +5,6 @@ import {
   ArrowUpDown,
   CheckCircle2,
   Hourglass,
-  RotateCcw,
-  Search,
   ShieldCheck,
   XCircle,
 } from "lucide-react";
@@ -17,9 +15,10 @@ import { blogManagementApi, extractBlogApiError } from "@/services/blogManagemen
 import { formatBlogDate } from "@/utils/blogRichText";
 import { mapBlogErrorMessage } from "@/utils/blogManagement";
 import {
+  BlogFilterSearch,
+  BlogFilterPanel,
+  BlogFilterSelect,
   BlogColGroup,
-  BlogDateRangePanel,
-  BlogFilterButton,
   BlogPagination,
   BlogRefresh,
   BlogResizeHandle,
@@ -43,16 +42,13 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(5);
   const [total, setTotal] = useState(0);
-  const [searchInput, setSearchInput] = useState("");
   const [q, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [requestType, setRequestType] = useState<BlogModerationItem["requestType"] | "">("");
-  const [advancedFilters, setAdvancedFilters] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [decision, setDecision] = useState<BlogDecision | null>(null);
   const hasFilters = Boolean(q || categoryId || requestType || fromDate || toDate);
-  const dateFilterCount = (fromDate ? 1 : 0) + (toDate ? 1 : 0);
   const { tableRef, widths, tableClassName, tableStyle, resizeHandleProps } = useResizableColumns(
     7,
     [52, 180, 120, 115, 115, 120, 140],
@@ -69,15 +65,6 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
       .then(setCategories)
       .catch(() => {});
   }, []);
-
-  useEffect(() => {
-    if (q === searchInput.trim()) return;
-    const timer = setTimeout(() => {
-      setQuery(searchInput.trim());
-      setPage(0);
-    }, 320);
-    return () => clearTimeout(timer);
-  }, [searchInput, q]);
 
   const loadQueue = useCallback(async () => {
     const request = ++requests.current.version;
@@ -131,52 +118,38 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <form className="blog-management-panel blog-management-filter-panel blog-management-post-filters" onSubmit={(event) => {
-        event.preventDefault();
-        setQuery(searchInput.trim());
-        setPage(0);
-      }}>
-        <label className="blog-management-post-search relative min-w-0">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 app-text-muted" aria-hidden="true" />
-          <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)}
-            className="blog-management-control w-full !pl-9" aria-label={t("Tìm theo tiêu đề, nội dung...")}
-            placeholder={t("Tìm theo tiêu đề, nội dung...")} />
-        </label>
-        <select aria-label={t("Lọc theo danh mục")} className="blog-management-control min-w-0" value={categoryId}
-          onChange={(event) => { setCategoryId(event.target.value); setPage(0); }}>
-          <option value="">{t("Danh mục: Tất cả")}</option>
+      <BlogFilterPanel
+        dateLabel={t("Ngày gửi duyệt")}
+        onApply={(filters) => {
+          setQuery(String(filters.get("keyword") ?? "").trim());
+          setCategoryId(String(filters.get("category") ?? ""));
+          setRequestType(String(filters.get("requestType") ?? "") as typeof requestType);
+          setFromDate(String(filters.get("fromDate") ?? ""));
+          setToDate(String(filters.get("toDate") ?? ""));
+          setPage(0);
+        }}
+        onClear={() => {
+          setQuery("");
+          setCategoryId("");
+          setRequestType("");
+          setFromDate("");
+          setToDate("");
+          setDirection("asc");
+          setPage(0);
+        }}
+      >
+        <BlogFilterSearch label={t("Tìm theo tiêu đề, nội dung...")} />
+        <BlogFilterSelect label={t("Danh mục")} aria-label={t("Lọc theo danh mục")} name="category">
+          <option value="">{t("Tất cả")}</option>
           {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
           <option value={BLOG_OTHER_ID}>{t("Khác")}</option>
-        </select>
-        <select aria-label={t("Loại yêu cầu")} className="blog-management-control min-w-0" value={requestType}
-          onChange={(event) => { setRequestType(event.target.value as typeof requestType); setPage(0); }}>
-          <option value="">{t("Tất cả loại yêu cầu")}</option>
+        </BlogFilterSelect>
+        <BlogFilterSelect label={t("Loại yêu cầu")} name="requestType">
+          <option value="">{t("Tất cả")}</option>
           <option value="NEW_POST">{t("Bài viết mới")}</option>
           <option value="EDIT">{t("Bản chỉnh sửa")}</option>
-        </select>
-        <div className="blog-management-filter-actions flex flex-wrap gap-1.5">
-          <BlogFilterButton
-            open={advancedFilters}
-            activeCount={dateFilterCount}
-            controlsId="blog-management-moderation-extra-filters"
-            onToggle={() => setAdvancedFilters((open) => !open)}
-          />
-          <button type="button" className="blog-management-control blog-management-button text-brand-primary"
-            onClick={() => { setSearchInput(""); setQuery(""); setCategoryId(""); setRequestType(""); setFromDate(""); setToDate(""); setDirection("asc"); setPage(0); }}>
-            <RotateCcw size={15} aria-hidden="true" />{t("Đặt lại")}
-          </button>
-        </div>
-        <BlogDateRangePanel
-          id="blog-management-moderation-extra-filters"
-          open={advancedFilters}
-          fromDate={fromDate}
-          toDate={toDate}
-          label={t("Lọc theo ngày gửi duyệt")}
-          onFromChange={(value) => { setFromDate(value); setPage(0); }}
-          onToChange={(value) => { setToDate(value); setPage(0); }}
-          onClear={() => { setFromDate(""); setToDate(""); setPage(0); }}
-        />
-      </form>
+        </BlogFilterSelect>
+      </BlogFilterPanel>
       <section className="blog-management-panel space-y-2.5 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight sm:text-lg">

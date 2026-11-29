@@ -288,16 +288,16 @@ describe("Cross-scope link state — EventManage scoping & BlogEventSelector loc
     fireEvent.doubleClick(resizeHandle);
     expect(table).not.toHaveClass("blog-management-table-resizable");
 
-    const dateFilter = screen.getByRole("button", { name: "Bộ lọc" });
-    expect(dateFilter).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(dateFilter);
-    expect(dateFilter).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("Từ ngày")).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+    expect(screen.getByLabelText("Từ ngày")).toBeVisible();
     fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-11-01" } });
     fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-11-28" } });
+    fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
     await waitFor(() => expect(blogManagementApi.organizerListPosts).toHaveBeenLastCalledWith(
       expect.objectContaining({ eventId: scope, fromDate: "2026-11-01", toDate: "2026-11-28", page: 0 }),
     ));
-    fireEvent.click(screen.getByRole("button", { name: "Xóa ngày" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đặt lại" }));
     await waitFor(() => expect(blogManagementApi.organizerListPosts).toHaveBeenLastCalledWith(
       expect.objectContaining({ eventId: scope, fromDate: undefined, toDate: undefined }),
     ));
@@ -335,5 +335,63 @@ describe("Cross-scope link state — EventManage scoping & BlogEventSelector loc
     // Có thể chọn thêm sự kiện khác
     fireEvent.click(screen.getByRole("button", { name: /Sự kiện bổ sung/i }));
     expect(onChange).toHaveBeenCalledWith(["evt-locked", "evt-extra"]);
+  });
+
+  it("renders post title without a cover thumbnail in the table cell", async () => {
+    vi.mocked(blogManagementApi.organizerListPosts).mockResolvedValue({
+      content: [
+        {
+          id: "post-cover",
+          slug: "aurora-music-festival",
+          status: "PUBLISHED",
+          authorType: "ORGANIZER",
+          authorId: "user-1",
+          organizerId: "org-1",
+          publishedRevisionId: "rev-7",
+          latestRevision: {
+            id: "rev-7",
+            postId: "post-cover",
+            versionNumber: 7,
+            version: 7,
+            status: "APPROVED",
+            title: "AURORA Music Festival 2026",
+            excerpt: "Hòa mình vào không gian âm nhạc bùng nổ",
+            content: { type: "doc", content: [] },
+            coverMediaId: "cov-1",
+            categoryId: "cat-1",
+            tagIds: [],
+            relatedEventIds: [],
+            readingTime: 3,
+          },
+          media: { "cov-1": "https://cdn.haloticket.vn/blog/cover.jpg" },
+          viewCount: 9,
+          featured: false,
+          hasPendingRevision: false,
+        },
+      ],
+      number: 0,
+      size: 5,
+      totalElements: 1,
+      totalPages: 1,
+      numberOfElements: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+    vi.mocked(blogManagementApi.organizerGetStats).mockResolvedValue({
+      total: 1, draft: 0, pendingReview: 0, published: 1, rejected: 0, unpublished: 0, totalViews: 9,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/organizer/my-posts"]}>
+        <OrganizerPostsPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("AURORA Music Festival 2026")).toBeInTheDocument();
+    expect(screen.getByText("Hòa mình vào không gian âm nhạc bùng nổ")).toBeInTheDocument();
+    expect(screen.getByText("v7")).toBeInTheDocument();
+    const table = screen.getByRole("table");
+    expect(table.querySelector("tbody img")).toBeNull();
   });
 });

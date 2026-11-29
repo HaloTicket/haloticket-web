@@ -10,8 +10,6 @@ import {
   EyeOff,
   FileText,
   Loader2,
-  RefreshCw,
-  Search,
   Sparkles,
   Star,
   Download,
@@ -39,9 +37,10 @@ import { AdminModal } from "@/components/admin/AdminModal";
 import { BlogStatusBadge } from "@/components/blog/management/BlogStatusBadge";
 import { BlogPreviewModal } from "@/components/blog/management/BlogPreviewModal";
 import {
+  BlogFilterPanel,
+  BlogFilterSelect,
   BlogColGroup,
-  BlogDateRangePanel,
-  BlogFilterButton,
+  BlogFilterSearch,
   BlogPagination,
   BlogRefresh,
   BlogResizeHandle,
@@ -88,12 +87,10 @@ export const AdminBlogPostsPage: React.FC = () => {
   const requests = useRef({ version: 0 });
   const previewVersion = useRef(0);
 
-  const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof statusFilters)[number]["value"]>("all");
   const [authorTypeFilter, setAuthorTypeFilter] = useState<BlogAuthorType | "">("");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [advancedFilters, setAdvancedFilters] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const { tableRef, widths, tableClassName, tableStyle, resizeHandleProps } = useResizableColumns(
@@ -124,15 +121,6 @@ export const AdminBlogPostsPage: React.FC = () => {
       })
       .catch(() => {});
   }, []);
-
-  useEffect(() => {
-    if (searchInput.trim() === searchQuery) return;
-    const timer = setTimeout(() => {
-      setSearchQuery(searchInput.trim());
-      setPage(0);
-    }, 320);
-    return () => clearTimeout(timer);
-  }, [searchInput, searchQuery]);
 
   const filters = useMemo(() => ({
     q: searchQuery || undefined,
@@ -296,7 +284,6 @@ export const AdminBlogPostsPage: React.FC = () => {
     setPage(0);
   };
   const resetFilters = () => {
-    setSearchInput("");
     setSearchQuery("");
     setFromDate("");
     setToDate("");
@@ -361,69 +348,42 @@ export const AdminBlogPostsPage: React.FC = () => {
       setActionPending(false);
     }
   };
-  const dateFilterCount = (fromDate ? 1 : 0) + (toDate ? 1 : 0);
   const hasFilters = Boolean(searchQuery || fromDate || toDate || authorTypeFilter || categoryFilter || statusFilter !== "all");
 
   return (
     <div className="space-y-3">
-      <section className="blog-management-panel blog-management-filter-panel space-y-2">
-        <form
-          className="blog-management-post-filters"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setSearchQuery(searchInput.trim());
-            setPage(0);
-          }}
-        >
-          <label className="blog-management-post-search relative min-w-0">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 app-text-muted" aria-hidden="true" />
-            <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)}
-              aria-label={t("Tìm theo tiêu đề, nội dung...")} placeholder={t("Tìm theo tiêu đề, nội dung...")}
-              className="blog-management-control w-full !pl-9" />
-          </label>
-          <select aria-label={t("Lọc theo nguồn bài viết")} className="blog-management-control min-w-0" value={authorTypeFilter}
-            onChange={(event) => { setAuthorTypeFilter(event.target.value as BlogAuthorType | ""); setPage(0); }}>
-            <option value="">{t("Nguồn: Tất cả")}</option>
-            <option value="ADMIN">{t("Chính thức HaloTicket")}</option>
-            <option value="ORGANIZER">{t("Ban tổ chức (BTC)")}</option>
-          </select>
-          <select aria-label={t("Lọc theo danh mục")} className="blog-management-control min-w-0" value={categoryFilter}
-            onChange={(event) => { setCategoryFilter(event.target.value); setPage(0); }}>
-            <option value="">{t("Danh mục: Tất cả")}</option>
-            {categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}
-            <option value={BLOG_OTHER_ID}>{t("Khác")}</option>
-          </select>
-          <div className="blog-management-filter-actions flex flex-wrap gap-1.5">
-            <BlogFilterButton
-              open={advancedFilters}
-              activeCount={dateFilterCount}
-              controlsId="blog-management-extra-filters"
-              onToggle={() => setAdvancedFilters((open) => !open)}
-            />
-            <button type="button" onClick={resetFilters} className="blog-management-control blog-management-button text-brand-primary">
-              <RefreshCw size={15} aria-hidden="true" />{t("Đặt lại")}
-            </button>
-          </div>
-          <BlogDateRangePanel
-            id="blog-management-extra-filters"
-            open={advancedFilters}
-            fromDate={fromDate}
-            toDate={toDate}
-            label={t("Lọc theo ngày cập nhật")}
-            onFromChange={(value) => { setFromDate(value); setPage(0); }}
-            onToChange={(value) => { setToDate(value); setPage(0); }}
-            onClear={() => { setFromDate(""); setToDate(""); setPage(0); }}
-          />
-        </form>
-
-        <FilterChipGroup label={t("Lọc theo trạng thái")} value={statusFilter}
-          className="border-t app-border pt-2"
-          onChange={(value) => { setStatusFilter(value); setPage(0); }}
-          options={statusFilters.map(({ value, label, metric, ...visual }) => ({
-            value, label: t(label), count: stats ? formatNumber.format(stats[metric]) : undefined,
-            reserveCount: !stats, ...visual,
-          }))} />
-      </section>
+      <BlogFilterPanel
+        dateLabel={t("Ngày cập nhật")}
+        onApply={(filters) => {
+          setSearchQuery(String(filters.get("keyword") ?? "").trim());
+          setAuthorTypeFilter(String(filters.get("source") ?? "") as BlogAuthorType | "");
+          setCategoryFilter(String(filters.get("category") ?? ""));
+          setFromDate(String(filters.get("fromDate") ?? ""));
+          setToDate(String(filters.get("toDate") ?? ""));
+          setPage(0);
+        }}
+        onClear={resetFilters}
+        chips={
+          <FilterChipGroup label={t("Lọc theo trạng thái")} value={statusFilter}
+            onChange={(value) => { setStatusFilter(value); setPage(0); }}
+            options={statusFilters.map(({ value, label, metric, ...visual }) => ({
+              value, label: t(label), count: stats ? formatNumber.format(stats[metric]) : undefined,
+              reserveCount: !stats, ...visual,
+            }))} />
+        }
+      >
+        <BlogFilterSearch label={t("Tìm theo tiêu đề, nội dung...")} />
+        <BlogFilterSelect label={t("Nguồn")} aria-label={t("Lọc theo nguồn bài viết")} name="source">
+          <option value="">{t("Tất cả")}</option>
+          <option value="ADMIN">{t("Chính thức HaloTicket")}</option>
+          <option value="ORGANIZER">{t("Ban tổ chức (BTC)")}</option>
+        </BlogFilterSelect>
+        <BlogFilterSelect label={t("Danh mục")} aria-label={t("Lọc theo danh mục")} name="category">
+          <option value="">{t("Tất cả")}</option>
+          {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+          <option value={BLOG_OTHER_ID}>{t("Khác")}</option>
+        </BlogFilterSelect>
+      </BlogFilterPanel>
 
       <section className="blog-management-panel space-y-2.5 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

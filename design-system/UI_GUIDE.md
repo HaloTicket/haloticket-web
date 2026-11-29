@@ -111,9 +111,36 @@ Dùng giao diện **Quản lý bài viết** của Admin làm mẫu cho **Bài v
 3. Khi kéo, dùng vị trí con trỏ và độ rộng các cột lúc bắt đầu. Cột bên phải co tới giới hạn, sau đó bảng mở rộng trong vùng `blog-management-table-scroll`. Kéo mép phải của cột cuối chỉnh riêng cột đó.
 4. Tab tới vạch kéo và dùng phím mũi tên trái hoặc phải để chỉnh `16px` mỗi lần. Nhấn đúp vào vạch kéo để trả bảng về bố cục tự động.
 
+### Thanh lọc danh sách quản trị
+
+Lấy [Quản lý bài viết](../src/features/admin/blog/AdminBlogPostsPage.tsx) làm mẫu cho các danh sách Blog và Tương tác của Admin và Ban tổ chức, kể cả các trang giới hạn theo một sự kiện.
+
+1. Dùng `BlogFilterPanel` với `BlogFilterSearch` bên trái, `BlogFilterSelect` có nhãn trong ô, và nhóm nút **Bộ lọc / Đặt lại** bên phải. Điều khiển tự xuống hàng khi vùng nội dung hẹp.
+2. Truyền `dateLabel` cho danh sách hỗ trợ khoảng ngày. **Bộ lọc** mở vùng **Từ ngày / Đến ngày**, mặc định thu gọn. Nút **Áp dụng** trong vùng này gửi khoảng ngày.
+3. Danh sách chọn áp dụng ngay. Ô tìm kiếm áp dụng sau khi ngừng nhập hoặc nhấn Enter. **Đặt lại** xóa điều kiện và thu gọn vùng ngày. Khi lọc hoặc đặt lại, đưa danh sách về trang đầu và giữ phạm vi sự kiện cố định.
+4. Đặt `FilterChipGroup` dưới đường phân cách. Chip áp dụng ngay và dùng số đếm từ API nếu có. Chip **Có báo cáo** có thể kết hợp với trạng thái đang chọn.
+5. Dùng token trong [blog-management.tokens.css](blog-management.tokens.css) cho nền, viền, khoảng cách và chiều rộng nút chính. [blogManagement.css](../src/components/blog/management/blogManagement.css) áp dụng các token này ở cả light và dark.
+6. Dùng `data-blog-page-tab` trên liên kết điều hướng Admin. `aria-current="page"` điều khiển màu chữ và gạch chân của tab đang mở.
+
+Chọn trường theo dữ liệu của từng danh sách:
+
+| Danh sách | Điều kiện lọc chính | Khoảng ngày |
+|---|---|---|
+| Bài viết Admin | Từ khóa, nguồn, danh mục, trạng thái xuất bản | Ngày cập nhật |
+| Chờ kiểm duyệt | Từ khóa, danh mục, loại yêu cầu | Ngày gửi duyệt |
+| Danh mục và thẻ | Tên, trạng thái bật/tắt của danh mục | Ngày cập nhật |
+| Đánh giá Admin | Nội dung, số sao, trạng thái hậu kiểm, có báo cáo | Ngày gửi đánh giá |
+| Bình luận và hỏi đáp Admin | Nội dung, nguồn Blog hoặc sự kiện, trạng thái hậu kiểm, có báo cáo | Ngày gửi bình luận hoặc câu hỏi |
+| Báo cáo vi phạm | Nội dung hoặc người báo cáo, loại nội dung, trạng thái xử lý | Ngày gửi báo cáo |
+| Bài viết BTC | Tiêu đề, danh mục, sự kiện liên kết, trạng thái xuất bản | Ngày cập nhật |
+| Đánh giá BTC | Nội dung, BTC, sự kiện, số sao, trạng thái phản hồi | Ngày gửi đánh giá |
+| Hỏi đáp trong sự kiện của BTC | Nội dung câu hỏi, trạng thái trả lời chính thức của BTC | Ngày gửi câu hỏi |
+
+Trong trang đã cố định theo sự kiện, phạm vi sự kiện lấy từ đường dẫn. **Đặt lại** giữ phạm vi này.
+
 ### Bộ lọc nhanh Semantic Dot
 
-Áp dụng `FilterChipGroup` hiện tại cho đúng ba trang **Quản lý bài viết** của Admin, **Bài viết của tôi** và **Bài viết sự kiện** của BTC. `OrganizerPostsPage.tsx` dùng chung cho hai trang BTC; `scopedEventId` xác định phạm vi bài viết sự kiện. Giữ các trang khác nguyên trạng cho đến khi có yêu cầu mở rộng phạm vi.
+Áp dụng `FilterChipGroup` cho **Quản lý bài viết**, **Tương tác** của Admin, **Bài viết của tôi** và **Bài viết sự kiện** của BTC. Hai trang BTC dùng chung `OrganizerPostsPage.tsx` và xác định phạm vi sự kiện bằng `scopedEventId`.
 
 Token và CSS nằm tại [filterChip.css](../src/components/common/filterChip.css), được nạp cùng [FilterChip.tsx](../src/components/common/FilterChip.tsx). Token dùng theme HaloTicket hiện có và có giá trị riêng cho `.dark`:
 
