@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 import { BlogEditorWorkspace } from "@/components/blog/management/BlogEditorWorkspace";
+import { OrganizerPostEditorPage } from "@/features/organizer/blog/OrganizerPostEditorPage";
 import { blogApi } from "@/services/blogApi";
 import { blogManagementApi } from "@/services/blogManagementApi";
 import { eventApi, type EventApiData } from "@/services/eventApi";
@@ -139,6 +140,7 @@ function renderWithDataRouter(initialEntries: string[]) {
 describe("BlogEditorWorkspace — React Router unsaved blocker & safe first-create URL sync", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     vi.mocked(blogApi.getCategories).mockResolvedValue([
       { id: "cat-1", name: "Tin tức", slug: "tin-tuc" },
     ]);
@@ -182,22 +184,53 @@ describe("BlogEditorWorkspace — React Router unsaved blocker & safe first-crea
     expect(blogManagementApi.uploadMedia).toHaveBeenCalledExactlyOnceWith("organizer", file, "cover");
   });
 
-  it("lets organizers create and select tags in the editor", async () => {
+  it("stages new tags with a red remove button, saves drafts without creating them, and persists them only on submit", async () => {
     vi.mocked(blogApi.getTags).mockResolvedValue([{ id: "existing-tag", name: "Live", slug: "live" }]);
     vi.mocked(blogManagementApi.organizerCreateTag).mockResolvedValue({ id: "new-tag", name: "Nhạc indie", slug: "nhac-indie" });
-    vi.mocked(blogManagementApi.organizerCreatePost).mockResolvedValue(makeCreatedPost());
+    const created = makeCreatedPost();
+    vi.mocked(blogManagementApi.organizerCreatePost).mockResolvedValue(created);
+    vi.mocked(blogManagementApi.organizerSaveDraft).mockResolvedValue(
+      makeCreatedPost({ latestRevision: { ...created.latestRevision, version: 2 } }),
+    );
+    vi.mocked(blogManagementApi.organizerSubmit).mockResolvedValue(
+      makeCreatedPost({ latestRevision: { ...created.latestRevision, status: "PENDING_REVIEW", version: 3 } }),
+    );
     renderWithDataRouter(["/organizer/my-posts/new"]);
 
     fireEvent.click(await screen.findByRole("button", { name: "#Live" }));
-    fireEvent.change(screen.getByLabelText("Tên thẻ mới"), { target: { value: "Nhạc indie" } });
+    fireEvent.change(screen.getByLabelText("Tên thẻ mới"), { target: { value: "#Nhạc nháp" } });
     fireEvent.click(screen.getByRole("button", { name: "Tạo thẻ" }));
-    expect(await screen.findByRole("button", { name: "#Nhạc indie", pressed: true })).toBeVisible();
+    expect(screen.getByText("#Nhạc nháp")).toBeVisible();
+    const removeNewBtn = screen.getByRole("button", { name: /Xóa thẻ mới Nhạc nháp/i });
+    expect(removeNewBtn.className).toContain("text-rose-600");
+    expect(blogManagementApi.organizerCreateTag).not.toHaveBeenCalled();
+
+    // Xóa thẻ vừa tạo bằng nút X màu đỏ
+    fireEvent.click(removeNewBtn);
+    expect(screen.queryByText("#Nhạc nháp")).not.toBeInTheDocument();
+
+    // Tạo lại thẻ mới rồi Lưu nháp -> vẫn lưu bản nháp, chưa gọi organizerCreateTag
+    fireEvent.change(screen.getByLabelText("Tên thẻ mới"), { target: { value: "#Nhạc indie" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tạo thẻ" }));
+    expect(screen.getByText("#Nhạc indie")).toBeVisible();
 
     fireEvent.change(screen.getByLabelText(/Tiêu đề bài viết/i), { target: { value: "Bài có thẻ mới" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu nháp" }));
     await waitFor(() => expect(blogManagementApi.organizerCreatePost).toHaveBeenCalledWith(
-      expect.objectContaining({ tagIds: ["existing-tag", "new-tag"] }),
+      expect.objectContaining({ tagIds: ["existing-tag"] }),
     ));
+    expect(blogManagementApi.organizerCreateTag).not.toHaveBeenCalled();
+    expect(screen.getByText("#Nhạc indie")).toBeVisible();
+
+    // Khi Gửi duyệt mới gọi organizerCreateTag và lưu tagIds đầy đủ rồi submit
+    fireEvent.click(screen.getByRole("button", { name: /Gửi duyệt/i }));
+    expect(await screen.findByText("MY_POSTS_PAGE")).toBeInTheDocument();
+    expect(blogManagementApi.organizerCreateTag).toHaveBeenCalledExactlyOnceWith("Nhạc indie");
+    expect(blogManagementApi.organizerSaveDraft).toHaveBeenCalledWith(
+      created.id,
+      expect.objectContaining({ tagIds: ["existing-tag", "new-tag"] }),
+    );
+    expect(blogManagementApi.organizerSubmit).toHaveBeenCalledOnce();
   });
 
   it("blocks sidebar links and browser back while dirty, and proceeds only after confirmation", async () => {
@@ -382,6 +415,46 @@ describe("BlogEditorWorkspace — React Router unsaved blocker & safe first-crea
       const select = screen.getByLabelText(/Ban tổ chức sự kiện/i) as HTMLSelectElement;
       expect(select.value).toBe("org-prof-1");
       expect(select.disabled).toBe(true);
+    });
+  });
+
+  it("surfaces targeted moderation notice and reason when OrganizerPostEditorPage receives ?revisionId=", async () => {
+    const post = makeCreatedPost({
+      status: "UNPUBLISHED",
+      latestRevision: {
+        ...makeCreatedPost().latestRevision,
+        id: "rev-1",
+        status: "APPROVED",
+      },
+    });
+    vi.mocked(blogManagementApi.organizerGetPost).mockResolvedValue(post);
+    vi.mocked(blogManagementApi.organizerRevisions).mockResolvedValue([post.latestRevision]);
+    vi.mocked(blogManagementApi.organizerAudit).mockResolvedValue([
+      {
+        id: "audit-1",
+        postId: "post-new-1",
+        revisionId: "rev-1",
+        action: "UNPUBLISH",
+        reason: "Ảnh bìa vi phạm bản quyền",
+        createdAt: "2026-01-05T10:00:00Z",
+      },
+    ]);
+
+    const editorRouter = createMemoryRouter(
+      [
+        {
+          path: "/organizer/my-posts/:postId/edit",
+          element: <OrganizerPostEditorPage />,
+        },
+      ],
+      { initialEntries: ["/organizer/my-posts/post-new-1/edit?revisionId=rev-1"] },
+    );
+
+    render(<RouterProvider router={editorRouter} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Thông báo kiểm duyệt · v1/)).toBeInTheDocument();
+      expect(screen.getByText("Ảnh bìa vi phạm bản quyền")).toBeInTheDocument();
     });
   });
 });

@@ -1,6 +1,8 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Building2, Sparkles } from "lucide-react";
+import { Link } from "react-router-dom";
+import { PATHS } from "@/routes/paths";
 import type { BlogAuthor } from "@/types/blog";
 import { sanitizeImageUrl } from "@/utils/blogRichText";
 import BrandLogo from "@/components/common/BrandLogo";
@@ -68,9 +70,16 @@ export const BlogAuthorBadge: React.FC<BlogAuthorBadgeProps> = ({
 
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-sm font-bold app-text-main">
-            {author.name}
-          </span>
+          {!isOfficial && author.organizerProfileId ? (
+            <Link
+              to={{ pathname: PATHS.ORGANIZER_PROFILE(author.organizerProfileId), search: "?tab=posts" }}
+              className="truncate text-sm font-bold app-text-brand underline-offset-4 hover:underline focus-visible:underline"
+            >
+              {author.name}
+            </Link>
+          ) : (
+            <span className="truncate text-sm font-bold app-text-main">{author.name}</span>
+          )}
           <span
             className={
               isOfficial

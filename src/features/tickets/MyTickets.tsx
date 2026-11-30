@@ -26,7 +26,10 @@ import { formatCurrency } from "@/utils/formatters";
 import type { BookingResponse, OwnedTicketApiResponse } from "@/types";
 import { GiftTicketModal, ResaleTicketModal } from "./TicketActionModals";
 import { TablePagination } from "@/components/common/TablePagination";
-import { OrderCard } from "./OrderCard";
+import { OrderCard, type OrderReviewAction } from "./OrderCard";
+import { ReviewModal } from "@/components/interaction";
+import { interactionApi } from "@/services/interactionApi";
+import type { EligibleEventItem, MyReviewItem } from "@/types/interaction";
 
 /** Bộ lọc tab ở danh sách vé của tôi. */
 export type TicketFilter = "ALL" | "UPCOMING" | "USED" | "TRANSFERRED";
@@ -808,6 +811,34 @@ export default function MyTickets({ embedded = false }: MyTicketsProps) {
   const [resaleTicket, setResaleTicket] = useState<TicketItem>();
   const [giftTicket, setGiftTicket] = useState<TicketItem>();
   const [currentPage, setCurrentPage] = useState(1);
+  const [eligibleByEvent, setEligibleByEvent] = useState<Record<string, EligibleEventItem>>({});
+  const [myReviewsByEvent, setMyReviewsByEvent] = useState<Record<string, MyReviewItem>>({});
+  const [reviewModalItem, setReviewModalItem] = useState<EligibleEventItem | null>(null);
+
+  const loadReviewStates = useCallback(async () => {
+    try {
+      const [eligibleList, myReviewsPage] = await Promise.allSettled([
+        interactionApi.getEligibleEvents(),
+        interactionApi.getMyReviews(0, 50),
+      ]);
+      if (eligibleList.status === "fulfilled") {
+        const nextEligible: Record<string, EligibleEventItem> = {};
+        eligibleList.value.forEach((item) => {
+          if (item?.eventId) nextEligible[item.eventId] = item;
+        });
+        setEligibleByEvent(nextEligible);
+      }
+      if (myReviewsPage.status === "fulfilled") {
+        const nextReviews: Record<string, MyReviewItem> = {};
+        (myReviewsPage.value?.items ?? []).forEach((rev) => {
+          if (rev?.eventId && rev.status !== "DELETED") nextReviews[rev.eventId] = rev;
+        });
+        setMyReviewsByEvent(nextReviews);
+      }
+    } catch {
+      // Giữ nguyên danh sách vé nếu dịch vụ tương tác tạm thời không phản hồi
+    }
+  }, []);
 
   /** Tải lại danh sách vé từ API, ghép thông tin sự kiện và ghi nhận lỗi tải để hiển thị. */
   const loadTickets = useCallback(async () => {
@@ -827,25 +858,33 @@ export default function MyTickets({ embedded = false }: MyTicketsProps) {
 
   useEffect(() => {
     if (!embedded) window.scrollTo(0, 0);
-    loadTickets();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      loadTickets();
+      void loadReviewStates();
+    });
 
     /** Tải lại vé khi cửa sổ lấy lại focus. */
     const handleFocus = () => {
       loadTickets();
+      void loadReviewStates();
     };
     /** Tải lại vé khi tab trình duyệt chuyển sang trạng thái hiển thị. */
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
         loadTickets();
+        void loadReviewStates();
       }
     };
     window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
+      active = false;
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [embedded, loadTickets]);
+  }, [embedded, loadReviewStates, loadTickets]);
 
   // Gom vé thành các đơn (mỗi bookingCode một đơn)
   const allOrders = useMemo(() => groupTicketsIntoOrders(tickets), [tickets]);
@@ -989,18 +1028,30 @@ export default function MyTickets({ embedded = false }: MyTicketsProps) {
           </div>
         ) : filteredOrders.length ? (
           <div className="space-y-1">
-            {paginatedOrders.map((order, idx) => (
-              <OrderCard
-                key={order.orderKey}
-                order={order}
-                isLast={idx === paginatedOrders.length - 1}
-                isMenuOpen={openMenuId === order.orderKey}
-                onToggleMenu={(key) => setOpenMenuId(key)}
-                onViewTicket={(tk) => setViewerTicket(tk)}
-                onResale={(tk) => setResaleTicket(tk)}
-                onGift={(tk) => setGiftTicket(tk)}
-              />
-            ))}
+            {paginatedOrders.map((order, idx) => {
+              const existingReview = myReviewsByEvent[order.eventId];
+              const eligibleItem = eligibleByEvent[order.eventId];
+              const reviewAction: OrderReviewAction | undefined = existingReview
+                ? { type: "VIEW", review: existingReview }
+                : eligibleItem
+                ? { type: "WRITE", item: eligibleItem }
+                : undefined;
+
+              return (
+                <OrderCard
+                  key={order.orderKey}
+                  order={order}
+                  isLast={idx === paginatedOrders.length - 1}
+                  isMenuOpen={openMenuId === order.orderKey}
+                  onToggleMenu={(key) => setOpenMenuId(key)}
+                  onViewTicket={(tk) => setViewerTicket(tk)}
+                  onResale={(tk) => setResaleTicket(tk)}
+                  onGift={(tk) => setGiftTicket(tk)}
+                  reviewAction={reviewAction}
+                  onWriteReview={(item) => setReviewModalItem(item)}
+                />
+              );
+            })}
           </div>
         ) : (
           <div className="mx-auto max-w-lg rounded-2xl border app-border app-bg-card p-10 text-center">
@@ -1052,6 +1103,24 @@ export default function MyTickets({ embedded = false }: MyTicketsProps) {
       )}
       {giftTicket && (
         <GiftTicketModal ticket={giftTicket} onClose={() => setGiftTicket(undefined)} onChanged={() => loadTickets()} />
+      )}
+      {reviewModalItem && (
+        <ReviewModal
+          open
+          mode="create"
+          target={{
+            eventId: reviewModalItem.eventId,
+            eventTitle: reviewModalItem.eventTitle,
+            eventThumbnail: reviewModalItem.eventThumbnail,
+            organizerName: reviewModalItem.organizerName,
+            attendedAt: reviewModalItem.attendedAt,
+            attendanceVerified: reviewModalItem.attendanceVerified,
+          }}
+          onClose={() => setReviewModalItem(null)}
+          onSaved={() => {
+            void loadReviewStates();
+          }}
+        />
       )}
     </div>
   );

@@ -63,11 +63,6 @@ export function AdminBlogLayout() {
               to={path}
               end
               data-blog-page-tab=""
-              className={({ isActive }) =>
-                `inline-flex min-h-10 max-w-full items-center gap-1.5 border-b-2 px-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-primary sm:px-4 sm:text-sm ${
-                  isActive ? "border-brand-primary text-brand-primary" : "border-transparent app-text-main hover:text-brand-primary"
-                }`
-              }
             >
               <Icon className="size-4 shrink-0" aria-hidden="true" />
               <span>{t(label)}</span>

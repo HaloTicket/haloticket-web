@@ -1,8 +1,11 @@
-import { useId, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { AlertCircle, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Filter, Loader2, MoreHorizontal, RefreshCw, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { AlertCircle, Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Filter, Loader2, MoreHorizontal, RefreshCw, Search } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 
-export function BlogRowMenu({ children }: { children: ReactNode }) {
+export function BlogRowMenu({ children, label, triggerClassName = "blog-management-icon",
+  panelClassName = "blog-management-panel" }: {
+  children: ReactNode; label?: string; triggerClassName?: string; panelClassName?: string;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
@@ -10,10 +13,10 @@ export function BlogRowMenu({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <button type="button" ref={trigger} popoverTarget={id} className="blog-management-icon" aria-label={t("Thao tác khác")}>
+      <button type="button" ref={trigger} popoverTarget={id} className={triggerClassName} aria-label={label ?? t("Thao tác khác")}>
         <MoreHorizontal size={16} aria-hidden="true" />
       </button>
-      <div id={id} ref={menu} popover="auto" className="blog-management-panel fixed inset-auto m-0 w-56 max-w-[calc(100vw-1rem)] p-1.5 text-sm app-text-main"
+      <div id={id} ref={menu} popover="auto" className={`${panelClassName} fixed inset-auto m-0 w-56 max-w-[calc(100vw-1rem)] p-1.5 text-sm app-text-main`}
         onToggle={(event) => {
           if (event.newState !== "open" || !trigger.current) return;
           const panel = event.currentTarget;
@@ -140,99 +143,123 @@ export function BlogColGroup({ widths }: { widths: number[] | null }) {
   );
 }
 
-export function BlogFilterButton({
-  open,
-  activeCount = 0,
-  controlsId,
-  onToggle,
-}: {
-  open: boolean;
-  activeCount?: number;
-  controlsId: string;
-  onToggle: () => void;
-}) {
-  const { t } = useTranslation();
+export function BlogFilterSearch({ label, placeholder = label }: { label: string; placeholder?: string }) {
   return (
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls={controlsId}
-      data-filter-active={activeCount > 0}
-      className={`blog-management-control blog-management-button ${activeCount > 0 ? "border-brand-primary text-brand-primary" : ""}`}
-      onClick={onToggle}
-    >
-      <Filter size={15} aria-hidden="true" />
-      <span>{t("Bộ lọc")}</span>
-      {activeCount > 0 && (
-        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand-primary px-1.5 py-0.2 text-[11px] text-white tabular-nums">
-          {activeCount}
-        </span>
-      )}
-    </button>
+    <label className="blog-filter-search relative min-w-0">
+      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 app-text-muted" aria-hidden="true" />
+      <input type="search" name="keyword" aria-label={label} placeholder={placeholder}
+        className="blog-management-control w-full !pl-9" />
+    </label>
   );
 }
 
-export function BlogDateRangePanel({
-  id,
-  open,
-  fromDate,
-  toDate,
-  label,
-  onFromChange,
-  onToChange,
-  onClear,
-}: {
-  id: string;
-  open: boolean;
-  fromDate: string;
-  toDate: string;
-  label?: string;
-  onFromChange: (value: string) => void;
-  onToChange: (value: string) => void;
-  onClear?: () => void;
+export function BlogFilterSelect({ label, ...props }: ComponentProps<"select"> & { label: string }) {
+  return (
+    <label className="blog-management-control blog-filter-select">
+      <span>{label}:</span>
+      <select aria-label={label} {...props} className="min-w-0 flex-1" />
+    </label>
+  );
+}
+
+export function BlogFilterPanel({ children, dateLabel, chips, onApply, onClear }: {
+  children: ReactNode;
+  dateLabel?: string;
+  chips?: ReactNode;
+  onApply: (filters: FormData) => void;
+  onClear: () => void;
 }) {
   const { t } = useTranslation();
+  const [datesOpen, setDatesOpen] = useState(false);
+  const dateId = useId();
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const appliedDates = useRef({ fromDate: "", toDate: "" });
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
+
+  const apply = (form: HTMLFormElement, applyDates = false) => {
+    clearTimeout(searchTimer.current);
+    const filters = new FormData(form);
+    if (dateLabel) {
+      if (applyDates) {
+        appliedDates.current = {
+          fromDate: String(filters.get("fromDate") ?? ""),
+          toDate: String(filters.get("toDate") ?? ""),
+        };
+      }
+      filters.set("fromDate", appliedDates.current.fromDate);
+      filters.set("toDate", appliedDates.current.toDate);
+    }
+    onApply(filters);
+  };
+
   return (
-    <div id={id} hidden={!open} className="blog-management-advanced-filters blog-management-date-filters">
-      {label && (
-        <span className="inline-flex items-center gap-1.5 self-center text-xs app-text-muted">
-          <Calendar size={14} aria-hidden="true" />
-          {label}
-        </span>
+    <form className="blog-management-panel blog-management-filter-panel blog-filter-panel"
+      onSubmit={(event) => {
+        event.preventDefault();
+        apply(event.currentTarget, datesOpen);
+      }}
+      onChange={(event) => {
+        const { target, currentTarget: form } = event;
+        if (target instanceof HTMLSelectElement) apply(form);
+        if (target instanceof HTMLInputElement && target.type === "search") {
+          clearTimeout(searchTimer.current);
+          searchTimer.current = setTimeout(() => apply(form), 300);
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing
+          && event.target instanceof HTMLInputElement && event.target.type === "search") {
+          event.preventDefault();
+          apply(event.currentTarget);
+        }
+      }}
+      onReset={(event) => {
+        clearTimeout(searchTimer.current);
+        appliedDates.current = { fromDate: "", toDate: "" };
+        const end = event.currentTarget.elements.namedItem("toDate");
+        if (end instanceof HTMLInputElement) end.min = "";
+        setDatesOpen(false);
+        onClear();
+      }}
+    >
+      <div className="blog-filter-fields">
+        {children}
+        <div className="blog-filter-actions">
+          {dateLabel && (
+            <button type="button" className="blog-management-control blog-management-button blog-filter-toggle"
+              aria-expanded={datesOpen} aria-controls={dateId} onClick={() => setDatesOpen((open) => !open)}>
+              <Filter size={15} aria-hidden="true" />{t("Bộ lọc")}
+            </button>
+          )}
+          <button type="reset" className="blog-management-control blog-management-button blog-filter-clear">
+            <RefreshCw size={15} aria-hidden="true" />{t("Đặt lại")}
+          </button>
+        </div>
+      </div>
+      {dateLabel && (
+        <div id={dateId} hidden={!datesOpen} className="blog-filter-dates" role="group" aria-label={dateLabel}
+          onInvalid={() => setDatesOpen(true)}>
+          <span className="inline-flex items-center gap-2 self-end pb-2">
+            <Calendar size={15} aria-hidden="true" />{dateLabel}
+          </span>
+          <label className="blog-filter-date">
+            <span>{t("Từ ngày")}</span>
+            <input type="date" name="fromDate" className="blog-management-control" onChange={(event) => {
+              const end = event.currentTarget.form?.elements.namedItem("toDate");
+              if (end instanceof HTMLInputElement) end.min = event.currentTarget.value;
+            }} />
+          </label>
+          <label className="blog-filter-date">
+            <span>{t("Đến ngày")}</span>
+            <input type="date" name="toDate" className="blog-management-control" />
+          </label>
+          <button type="submit" className="blog-management-control blog-management-button blog-management-create blog-filter-apply">
+            {t("Áp dụng")}
+          </button>
+        </div>
       )}
-      <label className="flex flex-col gap-1 text-xs app-text-muted">
-        <span>{t("Từ ngày")}</span>
-        <input
-          type="date"
-          value={fromDate}
-          max={toDate || undefined}
-          aria-label={t("Từ ngày")}
-          onChange={(e) => onFromChange(e.target.value)}
-          className="blog-management-control"
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-xs app-text-muted">
-        <span>{t("Đến ngày")}</span>
-        <input
-          type="date"
-          value={toDate}
-          min={fromDate || undefined}
-          aria-label={t("Đến ngày")}
-          onChange={(e) => onToChange(e.target.value)}
-          className="blog-management-control"
-        />
-      </label>
-      {(fromDate || toDate) && onClear && (
-        <button
-          type="button"
-          onClick={onClear}
-          className="blog-management-control blog-management-button app-text-muted hover:text-rose-600"
-        >
-          <X size={14} aria-hidden="true" />
-          <span>{t("Xóa ngày")}</span>
-        </button>
-      )}
-    </div>
+      {chips && <div className="blog-filter-chips">{chips}</div>}
+    </form>
   );
 }
 

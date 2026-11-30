@@ -1,30 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { notificationApi } from "@/services/notificationApi";
 import type { NotificationChannel, NotificationItem } from "@/types";
+import { formatNotification, type RawNotification } from "@/utils/notificationFormat";
 import { toast } from "sonner";
 import { CONFIG } from "@/config";
 import { getKeycloakSession } from "@/services/keycloakSession";
 
-/** Thông báo thô do API trả về, có thể dùng tên trường cũ (`subjectTemplate`, `bodyTemplate`) thay cho `title`, `message`. */
-interface RawNotification {
-  id?: string;
-  userId?: string;
-  type?: string;
-  title?: string;
-  subjectTemplate?: string;
-  message?: string;
-  bodyTemplate?: string;
-  readStatus?: boolean | null;
-  priority?: string;
-  variablesJson?: string | null;
-  createdAt?: string;
-  source?: string;
-  eventId?: string;
-  eventTitle?: string;
-  category?: string;
-  visibility?: string;
-  [key: string]: unknown;
-}
+export { formatNotification, type RawNotification };
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -112,7 +94,7 @@ function extractNotificationKey(notif: { userId?: string; type?: string; title?:
   return `${notif.userId || ""}:${notif.type || ""}:${normalizedTitle}:${normalizedMsg}`;
 }
 
-/** Chống xử lý trùng thông báo đến: dọn các khóa cũ quá 6 giây, từ chối thông báo có cùng `id` hoặc cùng nội dung trong 6 giây gần nhất. */
+/** Chống xử lý trùng thông báo đến: dọn các khóa cũ quá 6 giây, từ chối thông báo có cùng `id` (cùng `aggregatedCount` và `createdAt`) hoặc cùng nội dung trong 6 giây gần nhất. */
 function shouldProcessIncomingNotification(notif: NotificationItem): boolean {
   const now = Date.now();
   for (const [key, timestamp] of recentNotificationKeys.entries()) {
@@ -121,14 +103,15 @@ function shouldProcessIncomingNotification(notif: NotificationItem): boolean {
     }
   }
 
+  const versionSuffix = `${notif.aggregatedCount ?? 1}:${notif.createdAt ?? ""}`;
   if (notif.id && !notif.id.startsWith("notif-")) {
-    const idKey = `id:${notif.id}`;
+    const idKey = `id:${notif.id}:${versionSuffix}`;
     if (recentNotificationKeys.has(idKey)) return false;
     recentNotificationKeys.set(idKey, now);
     return true;
   }
 
-  const contentKey = `content:${extractNotificationKey(notif)}`;
+  const contentKey = `content:${extractNotificationKey(notif)}:${versionSuffix}`;
   if (recentNotificationKeys.has(contentKey)) {
     return false;
   }
@@ -136,7 +119,18 @@ function shouldProcessIncomingNotification(notif: NotificationItem): boolean {
   return true;
 }
 
+function isAdminSelfNotification(notification: NotificationItem, userIds: readonly string[]): boolean {
+  if (notification.userId !== "ADMIN" || typeof notification.variablesJson !== "string") return false;
+  try {
+    const parsed = JSON.parse(notification.variablesJson) as { actorId?: unknown };
+    return typeof parsed.actorId === "string" && parsed.actorId.trim().length > 0 && userIds.includes(parsed.actorId.trim());
+  } catch {
+    return false;
+  }
+}
+
 type NotificationScope = {
+  instanceId: string;
   key: string;
   userIds: string[];
   confirmedReads: Set<string>;
@@ -149,55 +143,6 @@ type NotificationScope = {
 };
 
 const emptyNotifications: NotificationItem[] = [];
-
-function formatNotification(item: RawNotification, target: string, push = false, fromStaffTopic = false): NotificationItem {
-  return {
-    id: item.id || `notif-${Date.now()}-${Math.random()}`,
-    userId: item.userId || target,
-    type: item.type || "GENERAL",
-    priority: item.priority === "IMPORTANT" || item.priority === "URGENT" ? item.priority : "NORMAL",
-    title: item.title || item.subjectTemplate || "Thông báo mới",
-    message: item.message || item.bodyTemplate || (push ? "Có thông báo mới" : "Có cập nhật mới từ hệ thống."),
-    readStatus: Boolean(item.readStatus),
-    createdAt: typeof item.createdAt === "string" ? item.createdAt : undefined,
-    variablesJson: item.variablesJson,
-    ...organizerMetadata(item, fromStaffTopic),
-  };
-}
-
-const announcementCategories = new Set(["EVENT_UPDATE", "PROMOTION", "REMINDER", "INTERNAL"]);
-
-/**
- * Chuẩn hóa nguồn cho cả REST lẫn STOMP: thiếu `source` nghĩa là HaloTicket. Tên sự kiện chỉ lấy từ trường cấp cao
- * do dịch vụ gắn, không lấy từ nội dung `variablesJson`.
- */
-function organizerMetadata(
-  item: RawNotification,
-  fromStaffTopic = false,
-): Pick<NotificationItem, "source" | "eventId" | "eventTitle" | "category" | "visibility"> {
-  const organizer = item.source === "ORGANIZER"
-    || item.type === "ORGANIZER_ANNOUNCEMENT"
-    || fromStaffTopic
-    || item.visibility === "STAFF";
-  const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : undefined;
-  const category = organizer && typeof item.category === "string" && announcementCategories.has(item.category)
-    ? item.category as NotificationItem["category"]
-    : undefined;
-  const visibility: NotificationItem["visibility"] = !organizer
-    ? undefined
-    : item.visibility === "STAFF" || fromStaffTopic || category === "INTERNAL"
-      ? "STAFF"
-      : item.visibility === "PUBLIC"
-        ? "PUBLIC"
-        : undefined;
-  return {
-    source: organizer ? "ORGANIZER" : "HALOTICKET",
-    eventId: organizer ? text(item.eventId) : undefined,
-    eventTitle: organizer ? text(item.eventTitle) : undefined,
-    category,
-    visibility,
-  };
-}
 
 function sortNotifications(items: NotificationItem[]) {
   const time = (item: NotificationItem) => Date.parse(item.createdAt ?? "") || 0;
@@ -213,6 +158,7 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
   const userIdsJson = JSON.stringify([...new Set([targetId].flat().filter((id) => id.trim()))]);
   const key = `${channel ?? "PUBLIC"}:${userIdsJson}`;
   const [inbox, setInbox] = useState<{ key: string; items: NotificationItem[] }>();
+  const [serverUnreadCount, setServerUnreadCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -221,20 +167,35 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
   const [markingAll, setMarkingAll] = useState(false);
   const activeScope = useRef<NotificationScope | null>(null);
   const notifications = inbox?.key === key ? inbox.items : emptyNotifications;
+  const latestItemsRef = useRef<NotificationItem[]>(notifications);
   const latestToast = toastState?.scope === key ? toastState.item : null;
+
+  useEffect(() => {
+    latestItemsRef.current = notifications;
+  }, [notifications]);
 
   const loadNotifications = useCallback(async () => {
     const scope = activeScope.current;
     if (!scope || scope.key !== key) return;
     const request = ++scope.request;
     const revision = scope.revision;
-    const results = await Promise.allSettled(
-      scope.userIds.map((id) => (channel && id !== "ADMIN"
-        ? notificationApi.getUserNotifications(id, channel)
-        : notificationApi.getUserNotifications(id))),
-    );
+    const canFetchUnreadCount = typeof notificationApi.getUnreadCount === "function" && !scope.userIds.includes("ADMIN") && scope.userIds.length > 0;
+    const [results, unreadResult] = await Promise.all([
+      Promise.allSettled(
+        scope.userIds.map((id) => (channel && id !== "ADMIN"
+          ? notificationApi.getUserNotifications(id, channel)
+          : notificationApi.getUserNotifications(id))),
+      ),
+      canFetchUnreadCount
+        ? notificationApi.getUnreadCount(scope.userIds[0], channel ?? "PUBLIC").catch(() => null)
+        : Promise.resolve(null),
+    ]);
     if (scope !== activeScope.current || request <= scope.appliedRequest || revision !== scope.revision) return;
     scope.appliedRequest = request;
+
+    if (unreadResult && typeof unreadResult.unreadCount === "number") {
+      setServerUnreadCount(unreadResult.unreadCount);
+    }
 
     const failure = results.find((result) => result.status === "rejected");
     setError(failure && results.every((result) => result.status === "rejected")
@@ -274,6 +235,7 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
 
   useEffect(() => {
     const scope: NotificationScope = {
+      instanceId: `${Date.now()}-${Math.random()}`,
       key,
       userIds: JSON.parse(userIdsJson) as string[],
       confirmedReads: new Set(),
@@ -291,6 +253,7 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
       setError(null);
       setPendingIds(new Set());
       setMarkingAll(false);
+      setServerUnreadCount(null);
       setLoading(scope.userIds.length > 0);
       if (scope.userIds.length) void loadNotifications();
     }, 0);
@@ -305,10 +268,70 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
       const id = (event as CustomEvent<string>).detail;
       if (!deletedNotificationIds.has(id)) return;
       scope.revision += 1;
+      const targetItem = latestItemsRef.current.find((item) => item.id === id);
+      if (targetItem && !targetItem.readStatus) {
+        setServerUnreadCount((prev) => (prev === null ? null : Math.max(0, prev - 1)));
+      }
       setInbox((previous) => previous?.key === key ? { key, items: previous.items.filter((item) => item.id !== id) } : previous);
       setToastState((previous) => previous?.item.id === id ? null : previous);
     };
+    const syncItemUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string; readStatus?: boolean; item?: NotificationItem; source?: string }>).detail;
+      if (!detail?.id || detail.source === "stomp") return;
+      scope.revision += 1;
+      const targetIdValue = detail.id;
+      const nextRead = Boolean(detail.readStatus);
+      if (nextRead) {
+        scope.confirmedReads.add(targetIdValue);
+        scope.confirmedUnreads.delete(targetIdValue);
+      } else {
+        scope.confirmedUnreads.add(targetIdValue);
+        scope.confirmedReads.delete(targetIdValue);
+      }
+      const prevItem = latestItemsRef.current.find((item) => item.id === targetIdValue);
+      if (prevItem && Boolean(prevItem.readStatus) !== nextRead) {
+        setServerUnreadCount((prev) => (prev === null ? null : Math.max(0, prev + (nextRead ? -1 : 1))));
+      }
+      setInbox((previous) => {
+        if (previous?.key !== key) return previous;
+        if (!previous.items.some((item) => item.id === targetIdValue)) return previous;
+        return {
+          key,
+          items: previous.items.map((item) =>
+            item.id === targetIdValue ? { ...item, ...(detail.item ?? {}), readStatus: nextRead } : item,
+          ),
+        };
+      });
+    };
+    const syncReadAll = (event: Event) => {
+      const detail = (event as CustomEvent<{ ids?: string[]; userIds?: string[]; sourceInstance?: string }>).detail;
+      if (!detail || detail.sourceInstance === scope.instanceId) return;
+      const ids = Array.isArray(detail.ids) ? detail.ids : [];
+      const appliesToScope = detail.userIds?.some((id) => scope.userIds.includes(id)) ?? false;
+      if (!ids.length && !appliesToScope) return;
+      const idSet = new Set(ids);
+      scope.revision += 1;
+      ids.forEach((id) => {
+        scope.confirmedReads.add(id);
+        scope.confirmedUnreads.delete(id);
+      });
+      setInbox((previous) => {
+        if (previous?.key !== key) return previous;
+        return {
+          key,
+          items: previous.items.map((item) => {
+            const mark = idSet.has(item.id) || (appliesToScope && (detail.userIds?.includes(item.userId) ?? false));
+            return mark ? { ...item, readStatus: true } : item;
+          }),
+        };
+      });
+      if (appliesToScope && !scope.userIds.includes("ADMIN")) {
+        setServerUnreadCount((prev) => (prev === null ? null : 0));
+      }
+    };
     window.addEventListener("notification-inbox-item-deleted", syncDeletion);
+    window.addEventListener("notification-inbox-item-updated", syncItemUpdate);
+    window.addEventListener("notification-inbox-read-all", syncReadAll);
     const url = new URL(CONFIG.API_BASE_URL, window.location.origin);
     const wsUrl = `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}/ws-notifications`;
     let socket: WebSocket | undefined;
@@ -375,13 +398,61 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
             } catch {
               continue;
             }
-            if (deletedNotificationIds.has(notification.id) || scope.confirmedReads.has(notification.id)) continue;
-            setInbox((previous) => {
-              const items = previous?.key === key ? previous.items : emptyNotifications;
-              if (items.some((item) => item.id === notification.id)) return previous;
-              return { key, items: sortNotifications([notification, ...items]) };
-            });
-            if (shouldProcessIncomingNotification(notification)) {
+            if (deletedNotificationIds.has(notification.id)) continue;
+
+            const existing = latestItemsRef.current.find((item) => item.id === notification.id);
+            const contentChanged = existing
+              ? existing.aggregatedCount !== notification.aggregatedCount
+                || existing.message !== notification.message
+                || existing.title !== notification.title
+                || existing.createdAt !== notification.createdAt
+              : false;
+            const readChanged = existing ? Boolean(existing.readStatus) !== Boolean(notification.readStatus) : false;
+
+            if (scope.confirmedReads.has(notification.id)) {
+              if (notification.readStatus === false && contentChanged) {
+                scope.confirmedReads.delete(notification.id);
+              } else {
+                continue;
+              }
+            }
+
+            if (notification.readStatus === false) {
+              scope.confirmedUnreads.delete(notification.id);
+            }
+
+            if (!existing || contentChanged || readChanged) {
+              if (!existing && !notification.readStatus) {
+                setServerUnreadCount((prev) => (prev === null ? null : prev + 1));
+              } else if (existing?.readStatus && !notification.readStatus) {
+                setServerUnreadCount((prev) => (prev === null ? null : prev + 1));
+              } else if (existing && !existing.readStatus && notification.readStatus) {
+                setServerUnreadCount((prev) => (prev === null ? null : Math.max(0, prev - 1)));
+              }
+              setInbox((previous) => {
+                const items = previous?.key === key ? previous.items : emptyNotifications;
+                const prevExisting = items.find((item) => item.id === notification.id);
+                if (prevExisting) {
+                  const changed = prevExisting.aggregatedCount !== notification.aggregatedCount
+                    || prevExisting.message !== notification.message
+                    || prevExisting.title !== notification.title
+                    || prevExisting.createdAt !== notification.createdAt
+                    || Boolean(prevExisting.readStatus) !== Boolean(notification.readStatus);
+                  if (!changed) return previous;
+                  return {
+                    key,
+                    items: sortNotifications(items.map((item) => (item.id === notification.id ? notification : item))),
+                  };
+                }
+                return { key, items: sortNotifications([notification, ...items]) };
+              });
+              window.dispatchEvent(new CustomEvent("notification-inbox-item-updated", {
+                detail: { id: notification.id, readStatus: Boolean(notification.readStatus), item: notification, source: "stomp" },
+              }));
+            }
+
+            const selfAdmin = isAdminSelfNotification(notification, scope.userIds);
+            if (!selfAdmin && shouldProcessIncomingNotification(notification)) {
               setToastState({ scope: key, item: notification });
               void playNotificationChime();
               window.dispatchEvent(new CustomEvent("approval-events-updated", { detail: notification }));
@@ -400,6 +471,8 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
       clearTimeout(reconnectTimer);
       clearTimeout(handshakeTimer);
       window.removeEventListener("notification-inbox-item-deleted", syncDeletion);
+      window.removeEventListener("notification-inbox-item-updated", syncItemUpdate);
+      window.removeEventListener("notification-inbox-read-all", syncReadAll);
       if (socket) {
         socket.onopen = null;
         socket.onmessage = null;
@@ -433,16 +506,21 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
         window.dispatchEvent(new CustomEvent("notification-inbox-item-deleted", { detail: id }));
       } else if (scope === activeScope.current) {
         scope.revision += 1;
-        if (action === "read") {
+        const nextRead = action === "read";
+        if (nextRead) {
           scope.confirmedReads.add(id);
           scope.confirmedUnreads.delete(id);
         } else {
           scope.confirmedUnreads.add(id);
           scope.confirmedReads.delete(id);
         }
+        setServerUnreadCount((prev) => (prev === null ? null : Math.max(0, prev + (nextRead ? -1 : 1))));
         setInbox((previous) => ({ key, items: previous?.items.map((notification) => notification.id === id
-          ? { ...notification, readStatus: action === "read" }
+          ? { ...notification, readStatus: nextRead }
           : notification) ?? [] }));
+        window.dispatchEvent(new CustomEvent("notification-inbox-item-updated", {
+          detail: { id, readStatus: nextRead, item: { ...item, readStatus: nextRead }, source: "action" },
+        }));
       }
       return true;
     } catch (err) {
@@ -488,9 +566,13 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
           scope.confirmedUnreads.delete(id);
         });
         setInbox((previous) => ({ key, items: previous?.items.map((item) => updated.has(item.id) ? { ...item, readStatus: true } : item) ?? [] }));
+        window.dispatchEvent(new CustomEvent("notification-inbox-read-all", {
+          detail: { ids: [...updated], userIds: targets, sourceInstance: scope.instanceId },
+        }));
       }
       const failure = results.find((result) => result.status === "rejected");
       if (failure) reportError(failure.reason, "Không thể đánh dấu tất cả thông báo đã đọc. Vui lòng thử lại.");
+      else if (!scope.userIds.includes("ADMIN")) setServerUnreadCount((prev) => (prev === null ? null : 0));
     } finally {
       scope.pendingAll = false;
       if (scope === activeScope.current) setMarkingAll(false);
@@ -499,7 +581,7 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
 
   return {
     notifications,
-    unreadCount: notifications.filter((notification) => !notification.readStatus).length,
+    unreadCount: serverUnreadCount !== null ? serverUnreadCount : notifications.filter((notification) => !notification.readStatus).length,
     loading,
     error,
     readError,

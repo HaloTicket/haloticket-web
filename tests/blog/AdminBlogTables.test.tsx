@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -231,9 +232,18 @@ it("uses from/to date filters across posts, moderation and taxonomy tables and s
   fireEvent.doubleClick(separators[1]);
   expect(postsTable.className).not.toContain("blog-management-table-resizable");
 
-  fireEvent.click(screen.getByRole("button", { name: /Bộ lọc/ }));
+  expect(screen.getByLabelText("Từ ngày")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+  expect(screen.getByLabelText("Từ ngày")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-11-01" } });
   fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-11-28" } });
+  expect(blogManagementApi.adminListPosts).toHaveBeenLastCalledWith(
+    expect.objectContaining({ fromDate: undefined, toDate: undefined }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+  expect(screen.getByLabelText("Từ ngày")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+  fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
   await waitFor(() => expect(blogManagementApi.adminListPosts).toHaveBeenLastCalledWith(
     expect.objectContaining({ fromDate: "2026-11-01", toDate: "2026-11-28", page: 0 }),
   ));
@@ -243,10 +253,12 @@ it("uses from/to date filters across posts, moderation and taxonomy tables and s
   ));
 
   rerender(<MemoryRouter><AdminBlogModerationQueuePage /></MemoryRouter>);
-  await screen.findByRole("button", { name: /Bộ lọc/ });
-  fireEvent.click(screen.getByRole("button", { name: /Bộ lọc/ }));
+  expect(screen.getByLabelText("Từ ngày")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+  expect(screen.getByLabelText("Từ ngày")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: "2026-11-10" } });
   fireEvent.change(screen.getByLabelText("Đến ngày"), { target: { value: "2026-11-20" } });
+  fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
   await waitFor(() => expect(blogManagementApi.adminModerationQueue).toHaveBeenLastCalledWith(
     expect.objectContaining({ fromDate: "2026-11-10", toDate: "2026-11-20", page: 0 }),
   ));
@@ -254,15 +266,22 @@ it("uses from/to date filters across posts, moderation and taxonomy tables and s
   rerender(<AdminBlogTaxonomyPage />);
   await screen.findByText("Âm nhạc");
   expect(screen.getByText("Tin tức")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /Bộ lọc/ }));
+  expect(screen.getByLabelText("Từ ngày")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+  expect(screen.getByLabelText("Từ ngày")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: today } });
+  fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
   expect(screen.getByText("Âm nhạc")).toBeTruthy();
   expect(screen.queryByText("Tin tức")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Thẻ" }));
   expect(screen.getByText("#Live")).toBeTruthy();
   expect(screen.getByText("#Old")).toBeTruthy();
+  expect(screen.getByLabelText("Từ ngày")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+  expect(screen.getByLabelText("Từ ngày")).toBeVisible();
   fireEvent.change(screen.getByLabelText("Từ ngày"), { target: { value: today } });
+  fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
   expect(screen.getByText("#Live")).toBeTruthy();
   expect(screen.queryByText("#Old")).toBeNull();
 });

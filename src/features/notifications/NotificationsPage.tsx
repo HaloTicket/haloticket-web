@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
-import { FiBell } from "react-icons/fi";
+import { FiMail } from "react-icons/fi";
 import { useOutletContext } from "react-router-dom";
 import { NotificationInbox } from "@/components/notifications/NotificationInbox";
+import { NotificationPageHeading } from "@/components/notifications/NotificationPageHeading";
+import { isImportant } from "@/components/notifications/notificationMeta";
 import { useLabel } from "@/components/notifications/useLabel";
 import { useNotificationSocket } from "@/hooks/useNotificationSocket";
+import { useServerNotificationPage } from "@/hooks/useServerNotificationPage";
 import { getKeycloakSession } from "@/services/keycloakSession";
+import { organizerProfileApi } from "@/services/organizerProfileApi";
 import { getCachedUserProfile, parseJwt, userApi } from "@/services/userApi";
 import type { UserProfile } from "@/types";
 import { notificationTarget, type NotificationRole } from "@/utils/notificationTarget";
+import { resolveNotificationTarget } from "@/utils/notificationTargetResolver";
 
 type NotificationSocketState = ReturnType<typeof useNotificationSocket>;
 
@@ -52,10 +57,12 @@ function useCurrentNotificationUserIds(): string[] {
 
 interface NotificationsShellProps {
   role: Extract<NotificationRole, "customer" | "organizer">;
+  userId?: string;
   title: string;
   subtitle: string;
   state: NotificationSocketState;
   containerClassName: string;
+  organizers?: Array<{ id: string; name: string }>;
 }
 
 /**
@@ -64,51 +71,51 @@ interface NotificationsShellProps {
  */
 function NotificationsPageShell({
   role,
+  userId,
   title,
   subtitle,
   state,
   containerClassName,
+  organizers,
 }: NotificationsShellProps) {
   const { label } = useLabel();
+  const paged = useServerNotificationPage({
+    userId,
+    channel: role === "organizer" ? "ALL" : "PUBLIC",
+    socketState: state,
+    pageSize: 6,
+  });
 
   return (
     <div className={containerClassName}>
-      <div className="space-y-5">
-        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border app-border app-bg-card px-5 py-4 shadow-xs">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
-              <FiBell className="size-5" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-lg font-extrabold tracking-tight app-text-main sm:text-xl">
-                  {title}
-                </h1>
-                <span
-                  className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"
-                  aria-live="polite"
-                >
-                  {state.unreadCount} {label("chưa đọc", "unread")}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs sm:text-sm app-text-muted">{subtitle}</p>
-            </div>
+      <div className="space-y-4">
+        <NotificationPageHeading title={title} subtitle={subtitle} />
+        {role === "organizer" && (
+          <div className="border-b app-border">
+            <h2 className="inline-flex min-h-11 items-center gap-2 border-b-2 border-brand-primary px-4 text-sm font-semibold app-text-brand">
+              <FiMail className="size-4" aria-hidden="true" />{label("Hộp thư", "Inbox")}
+            </h2>
           </div>
-        </header>
+        )}
 
         <NotificationInbox
-          notifications={state.notifications}
-          loading={state.loading}
-          error={state.error}
-          onRetry={() => void state.reload()}
+          notifications={paged.notifications}
+          loading={paged.loading}
+          error={paged.error}
+          onRetry={() => void paged.reload()}
           onNotificationClick={() => {}}
-          onMarkAsRead={state.markAsRead}
-          onMarkAsUnread={state.markAsUnread}
-          onMarkAllAsRead={state.markAllAsRead}
-          onDelete={state.removeNotification}
-          pendingIds={state.pendingIds}
-          markingAll={state.markingAll}
+          onMarkAsRead={paged.markAsRead}
+          onMarkAsUnread={paged.markAsUnread}
+          onMarkAllAsRead={paged.markAllAsRead}
+          onDelete={paged.removeNotification}
+          pendingIds={paged.pendingIds}
+          markingAll={paged.markingAll}
+          organizers={organizers}
+          serverPagination={paged.serverPagination}
+          role={role}
+          importantCount={state.notifications.filter(isImportant).length}
           getTarget={(item) => notificationTarget(item, role)}
+          resolveTarget={(item) => resolveNotificationTarget(item, role, label)}
         />
       </div>
     </div>
@@ -124,6 +131,7 @@ export function CustomerNotificationsPage() {
   return (
     <NotificationsPageShell
       role="customer"
+      userId={userIds[0]}
       title={label("Thông báo", "Notifications")}
       subtitle={label(
         "Theo dõi cập nhật vé, đơn hàng và thông báo từ sự kiện bạn quan tâm.",
@@ -139,19 +147,41 @@ export function CustomerNotificationsPage() {
 export function OrganizerNotificationsPage() {
   const { label } = useLabel();
   const outletContext = useOutletContext<NotificationSocketState | undefined>();
-  const fallbackUserIds = useCurrentNotificationUserIds();
-  const fallbackState = useNotificationSocket(outletContext ? [] : fallbackUserIds, { channel: "ALL" });
+  const userIds = useCurrentNotificationUserIds();
+  const fallbackState = useNotificationSocket(outletContext ? [] : userIds, { channel: "ALL" });
   const state = outletContext ?? fallbackState;
+  const [organizers, setOrganizers] = useState<Array<{ id: string; name: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    if (typeof organizerProfileApi?.getMyOrganizations !== "function") return;
+    organizerProfileApi
+      .getMyOrganizations()
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        setOrganizers(
+          list
+            .filter((org) => org?.id && org?.name)
+            .map((org) => ({ id: org.id, name: org.name })),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <NotificationsPageShell
       role="organizer"
+      userId={userIds[0] ?? state.notifications[0]?.userId}
       title={label("Thông báo Ban tổ chức", "Organizer notifications")}
       subtitle={label(
         "Quản lý thông báo duyệt sự kiện, bài viết Blog, đối soát và thông báo nội bộ.",
         "Manage event approvals, Blog updates, payouts, and internal team notifications.",
       )}
       state={state}
+      organizers={organizers}
       containerClassName="mx-auto w-full max-w-[1340px] px-4 py-5 md:px-8 md:py-6"
     />
   );

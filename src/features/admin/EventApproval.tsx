@@ -34,6 +34,13 @@ interface ApprovalTicket {
 
 /** Dữ liệu thô của sự kiện chờ duyệt từ API, trước khi chuẩn hóa thành `ApprovalEventItem`. */
 interface ApprovalEventRaw {
+  registerNewOrganizer?: boolean;
+  organizerName?: string;
+  organizerInfo?: string;
+  organizerContact?: string;
+  organizerLogo?: string;
+  organizerApplicantId?: string;
+  draftPayoutSynced?: boolean;
   id?: string;
   title?: string;
   categoryName?: string;
@@ -142,7 +149,13 @@ export const EventApproval: React.FC = () => {
           id: item.id || `EV_${Date.now()}`,
           title: item.title || translate("Sự kiện chưa đặt tên"),
           categoryName: item.categoryName || translate("Thể loại chung"),
-          organizerName: item.organizer?.name || item.author || translate("Ban Tổ Chức"),
+          organizerName: item.organizerName || item.organizer?.name || item.author || translate("Ban Tổ Chức"),
+          registerNewOrganizer: item.registerNewOrganizer,
+          organizerInfo: item.organizerInfo,
+          organizerContact: item.organizerContact,
+          organizerLogo: item.organizerLogo,
+          organizerApplicantId: item.organizerApplicantId,
+          draftPayoutSynced: item.draftPayoutSynced,
           locationName: item.locationName || translate("Địa điểm chưa xác định"),
           address: item.address || item.locationName || translate("Địa chỉ chi tiết"),
           datesSummary: formatDatesSummary(item.datesSummary, item.startTime),

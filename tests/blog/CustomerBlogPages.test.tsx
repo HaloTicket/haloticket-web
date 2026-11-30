@@ -9,6 +9,23 @@ import BlogDetailPage from "@/features/blog/BlogDetailPage";
 import { blogApi } from "@/services/blogApi";
 import type { BlogLinkedEvent, BlogPostDetail, BlogPostListResponse, BlogPostSummary } from "@/types/blog";
 
+vi.mock("@/services/interactionApi", async () => {
+  const actual = await vi.importActual<typeof import("@/services/interactionApi")>("@/services/interactionApi");
+  return {
+    ...actual,
+    interactionApi: {
+      ...actual.interactionApi,
+      getBlogComments: vi.fn().mockResolvedValue({
+        items: [],
+        page: 0,
+        pageSize: 10,
+        totalItems: 0,
+        totalPages: 0,
+      }),
+    },
+  };
+});
+
 vi.mock("@/services/blogApi", async () => {
   const actual = await vi.importActual<typeof import("@/services/blogApi")>("@/services/blogApi");
   return {
@@ -149,9 +166,24 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
     expect(screen.getAllByText("Chính thức từ HaloTicket").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Ban tổ chức").length).toBeGreaterThan(0);
 
-    // Click category filter -> triggers API call with category slug
+    // Linked events section uses Ticket icon instead of Link2
+    const eventsHeading = screen.getByRole("heading", { name: "Sự kiện liên quan" });
+    expect(eventsHeading.parentElement?.querySelector("svg.lucide-ticket")).toBeTruthy();
+    expect(eventsHeading.parentElement?.querySelector("svg.lucide-link-2")).toBeNull();
+
+    // Dragging the category bar scrolls horizontally without triggering a category click
+    const tablist = screen.getByRole("tablist", { name: "Blog categories" });
+    const callCountBeforeDrag = vi.mocked(blogApi.getPosts).mock.calls.length;
+    fireEvent.pointerDown(tablist, { button: 0, pointerId: 1, pointerType: "mouse", clientX: 200 });
+    fireEvent.pointerMove(tablist, { pointerId: 1, clientX: 120 });
+    fireEvent.pointerUp(tablist, { pointerId: 1, clientX: 120 });
+    expect(tablist.scrollLeft).toBe(80);
     fireEvent.click(screen.getByRole("tab", { name: "Âm nhạc" }));
+    expect(vi.mocked(blogApi.getPosts)).toHaveBeenCalledTimes(callCountBeforeDrag);
+
+    // Wait for click suppression reset, then normal click filters by category slug
     await waitFor(() => {
+      fireEvent.click(screen.getByRole("tab", { name: "Âm nhạc" }));
       expect(blogApi.getPosts).toHaveBeenCalledWith(
         expect.objectContaining({ category: "am-nhac", page: 0 }),
       );
@@ -161,6 +193,7 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
   it("renders /blog/:slug with author distinction, TOC, reading progress, linked events, SEO JSON-LD, and no comments/ratings", async () => {
     const detail: BlogPostDetail = {
       ...samplePostOrganizer,
+      author: { ...samplePostOrganizer.author, organizerProfileId: "org-moonlight" },
       relatedEventIds: ["evt-1"],
       updatedAt: "2026-11-23T10:00:00Z",
       seoTitle: "Hậu trường show diễn — SEO",
@@ -210,6 +243,8 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
 
     // Organizer author distinction
     expect(screen.getByText("Bài viết được cung cấp bởi Ban tổ chức")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Moonlight Live" }).getAttribute("href"))
+      .toBe("/organizers/org-moonlight?tab=posts");
 
     // Reading progress bar & TOC
     expect(screen.getByRole("progressbar")).toBeTruthy();
@@ -230,9 +265,10 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
     const jsonLd = document.head.querySelector('script[type="application/ld+json"]');
     expect(jsonLd?.textContent).toContain('"@type":"Article"');
 
-    // No comment/rating/reaction UI
-    expect(screen.queryByText(/Bình luận/i)).toBeNull();
+    // Text-only Blog comments enabled in Phase 6; still no rating stars or helpful reaction
+    expect(await screen.findByRole("heading", { name: /Bình luận bài viết/i })).toBeTruthy();
     expect(screen.queryByText(/hữu ích/i)).toBeNull();
+    expect(screen.queryByText(/Viết đánh giá/i)).toBeNull();
   });
 
   it("does not count a preview as a public view", async () => {
@@ -277,10 +313,9 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
       expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
         "Oops! Bạn đã lạc đường.",
       );
+      expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
+        "noindex, nofollow",
+      );
     });
-
-    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
-      "noindex, nofollow",
-    );
   });
 });

@@ -239,13 +239,17 @@ export const eventApi = {
   },
 
   /** Nhà tổ chức hủy yêu cầu duyệt sự kiện. */
+  deleteDraft: async (id: string): Promise<void> => {
+    await axiosClient.delete("/events/" + encodeURIComponent(id) + "/draft");
+  },
+
   cancelApprovalRequest: async (id: string): Promise<unknown> => {
     return axiosClient.patch(`/events/${id}/cancel-approval-request`);
   },
 
   /** Từ chối một sự kiện, kèm lý do và ghi chú. */
-  rejectEvent: async (id: string, reason: string, notes?: string): Promise<unknown> => {
-    return axiosClient.patch(`/events/${id}/reject`, { reason, notes });
+  rejectEvent: async (id: string, reason: string, notes?: string, decision?: "CHANGES_REQUESTED"): Promise<unknown> => {
+    return axiosClient.patch(`/events/${id}/reject`, { reason, notes, decision });
   },
 
     // quản lý voucher
@@ -355,6 +359,19 @@ export const eventApi = {
     } catch (err) {
       console.error("Failed to transfer owner:", err);
       throw err;
+    }
+  },
+
+  getMyEventPermissions: async (eventId: string): Promise<string[]> => {
+    try {
+      const response = await axiosClient.get<unknown, { permissions?: unknown }>(
+        `/events/${encodeURIComponent(eventId)}/members/my-access`,
+      );
+      return Array.isArray(response?.permissions)
+        ? response.permissions.filter((permission): permission is string => typeof permission === "string")
+        : [];
+    } catch {
+      return [];
     }
   },
 

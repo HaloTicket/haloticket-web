@@ -20,7 +20,7 @@ export const CreateEventStepper: React.FC<CreateEventStepperProps> = ({
   const { t: translate } = useTranslation();
   return (
     <div className="w-full app-bg-card border app-border rounded-2xl p-4 md:p-6 mb-8 shadow-sm">
-      <div className="flex items-center justify-between overflow-x-auto no-scrollbar pb-2 md:pb-0 gap-4">
+      <div className="flex items-center justify-between gap-4 overflow-x-auto no-scrollbar px-1 py-1">
         {stepTitles.map((stTitle, idx) => {
           const stepNum = idx + 1;
           const isActive = currentStep === stepNum;
@@ -33,7 +33,7 @@ export const CreateEventStepper: React.FC<CreateEventStepperProps> = ({
               type="button"
               onClick={() => onStepClick(stepNum)}
               aria-current={isActive ? "step" : undefined}
-              className={`flex items-center gap-2.5 whitespace-nowrap cursor-pointer transition-all ${
+              className={`flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-1 py-1 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${
                 isActive
                   ? "text-blue-600 dark:text-blue-400 font-extrabold"
                   : isCompleted
@@ -44,7 +44,7 @@ export const CreateEventStepper: React.FC<CreateEventStepperProps> = ({
               <div
                 className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${
                   isActive
-                    ? "bg-blue-600 dark:bg-blue-500 text-white shadow-md scale-110"
+                    ? "bg-blue-600 dark:bg-blue-500 text-white shadow-md"
                     : isCompleted
                     ? "bg-blue-600 dark:bg-blue-500 text-white"
                     : "app-bg-subnav app-text-muted border app-border"

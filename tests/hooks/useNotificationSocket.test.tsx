@@ -298,3 +298,128 @@ describe("useNotificationSocket source normalization", () => {
     expect(markAllNotificationsAsRead).toHaveBeenCalledWith("user-1", "ALL");
   });
 });
+
+describe("useNotificationSocket grouped STOMP replacement, ADMIN self-suppression, and cross-component sync", () => {
+  it("parses inboxCategory/organizer/aggregatedCount and replaces grouped STOMP rows in-place, clearing confirmedReads and refreshing toast", async () => {
+    const initial = {
+      id: "grp-1",
+      userId: "user-1",
+      type: "BLOG_COMMENT_LIKED",
+      inboxCategory: "BLOG",
+      organizerId: "org-1",
+      organizerName: "GenZania",
+      aggregatedCount: 1,
+      groupKey: "like:c-1",
+      title: "1 người thích bình luận",
+      message: "Alice đã thích bình luận của bạn",
+      readStatus: false,
+      createdAt: "2026-01-01T10:00:00Z",
+    };
+    const olderOther = {
+      id: "other-1",
+      userId: "user-1",
+      type: "GENERAL",
+      title: "Khác",
+      message: "Cũ hơn",
+      readStatus: false,
+      createdAt: "2026-01-01T11:00:00Z",
+    };
+    getUserNotifications.mockResolvedValue([initial, olderOther]);
+    markNotificationAsRead.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useNotificationSocket("user-1"));
+    await loadInitialRequest();
+
+    expect(result.current.notifications.find((n) => n.id === "grp-1")).toMatchObject({
+      inboxCategory: "BLOG",
+      organizerId: "org-1",
+      organizerName: "GenZania",
+      aggregatedCount: 1,
+      groupKey: "like:c-1",
+    });
+
+    await act(async () => {
+      await result.current.markAsRead("grp-1");
+    });
+    expect(result.current.unreadCount).toBe(1);
+
+    // Prevent polling reload from overwriting our pushed state
+    getUserNotifications.mockImplementation(() => new Promise(() => {}));
+    const groupedPush = {
+      ...initial,
+      aggregatedCount: 2,
+      message: "Alice và Bob đã thích bình luận của bạn",
+      readStatus: false,
+      createdAt: "2026-01-01T12:00:00Z",
+    };
+    await act(async () => {
+      MockWebSocket.instances[0].onmessage?.(new MessageEvent("message", { data: `MESSAGE\nsubscription:sub-0\n\n${JSON.stringify(groupedPush)}\0` }));
+    });
+
+    expect(result.current.notifications.map((n) => n.id)).toEqual(["grp-1", "other-1"]);
+    expect(result.current.notifications[0]).toMatchObject({
+      aggregatedCount: 2,
+      message: "Alice và Bob đã thích bình luận của bạn",
+      readStatus: false,
+    });
+    expect(result.current.unreadCount).toBe(2);
+    expect(result.current.latestToast?.aggregatedCount).toBe(2);
+  });
+
+  it("suppresses toast and chime for shared ADMIN self-notifications matching actorId", async () => {
+    getUserNotifications.mockResolvedValue([]);
+    const { result } = renderHook(() => useNotificationSocket(["ADMIN", "admin-user-1"]));
+    await loadInitialRequest();
+
+    getUserNotifications.mockImplementation(() => new Promise(() => {}));
+    const selfPush = {
+      id: "admin-self-1",
+      userId: "ADMIN",
+      type: "BLOG_SUBMITTED",
+      title: "Bài viết mới",
+      message: "Đã gửi duyệt",
+      variablesJson: JSON.stringify({ actorId: "admin-user-1", revisionId: "rev-1" }),
+      readStatus: false,
+      createdAt: "2026-01-02T10:00:00Z",
+    };
+    await act(async () => {
+      MockWebSocket.instances[0].onmessage?.(new MessageEvent("message", { data: `MESSAGE\nsubscription:sub-0\n\n${JSON.stringify(selfPush)}\0` }));
+    });
+
+    expect(result.current.notifications.some((n) => n.id === "admin-self-1")).toBe(true);
+    expect(result.current.latestToast).toBeNull();
+  });
+
+  it("synchronizes read/unread and read-all across multiple hook instances via window custom events", async () => {
+    const item = { id: "sync-1", userId: "user-1", title: "T", message: "M", readStatus: false };
+    getUserNotifications.mockResolvedValue([item]);
+    markNotificationAsRead.mockResolvedValue(undefined);
+    markAllNotificationsAsRead.mockResolvedValue([{ id: "sync-1", readStatus: true }]);
+
+    const first = renderHook(() => useNotificationSocket("user-1"));
+    const second = renderHook(() => useNotificationSocket("user-1"));
+    await loadInitialRequest();
+
+    expect(first.result.current.unreadCount).toBe(1);
+    expect(second.result.current.unreadCount).toBe(1);
+
+    await act(async () => {
+      await first.result.current.markAsRead("sync-1");
+    });
+    expect(second.result.current.notifications[0].readStatus).toBe(true);
+    expect(second.result.current.unreadCount).toBe(0);
+
+    // Mark unread via custom event / action
+    markAllNotificationsAsRead.mockResolvedValue([{ id: "sync-1", readStatus: true }]);
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("notification-inbox-item-updated", { detail: { id: "sync-1", readStatus: false, source: "action" } }));
+    });
+    expect(first.result.current.unreadCount).toBe(1);
+    expect(second.result.current.unreadCount).toBe(1);
+
+    await act(async () => {
+      await second.result.current.markAllAsRead();
+    });
+    expect(first.result.current.notifications[0].readStatus).toBe(true);
+    expect(first.result.current.unreadCount).toBe(0);
+  });
+});

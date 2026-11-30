@@ -94,7 +94,7 @@ export function NotificationDropdown({
       {open && (
         <div
           ref={panel}
-          data-dashboard-surface="elevated"
+          data-notification-popover=""
           id={id}
           role="region"
           aria-label={displayTitle}
@@ -103,7 +103,7 @@ export function NotificationDropdown({
           <header className="flex items-center justify-between gap-2 px-4 pt-3 pb-1">
             <div className="flex items-center gap-2">
               <h2 className="text-[17px] font-bold app-text-main">{displayTitle}</h2>
-              <p className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[12px] font-semibold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" aria-live="polite">
+              <p data-notification-count="" className="rounded-full bg-blue-100 px-2.5 py-0.5 text-[12px] font-semibold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" aria-live="polite">
                 {unreadCount} {t('chưa đọc')}
               </p>
             </div>
@@ -143,6 +143,7 @@ export function NotificationDropdown({
           {viewAllLink && (
             <Link
               to={viewAllLink}
+              data-notification-footer=""
               className="mx-3 mb-3 mt-1 flex items-center justify-center gap-2 rounded-lg bg-blue-50 px-3 py-2.5 font-semibold text-[13px] text-blue-700 hover:bg-blue-100 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20 transition-colors focus-visible:ring-2 focus-visible:ring-blue-500"
               onClick={() => setOpen(false)}
             >
