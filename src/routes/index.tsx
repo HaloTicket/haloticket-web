@@ -61,6 +61,7 @@ import OrganizerPostsPage from "@/features/organizer/blog/OrganizerPostsPage";
 import OrganizerPostEditorPage from "@/features/organizer/blog/OrganizerPostEditorPage";
 import EventManagePostsPage from "@/features/organizer/blog/EventManagePostsPage";
 import MyOrganizationsPage from "@/features/organizer/MyOrganizationsPage";
+import { OrganizationInvitationPage, OrganizationMembersPage } from "@/features/organizer/OrganizationMembersPage";
 import OrganizerReviewsPage from "@/features/organizer/OrganizerReviewsPage";
 import EventManageReviewsPage from "@/features/organizer/event-manage/EventManageReviewsPage";
 import EventManageQuestionsPage from "@/features/organizer/event-manage/EventManageQuestionsPage";
@@ -474,6 +475,8 @@ export const router = createBrowserRouter([
         path: PATHS.ORGANIZER_ORGANIZATIONS,
         element: <MyOrganizationsPage />,
       },
+      { path: "/organizer/organizations/:organizerId/members", element: <OrganizationMembersPage /> },
+      { path: "/organizer/organizations/:organizerId/invitations/:inviteId", element: <OrganizationInvitationPage /> },
       {
         path: PATHS.ORGANIZER_REVIEWS,
         element: <OrganizerReviewsPage />,

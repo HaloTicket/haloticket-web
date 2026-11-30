@@ -7,6 +7,7 @@ import type {
   CreatorProfileKind,
   MyOrganizationItem,
   OrganizerMemberItem,
+  OrganizerInvitationItem,
   OrganizerPublicEventsPage,
   OrganizerPublicPostsPage,
   OrganizerPublicProfile,
@@ -30,6 +31,13 @@ function normalizeBlogPost(post: BlogPostSummary): BlogPostSummary {
   };
 }
 
+export interface OrganizationEventAssignment {
+  eventId: string;
+  eventTitle: string;
+  role: string | null;
+  independent: boolean;
+}
+
 export interface OrganizationPayload {
   name?: string;
   description?: string;
@@ -37,6 +45,10 @@ export interface OrganizationPayload {
   coverImage?: string;
   profileKind?: CreatorProfileKind;
   contactInformation?: string;
+}
+
+function organizationInvitationUrl(organizerId: string, id: string) {
+  return "/organizer/organizations/" + encodeURIComponent(organizerId) + "/invitations/" + encodeURIComponent(id);
 }
 
 export const organizerProfileApi = {
@@ -121,11 +133,6 @@ export const organizerProfileApi = {
     return response as unknown as MyOrganizationItem;
   },
 
-  createOrganization: async (payload: OrganizationPayload): Promise<MyOrganizationItem> => {
-    const response = await axiosClient.post("/organizer/organizations", payload);
-    return response as unknown as MyOrganizationItem;
-  },
-
   updateOrganization: async (organizerId: string, payload: OrganizationPayload): Promise<MyOrganizationItem> => {
     const response = await axiosClient.patch(`/organizer/organizations/${encodeURIComponent(organizerId)}`, payload);
     return response as unknown as MyOrganizationItem;
@@ -138,13 +145,41 @@ export const organizerProfileApi = {
 
   addOrganizationMember: async (
     organizerId: string,
-    payload: { userId?: string; email?: string; name?: string; role: string },
-  ): Promise<OrganizerMemberItem> => {
+    payload: { email: string; role: string; message?: string },
+  ): Promise<OrganizerInvitationItem> => {
     const response = await axiosClient.post(
       `/organizer/organizations/${encodeURIComponent(organizerId)}/members`,
       payload,
     );
-    return response as unknown as OrganizerMemberItem;
+    return response as unknown as OrganizerInvitationItem;
+  },
+
+  listOrganizationInvitations: async (organizerId: string): Promise<OrganizerInvitationItem[]> => {
+    const response = await axiosClient.get(`/organizer/organizations/${encodeURIComponent(organizerId)}/invitations`);
+    return Array.isArray(response) ? (response as OrganizerInvitationItem[]) : [];
+  },
+
+  getOrganizationInvitation: async (organizerId: string, id: string): Promise<OrganizerInvitationItem> => {
+    return await axiosClient.get(organizationInvitationUrl(organizerId, id)) as unknown as OrganizerInvitationItem;
+  },
+
+  respondToOrganizationInvitation: async (organizerId: string, id: string, accept: boolean): Promise<OrganizerInvitationItem> => {
+    return await axiosClient.post(organizationInvitationUrl(organizerId, id) + "/respond?accept=" + accept) as unknown as OrganizerInvitationItem;
+  },
+
+  manageOrganizationInvitation: async (organizerId: string, id: string, resend: boolean): Promise<OrganizerInvitationItem> => {
+    return await axiosClient.post(organizationInvitationUrl(organizerId, id) + "/manage?resend=" + resend) as unknown as OrganizerInvitationItem;
+  },
+
+  getOrganizationAssignments: async (organizerId: string, memberId: string): Promise<OrganizationEventAssignment[]> => {
+    const url = "/organizer/organizations/" + encodeURIComponent(organizerId) + "/members/" + encodeURIComponent(memberId) + "/assignments";
+    const rows = await axiosClient.get(url);
+    return Array.isArray(rows) ? rows as OrganizationEventAssignment[] : [];
+  },
+
+  setOrganizationAssignment: async (organizerId: string, memberId: string, eventId: string, role: string | null) => {
+    const url = "/organizer/organizations/" + encodeURIComponent(organizerId) + "/members/" + encodeURIComponent(memberId) + "/assignments/" + encodeURIComponent(eventId);
+    await axiosClient.put(url, { role });
   },
 
   updateOrganizationMember: async (

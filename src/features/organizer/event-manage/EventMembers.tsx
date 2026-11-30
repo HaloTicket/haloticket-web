@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useOutletContext, useParams } from "react-router-dom";
+import { Link, useOutletContext, useParams } from "react-router-dom";
 import {
   FiUsers,
   FiUserPlus,
@@ -23,6 +23,10 @@ import ConfirmModal, { type ConfirmModalType } from "@/components/common/Confirm
 import { ToastContainer, type ToastMessage } from "@/features/organizer/event-manage/components/seating/SeatingToast";
 import type { MemberItem } from "@/types";
 
+import { AdminModal } from "@/components/admin/AdminModal";
+import { PATHS } from "@/routes/paths";
+import { organizerProfileApi } from "@/services/organizerProfileApi";
+import type { OrganizerMemberItem } from "@/types/interaction";
 import { eventApi } from "@/services/eventApi";
 import { describeInvitationFailure, matchInvitationCode, readApiFailure } from "./memberInvitationErrors";
 
@@ -42,7 +46,11 @@ const STATUS_STYLES: Record<string, string> = {
 export const EventMembers: React.FC = () => {
   const { t } = useTranslation();
   const { eventId } = useParams<{ eventId: string }>();
-  const { myRole } = useOutletContext<{ myRole: string | null }>();
+  const { myRole, eventData } = useOutletContext<{ myRole: string | null; eventData?: { primaryOrganizerId?: string } }>();
+  const organizerId = eventData?.primaryOrganizerId;
+  const [candidates, setCandidates] = useState<OrganizerMemberItem[]>([]);
+  const [assignmentPending, setAssignmentPending] = useState(false);
+  const [assignmentError, setAssignmentError] = useState("");
   const [members, setMembers] = useState<MemberItem[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("ALL");
@@ -114,6 +122,7 @@ export const EventMembers: React.FC = () => {
   /** Đổi trạng thái lời mời thành nhãn đã dịch. */
   const getStatusLabel = (status: string) => {
     switch (status) {
+      case "INHERITED": return t("Kế thừa từ Ban tổ chức");
       case "ACTIVE": return t("members.invitation.status.active");
       case "PENDING": return t("members.invitation.status.pending");
       case "EXPIRED": return t("members.invitation.status.expired");
@@ -178,8 +187,8 @@ export const EventMembers: React.FC = () => {
 
   const filteredMembers = members.filter((m) => {
     const matchesSearch =
-      m.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      m.email.toLowerCase().includes(searchTerm.toLowerCase());
+      (m.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (m.email || "").toLowerCase().includes(searchTerm.toLowerCase());
     const matchesRole = roleFilter === "ALL" || m.role === roleFilter;
     return matchesSearch && matchesRole;
   });
@@ -345,11 +354,22 @@ export const EventMembers: React.FC = () => {
           {canEdit && (
             <button
               type="button"
-              onClick={() => setIsAddModalOpen(true)}
+              onClick={() => {
+                setIsAddModalOpen(true);
+                setAssignmentError("");
+                if (organizerId) {
+                  setAssignmentPending(true);
+                  void organizerProfileApi.getOrganizationMembers(organizerId)
+                    .then((rows) => setCandidates(rows.filter((item) => item.membershipStatus === "ACTIVE"
+                      && ["STAFF", "MANAGER"].includes(item.role) && !members.some((row) => row.userId === item.userId))))
+                    .catch(() => setAssignmentError(t("Không thể tải danh sách thành viên.")))
+                    .finally(() => setAssignmentPending(false));
+                }
+              }}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer"
             >
               <FiUserPlus className="w-4 h-4" />
-              <span>{t("Thêm thành viên")}</span>
+              <span>{t(organizerId ? "Phân công thành viên" : "Thêm thành viên")}</span>
             </button>
           )}
         </div>
@@ -373,25 +393,8 @@ export const EventMembers: React.FC = () => {
                 <tr key={m.id} className="hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors rounded-xl">
                   <td className="py-4 px-6 font-bold rounded-l-xl">
                     <div className="flex items-center gap-3">
-                      {avatarOf(m) ? (
-                        <img
-                          src={avatarOf(m)}
-                          alt={m.name}
-                          className="w-9 h-9 rounded-full object-cover border border-blue-500/20"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                            const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                            if (fallback) fallback.style.display = 'flex';
-                          }}
-                        />
-                      ) : null}
-                      <div 
-                        className={`w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs shadow-xs ${avatarOf(m) ? 'hidden' : ''}`}
-                      >
-                        {m.name.charAt(0).toUpperCase()}
-                      </div>
                       <div>
-                        <span className="app-text-main font-extrabold text-xs block">{m.name}</span>
+                        <span className="app-text-main font-extrabold text-xs block">{m.name || m.email || "—"}</span>
                         <span className="text-[10px] app-text-muted font-normal">{t("Tham gia")}: {m.addedAt ? new Date(m.addedAt).toLocaleDateString() : ''}</span>
                       </div>
                     </div>
@@ -481,7 +484,7 @@ export const EventMembers: React.FC = () => {
                         <FiEye className="w-4 h-4" />
                       </button>
                       
-                      {myRole === "OWNER" && (m.role === "ADMIN" || m.role === "MANAGER") && (
+                      {!organizerId && myRole === "OWNER" && (m.role === "ADMIN" || m.role === "MANAGER") && (
                         <button
                           type="button"
                           onClick={() => handleTransferOwner(m.id)}
@@ -517,7 +520,7 @@ export const EventMembers: React.FC = () => {
                         </>
                       )}
 
-                      {m.role !== "OWNER" && !RESENDABLE_STATUSES.includes(m.status) && (
+                      {m.role !== "OWNER" && m.status !== "INHERITED" && !RESENDABLE_STATUSES.includes(m.status) && (
                         <button
                           type="button"
                           onClick={() => handleDeleteMember(m.id)}
@@ -575,11 +578,38 @@ export const EventMembers: React.FC = () => {
       </div>
 
       {/* Hộp thoại thêm thành viên */}
-      <AddMemberModal
+      {organizerId ? isAddModalOpen && (
+        <AdminModal title={t("Phân công thành viên")} maxWidth="md" pending={assignmentPending} onClose={() => setIsAddModalOpen(false)}>
+          <form className="space-y-3" onSubmit={(e) => {
+            e.preventDefault();
+            if (!eventId || assignmentPending) return;
+            const values = new FormData(e.currentTarget);
+            setAssignmentPending(true);
+            setAssignmentError("");
+            void organizerProfileApi.setOrganizationAssignment(organizerId, String(values.get("memberId")), eventId, String(values.get("role")))
+              .then(() => { setIsAddModalOpen(false); return fetchMembers(); })
+              .catch(() => setAssignmentError(t("Không thể phân công thành viên.")))
+              .finally(() => setAssignmentPending(false));
+          }}>
+            {assignmentError && <p className="text-rose-600" role="alert">{assignmentError}</p>}
+            <label className="block">{t("Thành viên")}<select className="blog-management-control w-full" name="memberId" required disabled={assignmentPending}>
+              <option value="">{t("Chọn thành viên")}</option>
+              {candidates.map((item) => <option value={item.id} key={item.id}>{item.name || item.email || item.userId}</option>)}
+            </select></label>
+            <label className="block">{t("Vai trò")}<select className="blog-management-control w-full" name="role" defaultValue="CHECKIN_STAFF">
+              <option value="CHECKIN_STAFF">{t("Nhân viên check-in")}</option><option value="MANAGER">{t("Quản lý")}</option>
+            </select></label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link className="app-text-brand font-semibold" to={PATHS.ORGANIZER_ORGANIZATION_MEMBERS(organizerId)}>{t("Quản lý thành viên BTC")}</Link>
+              <button type="submit" disabled={assignmentPending || !candidates.length} className="rounded-xl bg-blue-600 px-4 py-2 text-white disabled:opacity-50">{t("Phân công")}</button>
+            </div>
+          </form>
+        </AdminModal>
+      ) : <AddMemberModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         onAdd={handleAddMemberSave}
-      />
+      />}
 
       {/* Hộp thoại xem chi tiết */}
       {selectedMember && (
@@ -611,7 +641,7 @@ export const EventMembers: React.FC = () => {
                 <div 
                   className={`w-24 h-24 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-4xl shadow-md ${avatarOf(selectedMember) ? 'hidden' : ''}`}
                 >
-                  {selectedMember.name.charAt(0).toUpperCase()}
+                  {(selectedMember.name || selectedMember.email || "—").charAt(0).toUpperCase()}
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2 text-sm border-b app-border pb-3">

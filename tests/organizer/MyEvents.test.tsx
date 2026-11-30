@@ -5,9 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 
 const getMyEvents = vi.fn();
 const getAllEvents = vi.fn();
+const getMyEventPermissions = vi.fn();
 
 vi.mock("@/services/eventApi", () => ({
-  eventApi: { getMyEvents: (...a: unknown[]) => getMyEvents(...a), getAllEvents: (...a: unknown[]) => getAllEvents(...a), cancelApprovalRequest: vi.fn() },
+  eventApi: { getMyEvents: (...a: unknown[]) => getMyEvents(...a), getAllEvents: (...a: unknown[]) => getAllEvents(...a), getMyEventPermissions: (...a: unknown[]) => getMyEventPermissions(...a), cancelApprovalRequest: vi.fn() },
 }));
 vi.mock("@/services/ekycApi", () => ({ ekycApi: { getStatus: vi.fn().mockResolvedValue({}) } }));
 
@@ -30,6 +31,7 @@ const tabButton = (name: string) => screen.getByRole("button", { name: new RegEx
 beforeEach(() => {
   getMyEvents.mockReset().mockResolvedValue(mine);
   getAllEvents.mockReset().mockResolvedValue([]);
+  getMyEventPermissions.mockReset().mockResolvedValue([]);
 });
 afterEach(cleanup);
 
@@ -57,6 +59,46 @@ describe("MyEvents", () => {
 
     fireEvent.click(tabButton("Đã qua"));
     expect(await screen.findByText("Đã qua B")).toBeTruthy();
+  });
+
+  it("restores the shortcuts using event-specific permissions when the event list omits them", async () => {
+    getMyEvents.mockResolvedValue([
+      { id: "owner", title: "Sự kiện của chủ sở hữu", eventApprovalStatus: "APPROVED", endTime: future },
+      { id: "checkin", title: "Sự kiện chỉ check-in", eventApprovalStatus: "APPROVED", endTime: future },
+      { id: "no-access", title: "Sự kiện không có quyền", eventApprovalStatus: "APPROVED", endTime: future, managementPermissions: [] },
+    ]);
+    getMyEventPermissions.mockImplementation(async (id: string) =>
+      id === "owner" ? ["ANALYTICS_VIEW", "MEMBERS_VIEW", "ORDERS_VIEW", "EVENT_EDIT"] : ["CHECKIN_VIEW"],
+    );
+
+    renderPage();
+
+    expect((await screen.findByRole("link", { name: "Tổng quan" })).getAttribute("href"))
+      .toBe("/organizer/events/owner/manage/overview");
+    expect(screen.getByRole("link", { name: "Thành viên" }).getAttribute("href")).toContain("/owner/");
+    expect(screen.getByRole("link", { name: "Đơn hàng" }).getAttribute("href")).toContain("/owner/");
+    expect(screen.getByRole("link", { name: "Sơ đồ ghế" }).getAttribute("href")).toContain("/owner/");
+    expect(screen.getByRole("link", { name: "Chỉnh sửa" }).getAttribute("href")).toContain("/owner/");
+    expect((await screen.findByRole("link", { name: "Check-in" })).getAttribute("href")).toContain("/checkin/");
+    expect(getMyEventPermissions).toHaveBeenCalledTimes(2);
+    expect(getMyEventPermissions).not.toHaveBeenCalledWith("no-access");
+  });
+
+  it("offers check-in without order, member or editing links when that is the only assignment", async () => {
+    getMyEvents.mockResolvedValue([{
+      id: "check-in-event",
+      title: "Sự kiện được phân công",
+      eventApprovalStatus: "APPROVED",
+      endTime: future,
+      managementPermissions: ["CHECKIN_VIEW", "CHECKIN_SCAN"],
+    }]);
+    renderPage();
+
+    const action = await screen.findByRole("link", { name: "Check-in" });
+    expect(action.getAttribute("href")).toBe("/organizer/events/check-in-event/manage/checkin");
+    expect(screen.queryByRole("link", { name: "Đơn hàng" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Thành viên" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Chỉnh sửa" })).toBeNull();
   });
 
   it("a load failure shows an error with retry instead of an empty list", async () => {

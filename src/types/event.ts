@@ -9,6 +9,9 @@ export interface EventApiData {
   location?: string;
   address?: string;
   eventStatus?: string;
+  managementPermissions?: string[];
+  clientDraftKey?: string;
+  draftPayoutSynced?: boolean;
   startTime?: string;
   endTime?: string;
   categoryName?: string;
@@ -137,6 +140,12 @@ export interface ApprovalEventItem {
   title: string;
   categoryName?: string;
   organizerName?: string;
+  registerNewOrganizer?: boolean;
+  organizerInfo?: string;
+  organizerContact?: string;
+  organizerLogo?: string;
+  organizerApplicantId?: string;
+  draftPayoutSynced?: boolean;
   locationName?: string;
   address?: string;
   city?: string;

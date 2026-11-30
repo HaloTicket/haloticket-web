@@ -124,7 +124,20 @@ function adminTarget(notice: Notice): string | null {
  */
 export function notificationTarget(notice: Notice, role: NotificationRole): string | null {
   const type = notice.type || "";
+  if (type.startsWith("ORGANIZER_INVITATION_") || type.startsWith("ORGANIZER_MEMBER_") || type.startsWith("ORGANIZER_EVENT_ASSIGN") || type === "ORGANIZER_APPLICATION_SUBMITTED") {
+    const path = parseNotificationVariables(notice).deepLink;
+    return typeof path === "string" && isSafeInternalPath(path)
+      && (/^\/organizer\/organizations\/[a-zA-Z0-9_-]+\/(members|invitations\/[a-zA-Z0-9_-]+)$/.test(path)
+        || /^\/organizer\/events\/[a-zA-Z0-9_-]+\/manage$/.test(path) || path === PATHS.MY_EVENTS)
+      ? path : null;
+  }
   const eventId = plainNotificationField(notice, "eventId");
+  if (eventId && (type === "EVENT_CHANGES_REQUESTED"
+      || (type === "EVENT_REJECTED" && parseNotificationVariables(notice).organizerRegistration === true))) {
+    return buildPath(PATHS.CREATE_EVENT, { id: eventId });
+  }
+  if (type === "EVENT_APPROVED" && role === "customer" && eventId
+      && parseNotificationVariables(notice).organizerRegistration === true) return PATHS.MY_EVENTS;
   const postId = plainNotificationField(notice, "postId");
   const slug = plainNotificationField(notice, "slug", PLAIN_SLUG);
   const postSlug = plainNotificationField(notice, "postSlug", PLAIN_SLUG) ?? slug;

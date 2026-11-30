@@ -20,9 +20,9 @@ export interface EventTabInput {
 export function getEventTabStatus(ev: EventTabInput, now: Date = new Date()): MyEventTab {
   const status = (ev.eventApprovalStatus || ev.eventStatus || "").toUpperCase();
   if (status === "REJECTED") return "rejected";
-  if (ev.endTime && new Date(ev.endTime) < now) return "past";
   if (status === "PENDING" || status === "UPDATE_PENDING") return "pending";
   if (status === "DRAFT") return "draft";
+  if (ev.endTime && new Date(ev.endTime) < now) return "past";
   if (status === "ENDED" || status === "PASSED" || status === "COMPLETED") return "past";
   if (status === "APPROVED" || status === "UPCOMING" || status === "ACTIVE" || status === "ONGOING") return "upcoming";
   return "pending";

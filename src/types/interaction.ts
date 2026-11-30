@@ -261,6 +261,19 @@ export interface OrganizerMemberItem {
   createdAt?: string | null;
 }
 
+export interface OrganizerInvitationItem {
+  id: string;
+  organizerId: string;
+  organizerName: string;
+  email: string;
+  role: string;
+  invitedBy?: string | null;
+  sentAt: string;
+  expiresAt: string;
+  status: "PENDING" | "ACCEPTED" | "DECLINED" | "EXPIRED" | "CANCELLED";
+  message?: string | null;
+}
+
 export interface OrganizerReviewItem {
   id: string;
   eventId: string;

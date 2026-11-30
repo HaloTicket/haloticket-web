@@ -33,6 +33,7 @@ export const PATHS = {
   EKYC: "/ekyc",
   ORGANIZER: "/organizer",
   MY_EVENTS: "/organizer/my-events",
+  ORGANIZER_ORGANIZATION_MEMBERS: (id: string) => "/organizer/organizations/" + encodeURIComponent(id) + "/members",
   ORGANIZER_ORGANIZATIONS: "/organizer/organizations",
   ORGANIZER_REVIEWS: "/organizer/reviews",
   ORGANIZER_NOTIFICATIONS: "/organizer/notifications",

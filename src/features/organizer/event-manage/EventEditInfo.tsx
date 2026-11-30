@@ -1106,7 +1106,6 @@ export const EventEditInfo: React.FC = () => {
           organizerLogo={organizerLogo}
           setOrganizerLogo={setOrganizerLogo}
           errors={step1Errors}
-          isOrganizerPreFilled={false}
           onSaveDraft={handleUpdateEvent}
           onNext={handleStep1Next}
         />

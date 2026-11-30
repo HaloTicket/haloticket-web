@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
-import "@/i18n";
+import { setLanguage } from "@/i18n";
 import { OrganizerReviewsWorkspace } from "@/features/organizer/interaction/OrganizerReviewsWorkspace";
 import EventManageReviewsPage from "@/features/organizer/event-manage/EventManageReviewsPage";
 import EventManageQuestionsPage from "@/features/organizer/event-manage/EventManageQuestionsPage";
@@ -12,11 +12,9 @@ import MyOrganizationsPage from "@/features/organizer/MyOrganizationsPage";
 import { interactionApi } from "@/services/interactionApi";
 import { organizerProfileApi } from "@/services/organizerProfileApi";
 import { eventApi } from "@/services/eventApi";
-import { mediaApi } from "@/services/mediaApi";
 import type {
   CommentItem,
   MyOrganizationItem,
-  OrganizerMemberItem,
   OrganizerReviewItem,
   OrganizerReviewSummaryDto,
 } from "@/types/interaction";
@@ -339,61 +337,31 @@ describe("Phase 4 Organizer Interaction & BTC Management UI", () => {
     expect(screen.getByText("Đánh giá & phản hồi")).toBeInTheDocument();
   });
 
-  it("MyOrganizationsPage renders BTC list, creates a new BTC, and displays members modal", async () => {
-    const member: OrganizerMemberItem = {
-      id: "mem-1",
-      organizerId: "org-1",
-      userId: "u-owner",
-      name: "Nguyễn Chủ Tịch",
-      email: "owner@genzania.vn",
-      role: "OWNER",
-      membershipStatus: "ACTIVE",
-    };
-
-    vi.mocked(organizerProfileApi.createOrganization).mockResolvedValue({
-      ...orgItem,
-      id: "org-2",
-      name: "Stage Two",
-    });
-    vi.mocked(organizerProfileApi.getOrganizationMembers).mockResolvedValue([member]);
-
-    render(
-      <MemoryRouter>
-        <MyOrganizationsPage />
-      </MemoryRouter>,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText("GenZania Entertainment")).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Thành viên" }));
-    await waitFor(() => {
-      expect(screen.getByText("Nguyễn Chủ Tịch")).toBeInTheDocument();
-    });
-    expect(screen.getByRole("combobox", { name: "Vai trò thành viên mới" })).toHaveDisplayValue("Quản lý");
-    expect(screen.queryByRole("button", { name: "Thu hồi thành viên" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Đóng hộp thoại" }));
-
-    fireEvent.click(screen.getByRole("button", { name: "Tạo Ban tổ chức mới" }));
-    expect(screen.getByRole("button", { name: "Chọn logo" })).toBeInTheDocument();
+  it("links to the members page and keeps standalone organization creation unavailable", async () => {
+    render(<MemoryRouter><MyOrganizationsPage /></MemoryRouter>);
+    expect(await screen.findByText("GenZania Entertainment")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Thành viên" })).toHaveAttribute("href", "/organizer/organizations/org-1/members");
+    expect(screen.queryByRole("button", { name: "Tạo Ban tổ chức mới" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Chỉnh sửa" }));
+    expect(screen.getByLabelText(/Tên Ban tổ chức/i)).toHaveAttribute("readonly");
     expect(screen.getByRole("button", { name: "Chọn ảnh bìa" })).toBeInTheDocument();
-    const logo = new File(["image"], "organization.png", { type: "image/png" });
-    const logoUrl = "https://example.test/organization.png";
-    vi.mocked(mediaApi.uploadImage).mockResolvedValueOnce({
-      imageUrl: logoUrl, fileName: logo.name, fileSize: logo.size, contentType: logo.type,
-    });
-    fireEvent.change(screen.getByLabelText("Logo BTC"), { target: { files: [logo] } });
-    expect((await screen.findByRole("button", { name: "Thay logo" })).querySelector("img")).toHaveAttribute("src", logoUrl);
-    fireEvent.change(screen.getByLabelText(/Tên Ban tổ chức/i), {
-      target: { value: "Stage Two" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Tạo Ban tổ chức" }));
+  });
 
-    await waitFor(() => {
-      expect(organizerProfileApi.createOrganization).toHaveBeenCalledWith(
-        expect.objectContaining({ name: "Stage Two", logo: logoUrl }),
-      );
-    });
+  it("translates MyOrganizationsPage to English when language is set to en", async () => {
+    await setLanguage("en");
+    try {
+      render(<MemoryRouter><MyOrganizationsPage /></MemoryRouter>);
+      expect(await screen.findByText("GenZania Entertainment")).toBeInTheDocument();
+      expect(screen.getByText("Manage profiles, events, and member access for each organization.")).toBeInTheDocument();
+      expect(screen.getByText("Owner")).toBeInTheDocument();
+      expect(screen.getByText("3 managed events")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Public page" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Members" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      expect(screen.getByText("Update organization")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Choose cover image" })).toBeInTheDocument();
+    } finally {
+      await setLanguage("vi");
+    }
   });
 });
