@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { NotificationInbox } from "@/components/notifications/NotificationInbox";
 import type { NotificationItem } from "@/types";
@@ -33,7 +33,7 @@ it("marks a compact announcement read when opening its plain text detail", () =>
   expect(onDelete).toHaveBeenCalledExactlyOnceWith("personal");
   expect(screen.queryByRole("menu")).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: /^Từ HaloTicket · Hệ thống\s*Bảo trì/ }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Bảo trì" })).getByRole("button", { name: /Bảo trì.*Dòng một/ }));
   const detail = screen.getByRole("article", { name: "Chi tiết thông báo" });
   expect(within(detail).getByText("Khẩn cấp")).toBeTruthy();
   expect(detail.textContent).toContain("<strong>Dòng hai</strong>");
@@ -48,12 +48,12 @@ it("marks an unread row on open in the full inbox and skips an already-read row"
   const onNotificationClick = vi.fn();
   render(<MemoryRouter><NotificationInbox notifications={notifications} onNotificationClick={onNotificationClick} onMarkAllAsRead={onMarkAllAsRead} onMarkAsRead={onMarkAsRead} /></MemoryRouter>);
 
-  fireEvent.click(screen.getByRole("button", { name: /^Từ HaloTicket · Hệ thống\s*Bảo trì/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Bảo trì.*Dòng một/ }));
   expect(screen.getByRole("article", { name: "Chi tiết thông báo" }).textContent).toContain("Bảo trì");
   expect(onMarkAsRead).toHaveBeenCalledExactlyOnceWith("personal");
   expect(onNotificationClick).toHaveBeenCalledTimes(1);
 
-  fireEvent.click(screen.getByRole("button", { name: /^Từ BTC · Vietnam Game Expo\s*Giảm giá vé/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Giảm giá vé.*Ưu đãi/ }));
   expect(onMarkAsRead).toHaveBeenCalledExactlyOnceWith("personal");
 
   fireEvent.click(screen.getByRole("button", { name: "Đánh dấu tất cả đã đọc" }));
@@ -138,4 +138,151 @@ it("shows the Internal badge and organizer source consistently for staff visibil
   setup({ notifications: staffNotifications });
   expect(screen.getAllByText("Nội bộ")).toHaveLength(2);
   expect(screen.getAllByText("Từ BTC · GenZania")).toHaveLength(2);
+});
+
+describe("NotificationInbox enhanced filters, grouped badges, moderation notes, pagination, and unavailable target fallback", () => {
+  it("filters by inbox category chips and organizer dropdown, and resets filters", () => {
+    const rich: NotificationItem[] = [
+      {
+        id: "blog-1",
+        userId: "u1",
+        type: "BLOG_COMMENT_LIKED",
+        inboxCategory: "BLOG",
+        organizerId: "org-1",
+        organizerName: "Moonlight",
+        aggregatedCount: 3,
+        title: "3 người thích bình luận",
+        message: "Bài viết hậu trường",
+        variablesJson: JSON.stringify({ reason: "Nội dung đã được duyệt bổ sung" }),
+        createdAt: now,
+      },
+      {
+        id: "fin-1",
+        userId: "u1",
+        type: "PAYOUT_APPROVED",
+        inboxCategory: "FINANCE",
+        organizerId: "org-2",
+        organizerName: "Sunrise",
+        title: "Đã duyệt rút tiền",
+        message: "Khoản chi trả đã chuyển",
+        createdAt: now,
+      },
+    ];
+
+    render(
+      <MemoryRouter>
+        <NotificationInbox
+          notifications={rich}
+          organizers={[
+            { id: "org-1", name: "Moonlight" },
+            { id: "org-2", name: "Sunrise" },
+          ]}
+          onNotificationClick={vi.fn()}
+          onMarkAllAsRead={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("×3")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Danh mục thông báo" }), { target: { value: "FINANCE" } });
+    expect(screen.getByText("Đã duyệt rút tiền")).toBeTruthy();
+    expect(screen.queryByText("3 người thích bình luận")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Đặt lại" }));
+    expect(screen.getByText("3 người thích bình luận")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Ban tổ chức" }), { target: { value: "org-1" } });
+    expect(screen.getByText("3 người thích bình luận")).toBeTruthy();
+    expect(screen.queryByText("Đã duyệt rút tiền")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /3 người thích bình luận/ }));
+    const detail = screen.getByRole("article", { name: "Chi tiết thông báo" });
+    expect(within(detail).getByText("Lý do kiểm duyệt")).toBeTruthy();
+    expect(within(detail).getByText("Nội dung đã được duyệt bổ sung")).toBeTruthy();
+    expect(within(detail).getByRole("button", { name: "Quay lại danh sách" })).toBeTruthy();
+  });
+
+  it("shows review metadata and distinct view and reply actions for an organizer", async () => {
+    const url = "/organizer/events/event-1/manage/reviews?reviewId=review-1";
+    const item: NotificationItem = {
+      id: "n-review", userId: "u1", type: "REVIEW_CREATED",
+      title: "Có đánh giá mới cho sự kiện", message: "Khách đã gửi đánh giá.",
+    };
+    render(
+      <MemoryRouter initialEntries={["/organizer/notifications?notificationId=n-review"]}>
+        <NotificationInbox
+          role="organizer" notifications={[item]}
+          onNotificationClick={vi.fn()} onMarkAllAsRead={vi.fn()}
+          getTarget={() => url}
+          resolveTarget={async () => ({ status: "ok", url, detail: {
+            actorName: "Nguyễn Đức Anh", eventTitle: "Halo Music Fest", rating: 5, reviewContent: "Âm thanh rất tốt.",
+          } })}
+        />
+      </MemoryRouter>,
+    );
+    const reply = await screen.findByRole("link", { name: "Phản hồi đánh giá" });
+    expect(reply.getAttribute("href")).toBe(`${url}&reply=1`);
+    expect(screen.getByRole("link", { name: "Xem chi tiết đánh giá" }).getAttribute("href")).toBe(url);
+    expect(screen.getByText("Nguyễn Đức Anh")).toBeTruthy();
+    expect(screen.getByText("Âm thanh rất tốt.")).toBeTruthy();
+  });
+
+  it("shows human-readable unavailable notice when resolveTarget resolves unavailable and emits server pagination queries", async () => {
+    const onQueryChange = vi.fn();
+    const resolveTarget = vi.fn().mockResolvedValue({
+      status: "unavailable",
+      reason: "Bài viết Blog này đã bị gỡ hoặc không còn khả dụng.",
+    });
+
+    const items: NotificationItem[] = [
+      {
+        id: "n-gone",
+        userId: "u1",
+        type: "BLOG_APPROVED",
+        title: "Bài viết đã duyệt",
+        message: "Xem ngay",
+        variablesJson: JSON.stringify({ slug: "deleted-post" }),
+        createdAt: now,
+      },
+    ];
+
+    render(
+      <MemoryRouter>
+        <NotificationInbox
+          notifications={items}
+          onNotificationClick={vi.fn()}
+          onMarkAllAsRead={vi.fn()}
+          getTarget={() => "/blog/deleted-post"}
+          resolveTarget={resolveTarget}
+          serverPagination={{
+            page: 0,
+            totalPages: 3,
+            total: 42,
+            unreadCount: 5,
+            countsByCategory: { BLOG: 10 },
+            onQueryChange,
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    const pagination = screen.getByRole("navigation", { name: "Phân trang" });
+    expect(pagination.textContent).toContain("1 / 3");
+    expect(screen.getByText("42")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Trang tiếp" }));
+    expect(onQueryChange).toHaveBeenCalledWith({
+      status: "all",
+      category: "ALL",
+      organizerId: "",
+      q: "",
+      page: 1,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Bài viết đã duyệt/ }));
+    await waitFor(() => {
+      expect(screen.getByText("Bài viết Blog này đã bị gỡ hoặc không còn khả dụng.")).toBeTruthy();
+    });
+    expect(screen.queryByRole("link", { name: /Mở nội dung liên quan/ })).toBeNull();
+  });
 });

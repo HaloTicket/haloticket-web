@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
-import { FiInbox, FiSend, FiShield } from "react-icons/fi";
+import { FiMail, FiSend, FiShield } from "react-icons/fi";
 import { NotificationInbox } from "@/components/notifications/NotificationInbox";
+import { NotificationPageHeading } from "@/components/notifications/NotificationPageHeading";
+import { isImportant } from "@/components/notifications/notificationMeta";
 import { useLabel } from "@/components/notifications/useLabel";
 import type { useNotificationSocket } from "@/hooks/useNotificationSocket";
+import { useServerNotificationPage } from "@/hooks/useServerNotificationPage";
 import { PATHS } from "@/routes/paths";
+import { getKeycloakSession } from "@/services/keycloakSession";
 import { notificationApi } from "@/services/notificationApi";
+import { getCachedUserProfile, parseJwt } from "@/services/userApi";
 import { adminNotificationTarget } from "@/utils/adminNotificationTarget";
+import { resolveNotificationTarget } from "@/utils/notificationTargetResolver";
 import { AdminAnnouncementForm } from "./components/AdminAnnouncementForm";
 import { AdminAnnouncementModeration } from "./components/AdminAnnouncementModeration";
 
@@ -15,6 +21,22 @@ type Tab = "inbox" | "send" | "moderation";
 export default function AdminNotifications() {
   const { label } = useLabel();
   const state = useOutletContext<ReturnType<typeof useNotificationSocket>>();
+  const token = getKeycloakSession().getCurrentToken();
+  const subject = token ? parseJwt(token)?.sub : undefined;
+  const cachedProfile = getCachedUserProfile();
+  const profileMatchesSession = !subject || !cachedProfile?.keycloakId || cachedProfile.keycloakId === subject;
+  const personalUserId =
+    (profileMatchesSession ? (cachedProfile?.keycloakId ?? cachedProfile?.id) : undefined)
+    ?? subject
+    ?? state?.notifications?.find((item) => item.userId && item.userId !== "ADMIN")?.userId
+    ?? null;
+  const paged = useServerNotificationPage({
+    userId: personalUserId ?? "ADMIN",
+    channel: "PUBLIC",
+    includeAdmin: Boolean(personalUserId),
+    socketState: state,
+    pageSize: 5,
+  });
   const [params] = useSearchParams();
   const tab: Tab = params.get("tab") === "send" ? "send" : params.get("tab") === "moderation" ? "moderation" : "inbox";
   const [pending, setPending] = useState<number | null>(null);
@@ -22,7 +44,7 @@ export default function AdminNotifications() {
   inboxParams.delete("tab");
   const inboxLink = inboxParams.size ? `?${inboxParams.toString()}` : PATHS.ADMIN_NOTIFICATIONS;
   const tabs = [
-    { id: "inbox", to: inboxLink, Icon: FiInbox, text: label("Hộp thư", "Inbox") },
+    { id: "inbox", to: inboxLink, Icon: FiMail, text: label("Hộp thư", "Inbox") },
     { id: "send", to: "?tab=send", Icon: FiSend, text: label("Gửi thông báo", "Send notification") },
     { id: "moderation", to: "?tab=moderation", Icon: FiShield, text: label("Kiểm duyệt", "Moderation") },
   ] as const;
@@ -37,7 +59,11 @@ export default function AdminNotifications() {
   }, [tab]);
 
   return (
-    <div className="space-y-4 pb-10">
+    <div className="mx-auto w-full max-w-[1480px] space-y-4 pb-8">
+      <NotificationPageHeading
+        title={label("Thông báo hệ thống", "System notifications")}
+        subtitle={label("Cập nhật các hoạt động mới nhất trên hệ thống.", "See the latest activity across HaloTicket.")}
+      />
       <nav
         aria-label={label("Thông báo hệ thống", "System notifications")}
         className="flex gap-1 overflow-x-auto border-b app-border"
@@ -49,8 +75,8 @@ export default function AdminNotifications() {
               key={id}
               to={to}
               aria-current={active ? "page" : undefined}
-              className={`inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-semibold whitespace-nowrap motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${active
-                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
+              className={`inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold whitespace-nowrap motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset ${active
+                ? "border-brand-primary app-text-brand"
                 : "border-transparent app-text-muted hover:app-text-main"}`}
             >
               <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -66,18 +92,23 @@ export default function AdminNotifications() {
         })}
       </nav>
       {tab === "inbox" && <NotificationInbox
-        notifications={state.notifications}
-        loading={state.loading}
-        error={state.error}
-        onRetry={() => void state.reload()}
+        notifications={paged.notifications}
+        loading={paged.loading}
+        error={paged.error}
+        onRetry={() => void paged.reload()}
         onNotificationClick={() => {}}
-        onMarkAsRead={state.markAsRead}
-        onMarkAsUnread={state.markAsUnread}
-        onMarkAllAsRead={state.markAllAsRead}
-        onDelete={state.removeNotification}
-        pendingIds={state.pendingIds}
-        markingAll={state.markingAll}
+        onMarkAsRead={paged.markAsRead}
+        onMarkAsUnread={paged.markAsUnread}
+        onMarkAllAsRead={paged.markAllAsRead}
+        onDelete={paged.removeNotification}
+        pendingIds={paged.pendingIds}
+        markingAll={paged.markingAll}
+        serverPagination={paged.serverPagination}
+        role="admin"
+        pageSize={5}
+        importantCount={state?.notifications.filter(isImportant).length}
         getTarget={adminNotificationTarget}
+        resolveTarget={(item) => resolveNotificationTarget(item, "admin", label)}
       />}
       <div hidden={tab !== "send"}><AdminAnnouncementForm /></div>
       {tab === "moderation" && <AdminAnnouncementModeration onPendingChange={setPending} />}
