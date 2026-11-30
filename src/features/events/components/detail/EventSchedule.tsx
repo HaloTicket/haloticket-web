@@ -24,7 +24,8 @@ interface RawTicketInput extends TicketQuantityFields {
   [key: string]: unknown;
 }
 
-interface RawShowtimeInput extends Omit<Partial<Showtime>, "endTime"> {
+interface RawShowtimeInput {
+  id?: string;
   name?: string;
   startTime?: RawDateValue;
   endTime?: RawDateValue;
