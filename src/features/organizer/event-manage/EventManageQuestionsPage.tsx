@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import {
   FiCheckCircle,
   FiFlag,
@@ -10,7 +10,9 @@ import { toast } from "sonner";
 import { BlogFilterPanel, BlogFilterSearch, BlogFilterSelect } from "@/components/blog/management/BlogManagementTable";
 import "@/components/blog/management/blogManagement.css";
 import { TablePagination } from "@/components/common/TablePagination";
-import { ReportModal, formatInteractionDate } from "@/components/interaction";
+import { ReportModal, formatInteractionDate, isInteractionNotFoundError } from "@/components/interaction";
+import { useHighlightTarget } from "@/hooks/useHighlightTarget";
+import { useFocusPagination } from "@/hooks/useFocusPagination";
 import { getInteractionErrorMessage, interactionApi } from "@/services/interactionApi";
 import type { CommentItem } from "@/types/interaction";
 
@@ -19,7 +21,6 @@ export const EventManageQuestionsPage: React.FC = () => {
   const [filters, setFilters] = useState<{ keyword?: string; answered?: boolean; dateFrom?: string; dateTo?: string }>({});
   const [refreshKey, setRefreshKey] = useState(0);
   const latestRequest = useRef(0);
-  const [page, setPage] = useState(0);
   const [items, setItems] = useState<CommentItem[]>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -30,34 +31,75 @@ export const EventManageQuestionsPage: React.FC = () => {
   const [replyText, setReplyText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [reportTarget, setReportTarget] = useState<{ id: string; preview: string } | null>(null);
+  const { search } = useLocation();
+  const targetQuestionId = new URLSearchParams(search).get("questionId")?.trim() || null;
+  const {
+    page,
+    setPage,
+    focusUnavailable,
+    getFocusId,
+    syncResolvedPage,
+    markFocusUnavailable,
+    consumeSkipNextLoad,
+  } = useFocusPagination({ focusId: targetQuestionId, scopeKey: eventId ?? "" });
+  const questionHighlight = useHighlightTarget({
+    targetId: targetQuestionId,
+    domIdPrefix: "question-",
+    ready: !loading && !error,
+    itemIds: items.map((q) => q.id),
+  });
 
   const loadQuestions = useCallback(async () => {
     if (!eventId) return;
     const request = ++latestRequest.current;
+    const focusId = getFocusId();
     setLoading(true);
     setError(null);
     try {
       const res = await interactionApi.getOrganizerEventQuestions(eventId, {
         ...filters,
+        ...(focusId ? { focusId } : {}),
         page,
         pageSize: 10,
       });
       if (request !== latestRequest.current) return;
+      if (focusId) {
+        syncResolvedPage(res?.page, page);
+      }
       setItems(Array.isArray(res?.items) ? res.items : []);
       setTotalItems(res?.totalItems ?? 0);
       setTotalPages(res?.totalPages ?? 0);
     } catch (err) {
-      if (request === latestRequest.current) {
-        setError(getInteractionErrorMessage(err, "Không thể tải danh sách bình luận & hỏi đáp."));
+      if (request !== latestRequest.current) return;
+      if (focusId && isInteractionNotFoundError(err)) {
+        try {
+          const fallback = await interactionApi.getOrganizerEventQuestions(eventId, {
+            ...filters,
+            page: 0,
+            pageSize: 10,
+          });
+          if (request !== latestRequest.current) return;
+          markFocusUnavailable(page, true);
+          setItems(Array.isArray(fallback?.items) ? fallback.items : []);
+          setTotalItems(fallback?.totalItems ?? 0);
+          setTotalPages(fallback?.totalPages ?? 0);
+        } catch (fallbackErr) {
+          if (request === latestRequest.current) {
+            setError(getInteractionErrorMessage(fallbackErr, "Không thể tải danh sách bình luận & hỏi đáp."));
+          }
+        }
+        return;
       }
+      setError(getInteractionErrorMessage(err, "Không thể tải danh sách bình luận & hỏi đáp."));
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
-  }, [eventId, filters, page]);
+  }, [eventId, filters, page, getFocusId, syncResolvedPage, markFocusUnavailable]);
 
   useEffect(() => {
+    if (consumeSkipNextLoad(page)) return;
     void Promise.resolve().then(() => loadQuestions());
-  }, [loadQuestions, refreshKey]);
+  }, [loadQuestions, refreshKey, consumeSkipNextLoad, page]);
 
   const handleReplySubmit = async (e: React.FormEvent, questionId: string) => {
     e.preventDefault();
@@ -130,25 +172,45 @@ export const EventManageQuestionsPage: React.FC = () => {
           </button>
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border app-border app-bg-card p-10 text-center space-y-2">
-          <div className="mx-auto w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
-            <FiMessageCircle className="w-6 h-6" />
+        <div className="space-y-4">
+          {focusUnavailable && (
+            <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+              Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+            </div>
+          )}
+          <div className="rounded-2xl border app-border app-bg-card p-10 text-center space-y-2">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
+              <FiMessageCircle className="w-6 h-6" />
+            </div>
+            <p className="text-base font-bold app-text-main">
+              {hasFilters ? "Không có câu hỏi nào khớp bộ lọc" : "Chưa có câu hỏi nào"}
+            </p>
+            <p className="text-sm app-text-muted">
+              {hasFilters
+                ? "Thử đổi từ khóa, trạng thái phản hồi hoặc khoảng ngày."
+                : "Các câu hỏi công khai từ khách hàng trên trang chi tiết sự kiện sẽ hiển thị tại đây."}
+            </p>
           </div>
-          <p className="text-base font-bold app-text-main">
-            {hasFilters ? "Không có câu hỏi nào khớp bộ lọc" : "Chưa có câu hỏi nào"}
-          </p>
-          <p className="text-sm app-text-muted">
-            {hasFilters
-              ? "Thử đổi từ khóa, trạng thái phản hồi hoặc khoảng ngày."
-              : "Các câu hỏi công khai từ khách hàng trên trang chi tiết sự kiện sẽ hiển thị tại đây."}
-          </p>
         </div>
       ) : (
         <div className="space-y-4">
+          {focusUnavailable ? (
+            <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+              Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+            </div>
+          ) : questionHighlight.notFound && (
+            <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+              Câu hỏi được liên kết hiện không nằm trong trang này hoặc đã bị ẩn/xóa.
+            </div>
+          )}
           {items.map((q) => (
             <div
               key={q.id}
-              className="rounded-2xl border app-border app-bg-card p-5 space-y-3.5 shadow-xs"
+              id={`question-${q.id}`}
+              data-highlighted={questionHighlight.isHighlighted(q.id) ? "true" : undefined}
+              className={`rounded-2xl border app-border app-bg-card p-5 space-y-3.5 shadow-xs transition-colors ${
+                questionHighlight.isHighlighted(q.id) ? "ring-2 ring-blue-500 bg-blue-50/50 dark:bg-blue-950/30" : ""
+              }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div>

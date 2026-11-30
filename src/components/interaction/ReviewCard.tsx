@@ -20,6 +20,8 @@ interface ReviewCardProps {
   onToggleHelpful?: (review: PublicReviewItem) => void;
   helpfulBusy?: boolean;
   onReport?: (targetType: ReportTargetType, targetId: string, preview?: string) => void;
+  highlighted?: boolean;
+  highlightedReplyId?: string | null;
 }
 
 export const ReviewCard: React.FC<ReviewCardProps> = ({
@@ -28,6 +30,8 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
   onToggleHelpful,
   helpfulBusy = false,
   onReport,
+  highlighted = false,
+  highlightedReplyId = null,
 }) => {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const mediaList = Array.isArray(review.media)
@@ -53,7 +57,13 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
   const reply = review.reply && review.reply.status === "PUBLISHED" ? review.reply : null;
 
   return (
-    <article className="rounded-2xl border app-border app-bg-card p-5 shadow-xs space-y-4">
+    <article
+      id={`review-${review.id}`}
+      data-highlighted={highlighted ? "true" : undefined}
+      className={`rounded-2xl border app-border app-bg-card p-5 shadow-xs space-y-4 transition-colors ${
+        highlighted ? "ring-2 ring-blue-500 bg-blue-50/50 dark:bg-blue-950/30" : ""
+      }`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           {review.reviewerAvatar ? (
@@ -151,7 +161,13 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
       </div>
 
       {reply && (
-        <div className="rounded-xl border-l-4 border-l-blue-600 border app-border bg-blue-50/50 dark:bg-blue-950/25 p-4 space-y-2">
+        <div
+          id={`reply-${reply.id}`}
+          data-highlighted={highlightedReplyId === reply.id ? "true" : undefined}
+          className={`rounded-xl border-l-4 border-l-blue-600 border app-border bg-blue-50/50 dark:bg-blue-950/25 p-4 space-y-2 transition-colors ${
+            highlightedReplyId === reply.id ? "ring-2 ring-blue-500" : ""
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               {reply.organizerLogo && (

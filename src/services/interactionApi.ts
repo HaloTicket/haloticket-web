@@ -76,6 +76,7 @@ export interface ReviewQueryParams {
   rating?: number;
   hasMedia?: boolean;
   sortBy?: "newest" | "helpful" | "highest" | "lowest";
+  focusId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -90,6 +91,7 @@ export interface OrganizerReviewQueryParams {
   dateTo?: string;
   sortBy?: string;
   sortDirection?: "ASC" | "DESC";
+  focusId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -105,6 +107,7 @@ function buildOrganizerReviewQuery(params: OrganizerReviewQueryParams = {}): str
   if (params.dateTo) query.set("dateTo", params.dateTo);
   if (params.sortBy) query.set("sortBy", params.sortBy);
   if (params.sortDirection) query.set("sortDirection", params.sortDirection);
+  if (params.focusId?.trim()) query.set("focusId", params.focusId.trim());
   query.set("page", String(params.page ?? 0));
   query.set("pageSize", String(params.pageSize ?? 10));
   return query.toString();
@@ -116,6 +119,7 @@ export const interactionApi = {
     if (params.rating) query.set("rating", String(params.rating));
     if (params.hasMedia) query.set("hasMedia", "true");
     if (params.sortBy) query.set("sortBy", params.sortBy);
+    if (params.focusId?.trim()) query.set("focusId", params.focusId.trim());
     query.set("page", String(params.page ?? 0));
     query.set("pageSize", String(params.pageSize ?? 10));
     const response = await axiosClient.get(`/events/${encodeURIComponent(eventId)}/reviews?${query.toString()}`);
@@ -156,8 +160,12 @@ export const interactionApi = {
     return response as unknown as HelpfulStatusResponse;
   },
 
-  getMyReviews: async (page = 0, pageSize = 10): Promise<PageResult<MyReviewItem>> => {
-    const response = await axiosClient.get(`/me/reviews?page=${page}&pageSize=${pageSize}`);
+  getMyReviews: async (page = 0, pageSize = 10, focusId?: string): Promise<PageResult<MyReviewItem>> => {
+    const query = new URLSearchParams();
+    query.set("page", String(page));
+    query.set("pageSize", String(pageSize));
+    if (focusId?.trim()) query.set("focusId", focusId.trim());
+    const response = await axiosClient.get(`/me/reviews?${query.toString()}`);
     return response as unknown as PageResult<MyReviewItem>;
   },
 
@@ -177,6 +185,7 @@ export const interactionApi = {
     if (params.rating) query.set("rating", String(params.rating));
     if (params.hasMedia) query.set("hasMedia", "true");
     if (params.sortBy) query.set("sortBy", params.sortBy);
+    if (params.focusId?.trim()) query.set("focusId", params.focusId.trim());
     query.set("page", String(params.page ?? 0));
     query.set("pageSize", String(params.pageSize ?? 10));
     const response = await axiosClient.get(`/organizers/${encodeURIComponent(idOrSlug)}/reviews?${query.toString()}`);
@@ -185,10 +194,11 @@ export const interactionApi = {
 
   getEventQuestions: async (
     eventId: string,
-    params: { keyword?: string; page?: number; pageSize?: number } = {},
+    params: { keyword?: string; page?: number; pageSize?: number; focusId?: string } = {},
   ): Promise<PageResult<CommentItem>> => {
     const query = new URLSearchParams();
     if (params.keyword?.trim()) query.set("keyword", params.keyword.trim());
+    if (params.focusId?.trim()) query.set("focusId", params.focusId.trim());
     query.set("page", String(params.page ?? 0));
     query.set("pageSize", String(params.pageSize ?? 10));
     const response = await axiosClient.get(`/events/${encodeURIComponent(eventId)}/questions?${query.toString()}`);
@@ -196,10 +206,15 @@ export const interactionApi = {
   },
 
   getBlogComments: async (
-    postId: string, page = 0, pageSize = 10, sortBy: BlogCommentSort = "newest",
+    postId: string, page = 0, pageSize = 10, sortBy: BlogCommentSort = "newest", focusId?: string,
   ): Promise<PageResult<CommentItem>> => {
+    const query = new URLSearchParams();
+    query.set("page", String(page));
+    query.set("pageSize", String(pageSize));
+    query.set("sortBy", sortBy);
+    if (focusId?.trim()) query.set("focusId", focusId.trim());
     const response = await axiosClient.get(
-      `/blog/posts/${encodeURIComponent(postId)}/comments?page=${page}&pageSize=${pageSize}&sortBy=${sortBy}`,
+      `/blog/posts/${encodeURIComponent(postId)}/comments?${query.toString()}`,
     );
     return response as unknown as PageResult<CommentItem>;
   },
@@ -259,13 +274,14 @@ export const interactionApi = {
 
   getOrganizerEventQuestions: async (
     eventId: string,
-    params: { keyword?: string; answered?: boolean; dateFrom?: string; dateTo?: string; page?: number; pageSize?: number } = {},
+    params: { keyword?: string; answered?: boolean; dateFrom?: string; dateTo?: string; focusId?: string; page?: number; pageSize?: number } = {},
   ): Promise<PageResult<CommentItem>> => {
     const query = new URLSearchParams();
     if (params.keyword?.trim()) query.set("keyword", params.keyword.trim());
     if (params.answered !== undefined) query.set("answered", String(params.answered));
     if (params.dateFrom) query.set("dateFrom", params.dateFrom);
     if (params.dateTo) query.set("dateTo", params.dateTo);
+    if (params.focusId?.trim()) query.set("focusId", params.focusId.trim());
     query.set("page", String(params.page ?? 0));
     query.set("pageSize", String(params.pageSize ?? 10));
     const response = await axiosClient.get(

@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import React, { useState, useEffect, useRef } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { PATHS } from "@/routes/paths";
-import { notificationTarget } from "@/utils/notificationTarget";
+import { openNotificationFromChrome } from "@/utils/navigateNotificationTarget";
+import { useLabel } from "@/components/notifications/useLabel";
 import { useTheme } from "@/hooks/useTheme";
 import { getKeycloakSession } from "@/services/keycloakSession";
 import { getCachedUserProfile, userApi } from "@/services/userApi";
@@ -40,6 +41,7 @@ import { OrganizerSidebarBackground } from "@/components/common/OrganizerSidebar
 /** Bố cục khu vực ban tổ chức: thanh bên điều hướng, thanh trên cùng có tiêu đề, chuông thông báo và menu tài khoản, cùng vùng nội dung trang con. */
 export const OrganizerLayout: React.FC = () => {
   const { t: translate } = useTranslation();
+  const { label } = useLabel();
   const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -97,8 +99,7 @@ export const OrganizerLayout: React.FC = () => {
   /** Ẩn toast và chuyển tới trang liên quan dành cho ban tổ chức nếu có. */
   const handleNotificationClick = (n: NotificationItem) => {
     clearToast();
-    const target = notificationTarget(n, "organizer");
-    if (target) navigate(target);
+    void openNotificationFromChrome(n, "organizer", navigate, label);
   };
 
   useEffect(() => {

@@ -44,7 +44,9 @@ export const BlogDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const { t } = useTranslation();
   const { search } = useLocation();
-  const isPreview = new URLSearchParams(search).get("preview") === "true";
+  const searchParams = new URLSearchParams(search);
+  const isPreview = searchParams.get("preview") === "true";
+  const hasCommentTarget = Boolean(searchParams.get("commentId") || searchParams.get("replyId"));
   const recordedView = useRef<string | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
 
@@ -107,6 +109,11 @@ export const BlogDetailPage: React.FC = () => {
       cancelled = true;
     };
   }, [slug, requestKey, t, isPreview]);
+
+  useEffect(() => {
+    if (!post || !hasCommentTarget) return;
+    document.getElementById("blog-comments")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [post, hasCommentTarget]);
 
   const headings = useMemo(() => {
     return post ? extractBlogHeadings(post.content) : [];

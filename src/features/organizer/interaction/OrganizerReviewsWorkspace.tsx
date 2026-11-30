@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { FaStar } from "react-icons/fa";
 import {
   FiCheckCircle,
@@ -9,7 +10,9 @@ import {
 import { FilterChipGroup } from "@/components/common/FilterChip";
 import { BlogFilterPanel, BlogFilterSearch, BlogFilterSelect, BlogRowMenu } from "@/components/blog/management/BlogManagementTable";
 import { InteractionTable } from "@/components/interaction/InteractionTable";
-import { ReportModal, StarRating, formatInteractionDate } from "@/components/interaction";
+import { ReportModal, StarRating, formatInteractionDate, isInteractionNotFoundError } from "@/components/interaction";
+import { useHighlightTarget } from "@/hooks/useHighlightTarget";
+import { useFocusPagination } from "@/hooks/useFocusPagination";
 import { getInteractionErrorMessage, interactionApi } from "@/services/interactionApi";
 import { organizerProfileApi } from "@/services/organizerProfileApi";
 import { eventApi, type EventApiData } from "@/services/eventApi";
@@ -47,9 +50,8 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
   const [dateTo, setDateTo] = useState("");
   const [sortChoice, setSortChoice] = useState<SortChoice>("newest");
   const sortBy = sortChoice === "highest" || sortChoice === "lowest" ? "rating" : "createdAt";
-  const sortDirection =
+  const sortDirection: "ASC" | "DESC" =
     sortChoice === "oldest" || sortChoice === "lowest" ? "ASC" : "DESC";
-  const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
 
   const [summary, setSummary] = useState<OrganizerReviewSummaryDto | null>(null);
@@ -60,6 +62,25 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
 
   const [activeReview, setActiveReview] = useState<OrganizerReviewItem | null>(null);
   const [reportReview, setReportReview] = useState<OrganizerReviewItem | null>(null);
+  const { search } = useLocation();
+  const targetReviewId = new URLSearchParams(search).get("reviewId")?.trim() || null;
+  const focusReply = new URLSearchParams(search).get("reply") === "1";
+  const openedFromParamRef = useRef<string | null>(null);
+  const {
+    page,
+    setPage,
+    focusUnavailable,
+    getFocusId,
+    syncResolvedPage,
+    markFocusUnavailable,
+    consumeSkipNextLoad,
+  } = useFocusPagination({ focusId: targetReviewId, scopeKey: lockedEventId ?? "scoped" });
+  const reviewHighlight = useHighlightTarget({
+    targetId: targetReviewId,
+    domIdPrefix: "review-",
+    ready: !loading && !error,
+    itemIds: reviews.map((rev) => rev.id),
+  });
 
   useEffect(() => {
     if (isLocked) return;
@@ -91,57 +112,81 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
   const latestRequest = useRef(0);
   const loadReviews = useCallback(async () => {
     const requestId = ++latestRequest.current;
+    const focusId = getFocusId();
+    let fellBack = false;
     setLoading(true);
     setError(null);
     const replyStatus = replyFilter === "ALL" ? undefined : replyFilter;
     const rating = ratingFilter ? Number(ratingFilter) : undefined;
+    const baseQuery = {
+      rating,
+      replyStatus,
+      keyword: appliedKeyword || undefined,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+      sortBy,
+      sortDirection,
+      pageSize,
+    };
 
     try {
+      const fetchList = (queryPage: number, queryFocusId?: string) => (
+        lockedEventId
+          ? interactionApi.getOrganizerEventReviews(lockedEventId, {
+              ...baseQuery,
+              ...(queryFocusId ? { focusId: queryFocusId } : {}),
+              page: queryPage,
+            })
+          : interactionApi.getOrganizerScopedReviews({
+              organizerId: selectedOrganizerId || undefined,
+              eventId: selectedEventId || undefined,
+              ...baseQuery,
+              ...(queryFocusId ? { focusId: queryFocusId } : {}),
+              page: queryPage,
+            })
+      );
+
       const [sumRes, listRes] = await Promise.all([
         interactionApi.getOrganizerReviewSummary({
           organizerId: isLocked ? undefined : selectedOrganizerId || undefined,
           eventId: lockedEventId || selectedEventId || undefined,
         }),
-        lockedEventId
-          ? interactionApi.getOrganizerEventReviews(lockedEventId, {
-              rating,
-              replyStatus,
-              keyword: appliedKeyword || undefined,
-              dateFrom: dateFrom || undefined,
-              dateTo: dateTo || undefined,
-              sortBy,
-              sortDirection,
-              page,
-              pageSize,
-            })
-          : interactionApi.getOrganizerScopedReviews({
-              organizerId: selectedOrganizerId || undefined,
-              eventId: selectedEventId || undefined,
-              rating,
-              replyStatus,
-              keyword: appliedKeyword || undefined,
-              dateFrom: dateFrom || undefined,
-              dateTo: dateTo || undefined,
-              sortBy,
-              sortDirection,
-              page,
-              pageSize,
-            }),
+        fetchList(page, focusId).catch(async (err) => {
+          if (focusId && isInteractionNotFoundError(err)) {
+            fellBack = true;
+            const fallback = await fetchList(0);
+            if (requestId === latestRequest.current) {
+              markFocusUnavailable(page, true);
+            }
+            return fallback;
+          }
+          throw err;
+        }),
       ]);
       if (requestId !== latestRequest.current) return;
       const total = listRes?.totalItems ?? 0;
-      const lastPage = Math.max(0, Math.ceil(total / pageSize) - 1);
-      if (page > lastPage) {
-        setPage(lastPage);
-        return;
+      if (focusId && !fellBack) {
+        syncResolvedPage(listRes?.page, page);
+      } else if (!fellBack) {
+        const lastPage = Math.max(0, Math.ceil(total / pageSize) - 1);
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
       }
       setSummary(sumRes);
       const nextItems = Array.isArray(listRes?.items) ? listRes.items : [];
       setReviews(nextItems);
       setTotalItems(total);
-      setActiveReview((prev) =>
-        prev ? nextItems.find((item) => item.id === prev.id) ?? null : null,
-      );
+      const matchedFromParam = targetReviewId ? nextItems.find((item) => item.id === targetReviewId) ?? null : null;
+      if (matchedFromParam && openedFromParamRef.current !== targetReviewId) {
+        openedFromParamRef.current = targetReviewId;
+        setActiveReview(matchedFromParam);
+      } else {
+        setActiveReview((prev) =>
+          prev ? nextItems.find((item) => item.id === prev.id) ?? null : null,
+        );
+      }
     } catch (err) {
       if (requestId !== latestRequest.current) return;
       setError(getInteractionErrorMessage(err, "Không thể tải danh sách đánh giá."));
@@ -152,21 +197,27 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
     appliedKeyword,
     dateFrom,
     dateTo,
+    getFocusId,
     isLocked,
     lockedEventId,
+    markFocusUnavailable,
     page,
     pageSize,
     ratingFilter,
     replyFilter,
     selectedEventId,
     selectedOrganizerId,
+    setPage,
     sortBy,
     sortDirection,
+    syncResolvedPage,
+    targetReviewId,
   ]);
 
   useEffect(() => {
+    if (consumeSkipNextLoad(page)) return;
     void Promise.resolve().then(() => loadReviews());
-  }, [loadReviews]);
+  }, [loadReviews, consumeSkipNextLoad, page]);
 
   const scopeSummaryCount = summary?.totalReviews ?? 0;
 
@@ -273,6 +324,16 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
         </BlogFilterSelect>
       </BlogFilterPanel>
 
+      {focusUnavailable ? (
+        <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+          Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+        </div>
+      ) : reviewHighlight.notFound && (
+        <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+          Đánh giá được liên kết hiện không nằm trong trang này hoặc đã bị xóa.
+        </div>
+      )}
+
       {/* Reviews Table */}
       <InteractionTable
         label="Đánh giá và phản hồi"
@@ -305,7 +366,15 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
         }}
       >
         {reviews.map((rev, index) => (
-          <tr key={rev.id} data-blog-data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/15">
+          <tr
+            key={rev.id}
+            id={`review-${rev.id}`}
+            data-blog-data-row=""
+            data-highlighted={reviewHighlight.isHighlighted(rev.id) ? "true" : undefined}
+            className={`hover:bg-blue-50/40 dark:hover:bg-blue-950/15 ${
+              reviewHighlight.isHighlighted(rev.id) ? "bg-blue-50/80 ring-2 ring-inset ring-blue-500 dark:bg-blue-950/40" : ""
+            }`}
+          >
             <td className="text-center font-semibold tabular-nums">{page * pageSize + index + 1}</td>
             {!isLocked && (
               <td className="max-w-[200px]">
@@ -382,6 +451,7 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
         <ReviewDetailDrawer
           key={activeReview.id}
           review={activeReview}
+          focusReply={focusReply && activeReview.id === targetReviewId}
           onClose={() => setActiveReview(null)}
           onChanged={() => void loadReviews()}
           onReport={(item) => setReportReview(item)}

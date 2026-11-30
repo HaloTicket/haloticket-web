@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FaStar } from "react-icons/fa";
 import { FiCamera, FiEdit2 } from "react-icons/fi";
@@ -7,6 +7,9 @@ import { getInteractionErrorMessage, interactionApi } from "@/services/interacti
 import { getKeycloakSession } from "@/services/keycloakSession";
 import { PATHS } from "@/routes/paths";
 import { TablePagination } from "@/components/common/TablePagination";
+import { useHighlightTarget } from "@/hooks/useHighlightTarget";
+import { useFocusPagination } from "@/hooks/useFocusPagination";
+import { isInteractionNotFoundError } from "./interactionHelpers";
 import type { EventDetailData } from "@/types/event";
 import type {
   MyReviewItem,
@@ -42,8 +45,8 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
   const [ratingFilter, setRatingFilter] = useState<number | null>(null);
   const [hasMediaOnly, setHasMediaOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
-  const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
+  const latestLoad = useRef(0);
 
   const [eligibility, setEligibility] = useState<ReviewEligibilityResponse | null>(null);
   const [existingMyReview, setExistingMyReview] = useState<MyReviewItem | null>(null);
@@ -58,7 +61,32 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
   const [mountNowMs] = useState(() => Date.now());
   const isUpcoming = Boolean(event.endTime && new Date(event.endTime).getTime() > mountNowMs);
 
+  const reviewParams = new URLSearchParams(location.search);
+  const targetReviewId = reviewParams.get("reviewId")?.trim() || null;
+  const targetReplyId = reviewParams.get("replyId")?.trim() || null;
+  const focusTargetId = targetReplyId ?? targetReviewId;
+  const {
+    page,
+    setPage,
+    focusUnavailable,
+    getFocusId,
+    syncResolvedPage,
+    markFocusUnavailable,
+    consumeSkipNextLoad,
+  } = useFocusPagination({ focusId: focusTargetId, scopeKey: event.id });
+  const reviewHighlight = useHighlightTarget({
+    targetId: focusTargetId,
+    domIdPrefix: targetReplyId ? "reply-" : "review-",
+    ready: !loading && !error,
+    itemIds: targetReplyId
+      ? reviews.map((r) => r.reply?.id).filter((id): id is string => Boolean(id))
+      : reviews.map((r) => r.id),
+  });
+
   const loadData = useCallback(async () => {
+    const request = ++latestLoad.current;
+    const focusId = getFocusId();
+    let fellBack = false;
     setLoading(true);
     setError(null);
     try {
@@ -68,21 +96,44 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
           rating: ratingFilter ?? undefined,
           hasMedia: hasMediaOnly || undefined,
           sortBy,
+          ...(focusId ? { focusId } : {}),
           page,
           pageSize,
+        }).catch(async (err) => {
+          if (focusId && isInteractionNotFoundError(err)) {
+            fellBack = true;
+            const fallback = await interactionApi.getEventReviews(event.id, {
+              rating: ratingFilter ?? undefined,
+              hasMedia: hasMediaOnly || undefined,
+              sortBy,
+              page: 0,
+              pageSize,
+            });
+            if (request === latestLoad.current) {
+              markFocusUnavailable(page, true);
+            }
+            return fallback;
+          }
+          throw err;
         }),
       ]);
+      if (request !== latestLoad.current) return;
+      if (focusId && !fellBack) {
+        syncResolvedPage(revRes?.page, page);
+      }
       setSummary(sumRes);
       onCountChange?.(sumRes?.totalReviews ?? 0);
       setReviews(Array.isArray(revRes?.items) ? revRes.items : []);
       setTotalItems(revRes?.totalItems ?? 0);
       setTotalPages(revRes?.totalPages ?? 0);
     } catch (err) {
-      setError(getInteractionErrorMessage(err, "Không thể tải đánh giá sự kiện."));
+      if (request === latestLoad.current) {
+        setError(getInteractionErrorMessage(err, "Không thể tải đánh giá sự kiện."));
+      }
     } finally {
-      setLoading(false);
+      if (request === latestLoad.current) setLoading(false);
     }
-  }, [event.id, hasMediaOnly, onCountChange, page, pageSize, ratingFilter, sortBy]);
+  }, [event.id, hasMediaOnly, onCountChange, page, pageSize, ratingFilter, sortBy, getFocusId, markFocusUnavailable, syncResolvedPage]);
 
   const loadEligibility = useCallback(async () => {
     if (!isAuthenticated) {
@@ -106,8 +157,9 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
   }, [event.id, isAuthenticated]);
 
   useEffect(() => {
+    if (consumeSkipNextLoad(page)) return;
     void Promise.resolve().then(() => loadData());
-  }, [loadData]);
+  }, [loadData, consumeSkipNextLoad, page]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadEligibility());
@@ -270,6 +322,22 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
             </select>
           </div>
 
+          {focusUnavailable ? (
+            <div
+              role="status"
+              className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted"
+            >
+              Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+            </div>
+          ) : reviewHighlight.notFound && (
+            <div
+              role="status"
+              className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted"
+            >
+              Đánh giá được liên kết hiện không hiển thị ở trang này hoặc đã bị ẩn/xóa.
+            </div>
+          )}
+
           {loading ? (
             <div className="rounded-2xl border app-border app-bg-card p-8 text-center text-xs app-text-muted">
               Đang tải đánh giá...
@@ -295,6 +363,8 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
                 <ReviewCard
                   key={review.id}
                   review={review}
+                  highlighted={!targetReplyId && reviewHighlight.isHighlighted(review.id)}
+                  highlightedReplyId={targetReplyId && reviewHighlight.isHighlighted(targetReplyId) ? targetReplyId : null}
                   helpfulBusy={helpfulBusyId === review.id}
                   onToggleHelpful={(item) => void handleToggleHelpful(item)}
                   onReport={(targetType, targetId, preview) => {

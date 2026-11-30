@@ -17,8 +17,10 @@ import { getCachedUserProfile, parseJwt } from "@/services/userApi";
 import { PATHS } from "@/routes/paths";
 import { TablePagination } from "@/components/common/TablePagination";
 import { BlogRowMenu } from "@/components/blog/management/BlogManagementTable";
+import { useHighlightTarget } from "@/hooks/useHighlightTarget";
+import { useFocusPagination } from "@/hooks/useFocusPagination";
 import type { BlogCommentSort, CommentItem } from "@/types/interaction";
-import { formatInteractionDate } from "./interactionHelpers";
+import { formatInteractionDate, isInteractionNotFoundError } from "./interactionHelpers";
 import { ReportModal } from "./ReportModal";
 
 interface BlogCommentSectionProps {
@@ -44,7 +46,17 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
   const isAuthenticated = getKeycloakSession().isAuthenticated();
   const currentUserId = resolveCurrentUserId();
 
-  const [page, setPage] = useState(0);
+  const commentParams = new URLSearchParams(location.search);
+  const highlightTargetId = commentParams.get("replyId")?.trim() || commentParams.get("commentId")?.trim() || null;
+  const {
+    page,
+    setPage,
+    focusUnavailable,
+    getFocusId,
+    syncResolvedPage,
+    markFocusUnavailable,
+    consumeSkipNextLoad,
+  } = useFocusPagination({ focusId: highlightTargetId, scopeKey: postId });
   const [sortBy, setSortBy] = useState<BlogCommentSort>("newest");
   const [refreshKey, setRefreshKey] = useState(0);
   const latestLoad = useRef(0);
@@ -70,35 +82,67 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
   const [likingId, setLikingId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<{ id: string; preview: string } | null>(null);
 
+  const allCommentIds = items.flatMap((comment) => [comment.id, ...(comment.replies?.map((reply) => reply.id) ?? [])]);
+  const { isHighlighted, notFound: highlightNotFound } = useHighlightTarget({
+    targetId: highlightTargetId,
+    domIdPrefix: "comment-",
+    ready: !loading && !loadError,
+    itemIds: allCommentIds,
+  });
+
   const loadComments = useCallback(async () => {
     if (!postId) return;
     const request = ++latestLoad.current;
+    const focusId = getFocusId();
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await interactionApi.getBlogComments(postId, page, pageSize, sortBy);
+      const res = focusId
+        ? await interactionApi.getBlogComments(postId, page, pageSize, sortBy, focusId)
+        : await interactionApi.getBlogComments(postId, page, pageSize, sortBy);
       if (request !== latestLoad.current) return;
-      const lastPage = Math.max(0, (res?.totalPages ?? 0) - 1);
-      if (page > lastPage) {
-        setPage(lastPage);
-        return;
+      if (focusId) {
+        syncResolvedPage(res?.page, page);
+      } else {
+        const lastPage = Math.max(0, (res?.totalPages ?? 0) - 1);
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
       }
       setItems(Array.isArray(res?.items) ? res.items : []);
       setTotalItems(res?.totalItems ?? 0);
       setTotalPages(res?.totalPages ?? 0);
     } catch (err) {
-      if (request === latestLoad.current) setLoadError(getInteractionErrorMessage(err, "Không thể tải bình luận bài viết."));
+      if (request !== latestLoad.current) return;
+      if (focusId && isInteractionNotFoundError(err)) {
+        try {
+          const fallback = await interactionApi.getBlogComments(postId, 0, pageSize, sortBy);
+          if (request !== latestLoad.current) return;
+          markFocusUnavailable(page, true);
+          setItems(Array.isArray(fallback?.items) ? fallback.items : []);
+          setTotalItems(fallback?.totalItems ?? 0);
+          setTotalPages(fallback?.totalPages ?? 0);
+        } catch (fallbackErr) {
+          if (request === latestLoad.current) {
+            setLoadError(getInteractionErrorMessage(fallbackErr, "Không thể tải bình luận bài viết."));
+          }
+        }
+        return;
+      }
+      setLoadError(getInteractionErrorMessage(err, "Không thể tải bình luận bài viết."));
     } finally {
       if (request === latestLoad.current) setLoading(false);
     }
-  }, [postId, page, pageSize, sortBy]);
+  }, [postId, page, pageSize, sortBy, getFocusId, syncResolvedPage, setPage, markFocusUnavailable]);
 
   useEffect(() => {
+    if (consumeSkipNextLoad(page)) return;
     const timer = Promise.resolve().then(() => {
       void loadComments();
     });
     void timer;
-  }, [loadComments, refreshKey]);
+  }, [loadComments, refreshKey, consumeSkipNextLoad, page]);
 
   const refresh = () => setRefreshKey((key) => key + 1);
 
@@ -200,17 +244,17 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
     const editing = editingId === comment.id;
     const liked = comment.viewerLiked ?? false;
     const ownComment = currentUserId === comment.authorId;
-    const actionClass = "inline-flex min-h-8 items-center gap-1.5 rounded-md text-xs font-semibold text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-500 dark:text-indigo-300";
-    const inputClass = "w-full rounded-xl app-surface-soft border app-border px-3 py-2 text-sm app-text-main focus:outline-none focus:ring-2 focus:ring-indigo-500/40";
-    const submitClass = "rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 cursor-pointer";
+    const actionClass = "inline-flex min-h-8 items-center gap-1.5 rounded-md text-xs font-semibold app-text-brand hover:underline focus-visible:outline-2 focus-visible:outline-brand-primary";
+    const inputClass = "w-full rounded-xl app-surface-soft border app-border px-3 py-2 text-sm app-text-main focus:outline-none focus:ring-2 focus:ring-brand-primary/40";
+    const submitClass = "rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 cursor-pointer";
     const cancelClass = "rounded-lg border app-border px-3 py-1.5 text-xs app-text-muted cursor-pointer";
-    const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-start hover:bg-indigo-500/10";
+    const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-start hover:bg-brand-primary/10";
     return (
       <div className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2.5">
         {comment.authorAvatar ? (
           <img src={comment.authorAvatar} alt="" className="size-8 rounded-full object-cover" loading="lazy" />
         ) : (
-          <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-indigo-500/15 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+          <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-brand-primary/15 text-xs font-bold app-text-brand">
             {(comment.authorName || "U").slice(0, 1).toUpperCase()}
           </span>
         )}
@@ -219,18 +263,18 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="break-words text-sm font-semibold app-text-main">{comment.authorName}</span>
               {comment.authorType === "ORGANIZER" && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-primary/15 px-2 py-0.5 text-[11px] font-semibold app-text-brand">
                   <FiCheckCircle className="size-3" aria-hidden="true" />
                   {comment.organizerName ? `BTC · ${comment.organizerName}` : "Ban tổ chức"}
                 </span>
               )}
-              {comment.authorType === "ADMIN" && <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">HaloTicket</span>}
+              {comment.authorType === "ADMIN" && <span className="text-xs font-semibold app-text-brand">HaloTicket</span>}
               <time dateTime={comment.createdAt} className="text-xs app-text-muted">{formatInteractionDate(comment.createdAt)}</time>
             </div>
             {isAuthenticated && (
               <BlogRowMenu
                 label={`Thao tác bình luận của ${comment.authorName}`}
-                triggerClassName="inline-flex size-8 shrink-0 items-center justify-center rounded-md app-text-muted hover:bg-indigo-500/10"
+                triggerClassName="inline-flex size-8 shrink-0 items-center justify-center rounded-md app-text-muted hover:bg-brand-primary/10"
                 panelClassName="rounded-xl border app-border app-bg-card shadow-lg"
               >
                 {ownComment ? (
@@ -267,7 +311,7 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
               <p className="whitespace-pre-line break-words text-sm leading-relaxed app-text-main">{comment.content}</p>
               <div className="flex flex-wrap items-center gap-x-4">
                 <button type="button" aria-pressed={liked} disabled={likingId === comment.id}
-                  className={`${actionClass} ${liked ? "bg-indigo-500/10 px-2" : ""}`}
+                  className={`${actionClass} ${liked ? "bg-brand-primary/10 px-2" : ""}`}
                   onClick={() => void handleLike(comment)}>
                   <FiThumbsUp className="size-3.5" aria-hidden="true" /> Thích ({comment.likeCount ?? 0})
                 </button>
@@ -308,7 +352,7 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="blog-comments-heading" className="text-lg sm:text-xl font-bold app-text-main flex items-center gap-2">
-            <FiMessageSquare className="w-5 h-5 text-indigo-500 shrink-0" />
+            <FiMessageSquare className="w-5 h-5 app-text-brand shrink-0" />
             Bình luận bài viết ({totalItems})
           </h2>
           <p className="text-xs app-text-muted mt-0.5">
@@ -329,7 +373,7 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
             maxLength={MAX_COMMENT_LENGTH}
             rows={3}
             placeholder="Chia sẻ suy nghĩ của bạn về bài viết này..."
-            className="w-full rounded-xl app-surface-soft border app-border px-3.5 py-2.5 text-sm app-text-main placeholder:app-text-muted focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            className="w-full rounded-xl app-surface-soft border app-border px-3.5 py-2.5 text-sm app-text-main placeholder:app-text-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/40"
           />
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] app-text-muted">
@@ -338,7 +382,7 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
             <button
               type="submit"
               disabled={submitting || !commentText.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
             >
               <FiSend className="w-3.5 h-3.5" />
               {submitting ? "Đang gửi..." : "Gửi bình luận"}
@@ -351,7 +395,7 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
           <Link
             to={PATHS.LOGIN}
             state={{ from: location.pathname + location.search }}
-            className="inline-flex items-center rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 text-xs font-semibold transition-colors"
+            className="inline-flex items-center rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 text-xs font-semibold transition-colors"
           >
             Đăng nhập để bình luận
           </Link>
@@ -366,12 +410,28 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
             setSortBy(event.target.value === "oldest" ? "oldest" : "newest");
             setPage(0);
           }}
-          className="rounded-lg border app-border app-bg-card px-3 py-2 text-sm app-text-main focus-visible:outline-2 focus-visible:outline-indigo-500"
+          className="rounded-lg border app-border app-bg-card px-3 py-2 text-sm app-text-main focus-visible:outline-2 focus-visible:outline-brand-primary"
         >
           <option value="newest">Mới nhất</option>
           <option value="oldest">Cũ nhất</option>
         </select>
       </div>
+
+      {focusUnavailable ? (
+        <div
+          role="status"
+          className="rounded-xl border app-border app-surface-soft px-4 py-2.5 text-xs app-text-muted"
+        >
+          Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+        </div>
+      ) : highlightNotFound && (
+        <div
+          role="status"
+          className="rounded-xl border app-border app-surface-soft px-4 py-2.5 text-xs app-text-muted"
+        >
+          Bình luận được liên kết hiện không hiển thị ở trang này hoặc đã bị ẩn/xóa.
+        </div>
+      )}
 
       {loading ? (
         <div className="space-y-3" aria-label="Đang tải bình luận">
@@ -397,12 +457,26 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
       ) : (
         <div>
           {items.map((comment) => (
-            <article key={comment.id} className="border-b app-border py-4 first:pt-2 last:border-b-0 last:pb-0">
+            <article
+              key={comment.id}
+              id={`comment-${comment.id}`}
+              data-highlighted={isHighlighted(comment.id) ? "true" : undefined}
+              className={`border-b app-border py-4 first:pt-2 last:border-b-0 last:pb-0 transition-colors ${
+                isHighlighted(comment.id) ? "rounded-xl bg-blue-50/70 px-3 ring-2 ring-blue-500/70 dark:bg-blue-950/30" : ""
+              }`}
+            >
               {renderComment(comment)}
               {comment.replies?.length > 0 && (
-                <div className="ml-4 mt-3 space-y-2 border-l border-indigo-500/25 pl-3 sm:ml-8">
+                <div className="ml-4 mt-3 space-y-2 border-l border-brand-primary/25 pl-3 sm:ml-8">
                   {comment.replies.map((reply) => (
-                    <div key={reply.id} className="border-b app-border pb-3 last:border-b-0 last:pb-0">
+                    <div
+                      key={reply.id}
+                      id={`comment-${reply.id}`}
+                      data-highlighted={isHighlighted(reply.id) ? "true" : undefined}
+                      className={`border-b app-border pb-3 last:border-b-0 last:pb-0 transition-colors ${
+                        isHighlighted(reply.id) ? "rounded-xl bg-blue-50/70 p-2.5 ring-2 ring-blue-500/70 dark:bg-blue-950/30" : ""
+                      }`}
+                    >
                       {renderComment(reply)}
                     </div>
                   ))}

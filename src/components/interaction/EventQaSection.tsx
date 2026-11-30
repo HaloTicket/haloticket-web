@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   FiCheckCircle,
@@ -15,8 +15,10 @@ import { getKeycloakSession } from "@/services/keycloakSession";
 import { getCachedUserProfile, parseJwt } from "@/services/userApi";
 import { PATHS } from "@/routes/paths";
 import { TablePagination } from "@/components/common/TablePagination";
+import { useHighlightTarget } from "@/hooks/useHighlightTarget";
+import { useFocusPagination } from "@/hooks/useFocusPagination";
 import type { CommentItem } from "@/types/interaction";
-import { formatInteractionDate } from "./interactionHelpers";
+import { formatInteractionDate, isInteractionNotFoundError } from "./interactionHelpers";
 import { ReportModal } from "./ReportModal";
 
 interface EventQaSectionProps {
@@ -42,8 +44,8 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
 
   const [keyword, setKeyword] = useState("");
   const [appliedKeyword, setAppliedKeyword] = useState("");
-  const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
+  const latestLoad = useRef(0);
   const [items, setItems] = useState<CommentItem[]>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -58,32 +60,83 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
 
   const [reportTarget, setReportTarget] = useState<{ id: string; preview: string } | null>(null);
 
+  const qaParams = new URLSearchParams(location.search);
+  const targetQuestionId = qaParams.get("questionId")?.trim() || null;
+  const targetReplyId = qaParams.get("replyId")?.trim() || null;
+  const focusTargetId = targetReplyId ?? targetQuestionId;
+  const {
+    page,
+    setPage,
+    focusUnavailable,
+    getFocusId,
+    syncResolvedPage,
+    markFocusUnavailable,
+    consumeSkipNextLoad,
+  } = useFocusPagination({ focusId: focusTargetId, scopeKey: eventId });
+  const qaHighlight = useHighlightTarget({
+    targetId: focusTargetId,
+    domIdPrefix: targetReplyId ? "reply-" : "question-",
+    ready: !loading && !loadError,
+    itemIds: targetReplyId
+      ? items.flatMap((q) => q.replies?.map((r) => r.id) ?? [])
+      : items.map((q) => q.id),
+  });
+
   const loadQuestions = useCallback(async () => {
+    const request = ++latestLoad.current;
+    const focusId = getFocusId();
     setLoading(true);
     setLoadError(null);
     try {
       const res = await interactionApi.getEventQuestions(eventId, {
         keyword: appliedKeyword || undefined,
+        ...(focusId ? { focusId } : {}),
         page,
         pageSize,
       });
+      if (request !== latestLoad.current) return;
+      if (focusId) {
+        syncResolvedPage(res?.page, page);
+      }
       setItems(Array.isArray(res?.items) ? res.items : []);
       setTotalItems(res?.totalItems ?? 0);
       if (!appliedKeyword) onCountChange?.(res?.totalItems ?? 0);
       setTotalPages(res?.totalPages ?? 0);
     } catch (err) {
+      if (request !== latestLoad.current) return;
+      if (focusId && isInteractionNotFoundError(err)) {
+        try {
+          const fallback = await interactionApi.getEventQuestions(eventId, {
+            keyword: appliedKeyword || undefined,
+            page: 0,
+            pageSize,
+          });
+          if (request !== latestLoad.current) return;
+          markFocusUnavailable(page, true);
+          setItems(Array.isArray(fallback?.items) ? fallback.items : []);
+          setTotalItems(fallback?.totalItems ?? 0);
+          if (!appliedKeyword) onCountChange?.(fallback?.totalItems ?? 0);
+          setTotalPages(fallback?.totalPages ?? 0);
+        } catch (fallbackErr) {
+          if (request === latestLoad.current) {
+            setLoadError(getInteractionErrorMessage(fallbackErr, "Không thể tải danh sách hỏi đáp."));
+          }
+        }
+        return;
+      }
       setLoadError(getInteractionErrorMessage(err, "Không thể tải danh sách hỏi đáp."));
     } finally {
-      setLoading(false);
+      if (request === latestLoad.current) setLoading(false);
     }
-  }, [appliedKeyword, eventId, onCountChange, page, pageSize]);
+  }, [appliedKeyword, eventId, onCountChange, page, pageSize, getFocusId, syncResolvedPage, markFocusUnavailable]);
 
   useEffect(() => {
+    if (consumeSkipNextLoad(page)) return;
     const timer = Promise.resolve().then(() => {
       void loadQuestions();
     });
     void timer;
-  }, [loadQuestions]);
+  }, [loadQuestions, consumeSkipNextLoad, page]);
 
   const handleAskSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,6 +264,22 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
         </div>
       )}
 
+      {focusUnavailable ? (
+        <div
+          role="status"
+          className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted"
+        >
+          Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+        </div>
+      ) : qaHighlight.notFound && (
+        <div
+          role="status"
+          className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted"
+        >
+          Câu hỏi được liên kết hiện không hiển thị ở trang này hoặc đã bị ẩn/xóa.
+        </div>
+      )}
+
       {loading ? (
         <div className="rounded-2xl border app-border app-bg-card p-8 text-center text-xs app-text-muted">
           Đang tải câu hỏi...
@@ -234,10 +303,15 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
         <div className="space-y-3">
           {items.map((q) => {
             const isOwner = Boolean(currentUserId && q.authorId === currentUserId);
+            const isQuestionHighlighted = !targetReplyId && qaHighlight.isHighlighted(q.id);
             return (
               <div
                 key={q.id}
-                className="rounded-2xl border app-border app-bg-card p-4 sm:p-5 space-y-3 shadow-xs"
+                id={`question-${q.id}`}
+                data-highlighted={isQuestionHighlighted ? "true" : undefined}
+                className={`rounded-2xl border app-border app-bg-card p-4 sm:p-5 space-y-3 shadow-xs transition-colors ${
+                  isQuestionHighlighted ? "ring-2 ring-blue-500 bg-blue-50/50 dark:bg-blue-950/30" : ""
+                }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -327,10 +401,15 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
                   <div className="mt-3 pl-4 border-l-2 border-blue-500/40 space-y-2.5">
                     {q.replies.map((rep) => {
                       const isOrg = rep.authorType === "ORGANIZER";
+                      const isReplyHighlighted = Boolean(targetReplyId && qaHighlight.isHighlighted(rep.id));
                       return (
                         <div
                           key={rep.id}
-                          className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border app-border p-3 space-y-1.5"
+                          id={`reply-${rep.id}`}
+                          data-highlighted={isReplyHighlighted ? "true" : undefined}
+                          className={`rounded-xl bg-slate-50 dark:bg-slate-800/60 border app-border p-3 space-y-1.5 transition-colors ${
+                            isReplyHighlighted ? "ring-2 ring-blue-500 bg-blue-50/70 dark:bg-blue-950/40" : ""
+                          }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">

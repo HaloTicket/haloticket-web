@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useLocation, useOutletContext } from "react-router-dom";
 import { FiShield } from "react-icons/fi";
 import { BlogFilterPanel, BlogFilterSearch, BlogFilterSelect } from "@/components/blog/management/BlogManagementTable";
 import { FilterChipGroup } from "@/components/common/FilterChip";
 import { InteractionTable } from "@/components/interaction/InteractionTable";
 import { formatInteractionDate } from "@/components/interaction";
+import { useHighlightTarget } from "@/hooks/useHighlightTarget";
 import { getInteractionErrorMessage, interactionApi } from "@/services/interactionApi";
 import type { ReportItem } from "@/types/interaction";
 import { AdminModerationDrawer } from "./AdminModerationDrawer";
@@ -41,7 +42,32 @@ export const AdminInteractionReportsPage: React.FC = () => {
   const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeReport, setActiveReport] = useState<ReportItem | null>(null);
+  const [activeReport, setActiveReport] = useState<{
+    id: string;
+    targetType: string;
+    targetId: string;
+    reportId: string | null;
+  } | null>(null);
+
+  const { search } = useLocation();
+  const reportParams = new URLSearchParams(search);
+  const paramReportId = reportParams.get("reportId")?.trim() || null;
+  const paramTargetType = reportParams.get("targetType")?.trim() || null;
+  const paramTargetId = reportParams.get("targetId")?.trim() || null;
+  const paramKey = paramReportId || (paramTargetType && paramTargetId ? `${paramTargetType}:${paramTargetId}` : null);
+  const openedParamRef = useRef<string | null>(null);
+
+  const matchedItem = items.find(
+    (rep) => (paramReportId && rep.id === paramReportId)
+      || (paramTargetType && paramTargetId && rep.targetType === paramTargetType && rep.targetId === paramTargetId),
+  ) ?? null;
+
+  const reportHighlight = useHighlightTarget({
+    targetId: matchedItem?.id ?? paramReportId,
+    domIdPrefix: "report-",
+    ready: !loading && !error,
+    itemIds: items.map((rep) => rep.id),
+  });
 
   const latestRequest = useRef(0);
   const loadReports = useCallback(async () => {
@@ -67,15 +93,40 @@ export const AdminInteractionReportsPage: React.FC = () => {
         setPage(lastPage);
         return;
       }
-      setItems(Array.isArray(res?.items) ? res.items : []);
+      const nextItems = Array.isArray(res?.items) ? res.items : [];
+      setItems(nextItems);
       setTotalItems(total);
+
+      if (paramKey && openedParamRef.current !== paramKey) {
+        const matched = nextItems.find(
+          (rep) => (paramReportId && rep.id === paramReportId)
+            || (paramTargetType && paramTargetId && rep.targetType === paramTargetType && rep.targetId === paramTargetId),
+        );
+        if (matched) {
+          openedParamRef.current = paramKey;
+          setActiveReport({
+            id: matched.id,
+            targetType: matched.targetType,
+            targetId: matched.targetId,
+            reportId: matched.status === "PENDING" ? matched.id : null,
+          });
+        } else if (paramTargetType && paramTargetId) {
+          openedParamRef.current = paramKey;
+          setActiveReport({
+            id: paramReportId ?? `${paramTargetType}-${paramTargetId}`,
+            targetType: paramTargetType,
+            targetId: paramTargetId,
+            reportId: paramReportId,
+          });
+        }
+      }
     } catch (err) {
       if (requestId !== latestRequest.current) return;
       setError(getInteractionErrorMessage(err, "Không thể tải danh sách báo cáo."));
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [dateFrom, dateTo, keyword, page, pageSize, sortDirection, statusFilter, targetFilter]);
+  }, [dateFrom, dateTo, keyword, page, pageSize, paramKey, paramReportId, paramTargetId, paramTargetType, sortDirection, statusFilter, targetFilter]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadReports());
@@ -122,6 +173,12 @@ export const AdminInteractionReportsPage: React.FC = () => {
         </BlogFilterSelect>
       </BlogFilterPanel>
 
+      {reportHighlight.notFound && !(paramTargetType && paramTargetId) && (
+        <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+          Báo cáo được liên kết hiện không nằm trong trang này hoặc đã được xử lý.
+        </div>
+      )}
+
       <InteractionTable
         label="Báo cáo vi phạm"
         columns={["Loại nội dung", "Nội dung bị báo cáo", "Lý do", "Người báo cáo", "Trạng thái", "Ngày gửi", "Thao tác"]}
@@ -160,7 +217,15 @@ export const AdminInteractionReportsPage: React.FC = () => {
             className: "bg-slate-100 text-slate-700 border-slate-300",
           };
           return (
-            <tr key={rep.id} data-blog-data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/15">
+            <tr
+              key={rep.id}
+              id={`report-${rep.id}`}
+              data-blog-data-row=""
+              data-highlighted={reportHighlight.isHighlighted(rep.id) ? "true" : undefined}
+              className={`hover:bg-blue-50/40 dark:hover:bg-blue-950/15 ${
+                reportHighlight.isHighlighted(rep.id) ? "bg-blue-50/80 ring-2 ring-inset ring-blue-500 dark:bg-blue-950/40" : ""
+              }`}
+            >
               <td className="text-center font-semibold tabular-nums">{page * pageSize + index + 1}</td>
               <td className="whitespace-nowrap font-bold app-text-main">
                 {REPORT_TARGET_LABELS[rep.targetType] || rep.targetType}
@@ -194,7 +259,12 @@ export const AdminInteractionReportsPage: React.FC = () => {
               <td className="text-right whitespace-nowrap">
                 <button
                   type="button"
-                  onClick={() => setActiveReport(rep)}
+                  onClick={() => setActiveReport({
+                    id: rep.id,
+                    targetType: rep.targetType,
+                    targetId: rep.targetId,
+                    reportId: rep.status === "PENDING" ? rep.id : null,
+                  })}
                   className="blog-management-icon text-brand-primary"
                   title="Xử lý"
                   aria-label="Xử lý"
@@ -212,7 +282,7 @@ export const AdminInteractionReportsPage: React.FC = () => {
           key={activeReport.id}
           targetType={activeReport.targetType}
           targetId={activeReport.targetId}
-          reportId={activeReport.status === "PENDING" ? activeReport.id : null}
+          reportId={activeReport.reportId}
           onClose={() => setActiveReport(null)}
           onModerated={() => {
             outlet?.refreshSummary();

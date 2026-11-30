@@ -16,6 +16,7 @@ import type { OrganizerReviewItem } from "@/types/interaction";
 
 interface ReviewDetailDrawerProps {
   review: OrganizerReviewItem;
+  focusReply?: boolean;
   onClose: () => void;
   onChanged: () => void;
   onReport: (review: OrganizerReviewItem) => void;
@@ -25,6 +26,7 @@ const MAX_REPLY_LENGTH = 2000;
 
 export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
   review,
+  focusReply = false,
   onClose,
   onChanged,
   onReport,
@@ -33,7 +35,8 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
     review.reply && review.reply.status === "PUBLISHED" ? review.reply : null;
 
   const [replyContent, setReplyContent] = useState(existingReply?.content ?? "");
-  const [editingReply, setEditingReply] = useState(!existingReply);
+  const [editingReply, setEditingReply] = useState(focusReply || !existingReply);
+  const replyInput = useRef<HTMLTextAreaElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -85,7 +88,12 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
     <Dialog.Root open onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs" />
-        <Dialog.Content className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-xl border-l app-border app-bg-card shadow-2xl flex flex-col focus:outline-none">
+        <Dialog.Content className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-xl border-l app-border app-bg-card shadow-2xl flex flex-col focus:outline-none"
+          onOpenAutoFocus={(event) => {
+            if (!focusReply || !replyInput.current) return;
+            event.preventDefault();
+            replyInput.current.focus();
+          }}>
           <div className="p-5 border-b app-border flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-lg font-extrabold app-text-main">
@@ -256,6 +264,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
               ) : (
                 <form onSubmit={handleSaveReply} className="space-y-3">
                   <textarea
+                    ref={replyInput}
                     value={replyContent}
                     onChange={(e) => setReplyContent(e.target.value)}
                     maxLength={MAX_REPLY_LENGTH}

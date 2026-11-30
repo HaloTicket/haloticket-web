@@ -4,7 +4,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { PATHS } from "@/routes/paths";
-import { notificationTarget } from "@/utils/notificationTarget";
+import { openNotificationFromChrome } from "@/utils/navigateNotificationTarget";
+import { useLabel } from "@/components/notifications/useLabel";
 import { useTheme } from "@/hooks/useTheme";
 import SearchOverlayModal from "./SearchOverlayModal";
 import { addSearchHistory } from "@/utils/searchHistory";
@@ -776,14 +777,14 @@ export default Header;
 /** Chuông thông báo realtime của khách hàng: danh sách dropdown và toast cho thông báo mới nhất. */
 function UnifiedNotificationBell({ userIds }: { userIds: string[] }) {
   const { t } = useTranslation();
+  const { label } = useLabel();
   const navigate = useNavigate();
   const { notifications, unreadCount, markAsRead, markAsUnread, markAllAsRead, latestToast, clearToast, removeNotification, pendingIds, markingAll, loading, error, reload } = useNotificationSocket(userIds);
 
   /** Tắt toast rồi chuyển tới trang đích của thông báo (nếu có). */
   const onClick = (item: NotificationItem) => {
     clearToast();
-    const target = notificationTarget(item, "customer");
-    if (target) navigate(target);
+    void openNotificationFromChrome(item, "customer", navigate, label);
   };
 
   return (

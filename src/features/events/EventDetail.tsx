@@ -36,8 +36,9 @@ export default function EventDetail() {
   const { t: translate } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { pathname, hash } = useLocation();
-  const routeKey = pathname + hash;
+  const { pathname, search, hash } = useLocation();
+  const routeKey = pathname + search + hash;
+  // routeKey tracks tab selection per URL
   const heroRef = useRef<HTMLDivElement>(null);
   const [isStickyVisible, setIsStickyVisible] = useState(false);
   const [buyScrollRequest, setBuyScrollRequest] = useState(0);
@@ -49,8 +50,13 @@ export default function EventDetail() {
   const [questionCount, setQuestionCount] = useState<number>();
   const [openedAt] = useState(() => Date.now());
   const showReviews = eventData ? hasFinishedShowtime(eventData, openedAt) : false;
+  // sync tab with query/hash
+  const queryTab = new URLSearchParams(search).get("tab");
   const preferredTab = selection?.routeKey === routeKey ? selection.tab
-    : hash === "#event-qa-section" ? "qa" : hash === "#event-reviews-section" ? "reviews" : "desc";
+    : queryTab === "qa" || hash === "#event-qa-section" ? "qa"
+      : queryTab === "reviews" || hash === "#event-reviews-section" ? "reviews"
+        : queryTab === "schedule" ? "schedule"
+          : "desc";
   const activeTab = preferredTab === "reviews" && !showReviews ? "desc" : preferredTab;
   const selectTab = (tab: EventTab) => {
     setSelection({ routeKey, tab });
@@ -111,10 +117,10 @@ export default function EventDetail() {
   }, [id, openedAt]);
 
   useEffect(() => {
-    if (!eventData || !hash || selection?.routeKey === routeKey) return;
+    if (!eventData || (!hash && !queryTab) || selection?.routeKey === routeKey) return;
     const panel = document.getElementById(`event-panel-${activeTab}`);
     panel?.scrollIntoView?.({ block: "start" });
-  }, [activeTab, eventData, hash, routeKey, selection?.routeKey]);
+  }, [activeTab, eventData, hash, queryTab, routeKey, selection?.routeKey]);
 
   // Chỉ hiện thanh mua vé desktop sau khi phần mua vé chính đã cuộn ra ngoài.
   useEffect(() => {

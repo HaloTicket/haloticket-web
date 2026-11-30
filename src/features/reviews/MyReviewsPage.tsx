@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
   FiAlertTriangle,
@@ -14,22 +14,50 @@ import { toast } from "sonner";
 import { getInteractionErrorMessage, interactionApi } from "@/services/interactionApi";
 import { PATHS } from "@/routes/paths";
 import { TablePagination } from "@/components/common/TablePagination";
+import { useHighlightTarget } from "@/hooks/useHighlightTarget";
+import { useFocusPagination } from "@/hooks/useFocusPagination";
 import {
   ReviewModal,
   StarRating,
   formatInteractionDate,
+  isInteractionNotFoundError,
 } from "@/components/interaction";
 import type { EligibleEventItem, MyReviewItem } from "@/types/interaction";
 
 type TabType = "pending" | "reviewed";
 
 export const MyReviewsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<TabType>("pending");
+  const { search } = useLocation();
+  const urlParams = new URLSearchParams(search);
+  const paramTab = urlParams.get("tab");
+  const paramReviewId = urlParams.get("reviewId")?.trim() || null;
+  const paramEventId = urlParams.get("eventId")?.trim() || null;
+  const derivedTab: TabType = paramTab === "reviewed" || Boolean(paramReviewId) ? "reviewed" : "pending";
+
+  const [prevSearch, setPrevSearch] = useState(search);
+  const [activeTab, setActiveTab] = useState<TabType>(derivedTab);
+  if (prevSearch !== search) {
+    setPrevSearch(search);
+    setActiveTab(derivedTab);
+  }
   const [eligibleEvents, setEligibleEvents] = useState<EligibleEventItem[]>([]);
   const [myReviews, setMyReviews] = useState<MyReviewItem[]>([]);
-  const [page, setPage] = useState(0);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
+  const latestLoad = useRef(0);
+
+  const {
+    page,
+    setPage,
+    focusUnavailable,
+    getFocusId,
+    syncResolvedPage,
+    markFocusUnavailable,
+    consumeSkipNextLoad,
+  } = useFocusPagination({
+    focusId: activeTab === "reviewed" ? paramReviewId : null,
+    scopeKey: "reviewed",
+  });
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,28 +67,66 @@ export const MyReviewsPage: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<MyReviewItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const pendingHighlight = useHighlightTarget({
+    targetId: activeTab === "pending" ? paramEventId : null,
+    domIdPrefix: "eligible-event-",
+    ready: !loading && !error,
+    itemIds: eligibleEvents.map((item) => item.eventId),
+  });
+  const matchedReviewId = paramReviewId
+    ?? (paramEventId ? myReviews.find((rev) => rev.eventId === paramEventId)?.id ?? null : null);
+  const reviewedHighlight = useHighlightTarget({
+    targetId: activeTab === "reviewed" ? (matchedReviewId ?? (paramEventId ? paramEventId : null)) : null,
+    domIdPrefix: "review-",
+    ready: !loading && !error,
+    itemIds: myReviews.map((rev) => rev.id),
+  });
+
   const loadAll = useCallback(async () => {
+    const request = ++latestLoad.current;
+    const focusId = getFocusId();
+    let fellBack = false;
     setLoading(true);
     setError(null);
     try {
       const [eligibleRes, reviewedRes] = await Promise.all([
         interactionApi.getEligibleEvents(),
-        interactionApi.getMyReviews(page, 10),
+        (focusId
+          ? interactionApi.getMyReviews(page, 10, focusId)
+          : interactionApi.getMyReviews(page, 10)
+        ).catch(async (err) => {
+          if (focusId && isInteractionNotFoundError(err)) {
+            fellBack = true;
+            const fallback = await interactionApi.getMyReviews(0, 10);
+            if (request === latestLoad.current) {
+              markFocusUnavailable(page, true);
+            }
+            return fallback;
+          }
+          throw err;
+        }),
       ]);
+      if (request !== latestLoad.current) return;
+      if (focusId && !fellBack) {
+        syncResolvedPage(reviewedRes?.page, page);
+      }
       setEligibleEvents(Array.isArray(eligibleRes) ? eligibleRes : []);
       setMyReviews(Array.isArray(reviewedRes?.items) ? reviewedRes.items : []);
       setTotalItems(reviewedRes?.totalItems ?? 0);
       setTotalPages(reviewedRes?.totalPages ?? 0);
     } catch (err) {
-      setError(getInteractionErrorMessage(err, "Không thể tải danh sách đánh giá của bạn."));
+      if (request === latestLoad.current) {
+        setError(getInteractionErrorMessage(err, "Không thể tải danh sách đánh giá của bạn."));
+      }
     } finally {
-      setLoading(false);
+      if (request === latestLoad.current) setLoading(false);
     }
-  }, [page]);
+  }, [page, getFocusId, markFocusUnavailable, syncResolvedPage]);
 
   useEffect(() => {
+    if (consumeSkipNextLoad(page)) return;
     void Promise.resolve().then(() => loadAll());
-  }, [loadAll]);
+  }, [loadAll, consumeSkipNextLoad, page]);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget || deleting) return;
@@ -169,11 +235,21 @@ export const MyReviewsPage: React.FC = () => {
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-4">
+              {pendingHighlight.notFound && (
+                <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+                  Sự kiện chờ đánh giá được liên kết hiện không còn trong danh sách.
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {eligibleEvents.map((item) => (
                 <div
                   key={item.eventId}
-                  className="rounded-2xl border app-border app-bg-card p-4 sm:p-5 flex gap-4 items-start shadow-xs"
+                  id={`eligible-event-${item.eventId}`}
+                  data-highlighted={pendingHighlight.isHighlighted(item.eventId) ? "true" : undefined}
+                  className={`rounded-2xl border app-border app-bg-card p-4 sm:p-5 flex gap-4 items-start shadow-xs transition-colors ${
+                    pendingHighlight.isHighlighted(item.eventId) ? "ring-2 ring-blue-500 bg-blue-50/50 dark:bg-blue-950/30" : ""
+                  }`}
                 >
                   {item.eventThumbnail ? (
                     <img
@@ -219,17 +295,34 @@ export const MyReviewsPage: React.FC = () => {
                   </div>
                 </div>
               ))}
+              </div>
             </div>
           )
         ) : myReviews.length === 0 ? (
-          <div className="rounded-2xl border app-border app-bg-card p-10 text-center space-y-2">
-            <h2 className="text-lg font-bold app-text-main">Bạn chưa gửi đánh giá nào</h2>
-            <p className="text-sm app-text-muted">
-              Các đánh giá sự kiện bạn đã viết sẽ được lưu tại đây để tiện xem lại hoặc chỉnh sửa.
-            </p>
+          <div className="space-y-4">
+            {focusUnavailable && (
+              <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+                Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+              </div>
+            )}
+            <div className="rounded-2xl border app-border app-bg-card p-10 text-center space-y-2">
+              <h2 className="text-lg font-bold app-text-main">Bạn chưa gửi đánh giá nào</h2>
+              <p className="text-sm app-text-muted">
+                Các đánh giá sự kiện bạn đã viết sẽ được lưu tại đây để tiện xem lại hoặc chỉnh sửa.
+              </p>
+            </div>
           </div>
         ) : (
           <div className="space-y-4">
+            {focusUnavailable ? (
+              <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+                Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+              </div>
+            ) : reviewedHighlight.notFound && (
+              <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
+                Đánh giá được liên kết hiện không hiển thị ở trang này hoặc đã bị xóa.
+              </div>
+            )}
             {myReviews.map((rev) => {
               const isHidden = rev.status === "HIDDEN";
               const isDeleted = rev.status === "DELETED";
@@ -237,7 +330,11 @@ export const MyReviewsPage: React.FC = () => {
               return (
                 <div
                   key={rev.id}
-                  className="rounded-2xl border app-border app-bg-card p-5 space-y-4 shadow-xs"
+                  id={`review-${rev.id}`}
+                  data-highlighted={reviewedHighlight.isHighlighted(rev.id) ? "true" : undefined}
+                  className={`rounded-2xl border app-border app-bg-card p-5 space-y-4 shadow-xs transition-colors ${
+                    reviewedHighlight.isHighlighted(rev.id) ? "ring-2 ring-blue-500 bg-blue-50/50 dark:bg-blue-950/30" : ""
+                  }`}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="flex items-start gap-3.5 min-w-0">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notificationTarget } from "@/utils/notificationTarget";
+import { isSafeInternalPath, notificationTarget } from "@/utils/notificationTarget";
 import { PATHS } from "@/routes/paths";
 
 const n = (type: string, extra: { message?: string; variables?: unknown } = {}) => ({
@@ -93,5 +93,60 @@ describe("notificationTarget (admin)", () => {
     expect(notificationTarget(n("OLD", { message: "Sự kiện EV_abc123 cần duyệt" }), "admin")).toBe(`${PATHS.ADMIN_EVENTS_APPROVAL}?eventId=EV_abc123`);
     expect(notificationTarget(n("GENERAL"), "admin")).toBeNull();
     expect(notificationTarget(n("TICKETS_ISSUED", { variables: { bookingCode: "HALO-1" } }), "admin")).toBeNull();
+  });
+});
+
+describe("isSafeInternalPath and Blog/Interaction role-guarded targets", () => {
+  it("validates safe internal paths and rejects traversal or external URLs", () => {
+    expect(isSafeInternalPath("/blog/hello?commentId=1#blog-comments")).toBe(true);
+    expect(isSafeInternalPath("//evil.example")).toBe(false);
+    expect(isSafeInternalPath("https://evil.example")).toBe(false);
+    expect(isSafeInternalPath("/blog/../admin")).toBe(false);
+    expect(isSafeInternalPath("blog/hello")).toBe(false);
+    expect(isSafeInternalPath("/blog\\evil")).toBe(false);
+  });
+
+  it("routes blog comment, reply, like, and moderation notifications with item params", () => {
+    expect(notificationTarget(n("BLOG_COMMENT_CREATED", { variables: { postSlug: "post-1", commentId: "c-1" } }), "customer"))
+      .toBe("/blog/post-1?commentId=c-1#blog-comments");
+    expect(notificationTarget(n("BLOG_COMMENT_REPLIED", { variables: { postSlug: "post-1", commentId: "c-1", replyId: "r-1" } }), "organizer"))
+      .toBe("/blog/post-1?commentId=c-1&replyId=r-1#blog-comments");
+    expect(notificationTarget(n("BLOG_COMMENT_LIKED", { variables: { postSlug: "post-1", commentId: "r-1", parentCommentId: "c-1" } }), "customer"))
+      .toBe("/blog/post-1?commentId=c-1&replyId=r-1#blog-comments");
+    expect(notificationTarget(n("BLOG_UNPUBLISHED", { variables: { postId: "p-1", revisionId: "rev-2" } }), "organizer"))
+      .toBe("/organizer/my-posts/p-1/edit?revisionId=rev-2");
+    expect(notificationTarget(n("BLOG_RESTORED", { variables: { slug: "restored-post" } }), "organizer"))
+      .toBe("/blog/restored-post");
+  });
+
+  it("routes reviews, Q&A, and reports by role and never leaks admin/organizer routes", () => {
+    // Customer never resolves /admin/* or /organizer/*
+    expect(notificationTarget(n("INTERACTION_REPORT_CREATED", { variables: { reportId: "rep-1" } }), "customer")).toBeNull();
+    expect(notificationTarget(n("PAYOUT_APPROVED"), "customer")).toBeNull();
+    expect(notificationTarget(n("EVENT_APPROVED", { variables: { eventId: "ev-1" } }), "customer")).toBeNull();
+    expect(notificationTarget(n("BLOG_REJECTED", { variables: { postId: "p-1" } }), "customer")).toBeNull();
+    expect(notificationTarget(n("REVIEW_CREATED", { variables: { eventId: "ev-1", reviewId: "rev-1" } }), "customer"))
+      .toBe("/events/ev-1?tab=reviews&reviewId=rev-1");
+    expect(notificationTarget(n("REVIEW_REPLIED", { variables: { eventId: "ev-1", reviewId: "rev-1", replyId: "rep-1" } }), "customer"))
+      .toBe("/events/ev-1?tab=reviews&reviewId=rev-1&replyId=rep-1");
+    expect(notificationTarget(n("REVIEW_HIDDEN", { variables: { eventId: "ev-1", reviewId: "rev-1" } }), "customer"))
+      .toBe("/account/reviews?tab=reviewed&reviewId=rev-1&eventId=ev-1");
+    expect(notificationTarget(n("REVIEW_ELIGIBLE_REMINDER", { variables: { eventId: "ev-1" } }), "customer"))
+      .toBe("/account/reviews?tab=pending&eventId=ev-1");
+    expect(notificationTarget(n("EVENT_QUESTION_REPLIED", { variables: { eventId: "ev-1", commentId: "q-1", replyId: "r-1" } }), "customer"))
+      .toBe("/events/ev-1?tab=qa&questionId=q-1&replyId=r-1#event-qa-section");
+
+    // Organizer never resolves /admin/*
+    expect(notificationTarget(n("INTERACTION_REPORT_CREATED", { variables: { reportId: "rep-1" } }), "organizer")).toBeNull();
+    expect(notificationTarget(n("REVIEW_CREATED", { variables: { eventId: "ev-1", reviewId: "rev-1" } }), "organizer"))
+      .toBe("/organizer/events/ev-1/manage/reviews?reviewId=rev-1");
+    expect(notificationTarget(n("EVENT_QUESTION_CREATED", { variables: { eventId: "ev-1", commentId: "q-1" } }), "organizer"))
+      .toBe("/organizer/events/ev-1/manage/questions?questionId=q-1");
+
+    // Admin routes reports with query params
+    expect(notificationTarget(n("INTERACTION_REPORT_CREATED", { variables: { reportId: "rep-1", targetType: "REVIEW", targetId: "rev-1" } }), "admin"))
+      .toBe("/admin/interactions/reports?reportId=rep-1&targetType=REVIEW&targetId=rev-1");
+    expect(notificationTarget(n("REPORT_RESOLVED", { variables: { reportId: "rep-2", targetType: "COMMENT", targetId: "c-2" } }), "admin"))
+      .toBe("/admin/interactions/reports?reportId=rep-2&targetType=COMMENT&targetId=c-2");
   });
 });

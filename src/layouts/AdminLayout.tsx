@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
-import { adminNotificationTarget } from "@/utils/adminNotificationTarget";
+import { openNotificationFromChrome } from "@/utils/navigateNotificationTarget";
 import { PATHS } from "@/routes/paths";
 import { useTheme } from "@/hooks/useTheme";
 import { getKeycloakSession } from "@/services/keycloakSession";
@@ -187,9 +187,7 @@ export const AdminLayout: React.FC = () => {
   /** Ẩn toast và chuyển tới trang liên quan nếu thông báo có đích. */
   const handleNotificationClick = (n: NotificationItem) => {
     clearToast();
-    const target = adminNotificationTarget(n);
-    if (target) navigate(target);
-    else if (n.userId !== "ADMIN") navigate(`${PATHS.ADMIN_NOTIFICATIONS}?notificationId=${encodeURIComponent(n.id)}`);
+    void openNotificationFromChrome(n, "admin", navigate, label);
   };
 
 

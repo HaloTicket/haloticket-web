@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 import { BlogEditorWorkspace } from "@/components/blog/management/BlogEditorWorkspace";
+import { OrganizerPostEditorPage } from "@/features/organizer/blog/OrganizerPostEditorPage";
 import { blogApi } from "@/services/blogApi";
 import { blogManagementApi } from "@/services/blogManagementApi";
 import { eventApi, type EventApiData } from "@/services/eventApi";
@@ -382,6 +383,46 @@ describe("BlogEditorWorkspace — React Router unsaved blocker & safe first-crea
       const select = screen.getByLabelText(/Ban tổ chức sự kiện/i) as HTMLSelectElement;
       expect(select.value).toBe("org-prof-1");
       expect(select.disabled).toBe(true);
+    });
+  });
+
+  it("surfaces targeted moderation notice and reason when OrganizerPostEditorPage receives ?revisionId=", async () => {
+    const post = makeCreatedPost({
+      status: "UNPUBLISHED",
+      latestRevision: {
+        ...makeCreatedPost().latestRevision,
+        id: "rev-1",
+        status: "APPROVED",
+      },
+    });
+    vi.mocked(blogManagementApi.organizerGetPost).mockResolvedValue(post);
+    vi.mocked(blogManagementApi.organizerRevisions).mockResolvedValue([post.latestRevision]);
+    vi.mocked(blogManagementApi.organizerAudit).mockResolvedValue([
+      {
+        id: "audit-1",
+        postId: "post-new-1",
+        revisionId: "rev-1",
+        action: "UNPUBLISH",
+        reason: "Ảnh bìa vi phạm bản quyền",
+        createdAt: "2026-01-05T10:00:00Z",
+      },
+    ]);
+
+    const editorRouter = createMemoryRouter(
+      [
+        {
+          path: "/organizer/my-posts/:postId/edit",
+          element: <OrganizerPostEditorPage />,
+        },
+      ],
+      { initialEntries: ["/organizer/my-posts/post-new-1/edit?revisionId=rev-1"] },
+    );
+
+    render(<RouterProvider router={editorRouter} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Thông báo kiểm duyệt · v1/)).toBeInTheDocument();
+      expect(screen.getByText("Ảnh bìa vi phạm bản quyền")).toBeInTheDocument();
     });
   });
 });

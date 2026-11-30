@@ -81,6 +81,8 @@ export interface BlogEditorWorkspaceProps {
   postId?: string;
   /** Sự kiện được chọn sẵn và khóa ngữ cảnh khi tạo bài từ Event Manage. */
   preselectedEventId?: string;
+  /** Phiên bản được liên kết từ thông báo kiểm duyệt để làm nổi bật lý do/ghi chú. */
+  highlightedRevisionId?: string | null;
   backPath: string;
   backLabel?: string;
   /** Đường dẫn trang chỉnh sửa sau khi tạo mới thành công (để cập nhật URL). */
@@ -96,6 +98,7 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
   scope,
   postId: initialPostId,
   preselectedEventId,
+  highlightedRevisionId,
   backPath,
   backLabel,
   buildEditPath,
@@ -903,7 +906,38 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
         </div>
       )}
 
-      {post?.latestRevision.status === "REJECTED" && post.latestRevision.rejectionReason && (
+      {(() => {
+        if (!highlightedRevisionId || !post) return null;
+        const targetRev = revisions.find((r) => r.id === highlightedRevisionId)
+          ?? (post.latestRevision.id === highlightedRevisionId ? post.latestRevision : null);
+        const matchingAudit = history.find((entry) => entry.revisionId === highlightedRevisionId && entry.reason)
+          ?? history.find((entry) => entry.revisionId === highlightedRevisionId)
+          ?? history.find((entry) => Boolean(entry.reason));
+        const noticeReason = targetRev?.rejectionReason?.trim() || matchingAudit?.reason?.trim() || null;
+        if (!targetRev && !matchingAudit && !noticeReason) return null;
+        return (
+          <div
+            role="status"
+            data-blog-revision-notice=""
+            className="flex items-start gap-2.5 rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3 text-xs text-amber-900 dark:text-amber-200"
+          >
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold">
+                {t("Thông báo kiểm duyệt")}
+                {targetRev ? ` · v${targetRev.versionNumber}` : ""}
+              </div>
+              {noticeReason ? (
+                <p className="mt-0.5 whitespace-pre-wrap">{noticeReason}</p>
+              ) : (
+                <p className="mt-0.5">{t("Vui lòng kiểm tra trạng thái phiên bản và lịch sử kiểm duyệt ở cột bên phải.")}</p>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {post?.latestRevision.status === "REJECTED" && post.latestRevision.rejectionReason && highlightedRevisionId !== post.latestRevision.id && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 dark:border-rose-500/40 bg-rose-50/80 dark:bg-rose-950/30 px-4 py-3 text-xs text-rose-800 dark:text-rose-200">
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
           <div>

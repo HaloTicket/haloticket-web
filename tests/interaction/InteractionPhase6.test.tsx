@@ -239,7 +239,7 @@ describe("Phase 6: Blog Comments, Secure Review Upload & Interaction Notificatio
         { type: "INTERACTION_REPORT_CREATED", message: "", variablesJson: '{"reportId":"rep-1"}' },
         "admin",
       ),
-    ).toBe(PATHS.ADMIN_INTERACTIONS_REPORTS);
+    ).toBe(`${PATHS.ADMIN_INTERACTIONS_REPORTS}?reportId=rep-1`);
 
     expect(
       notificationTarget(
@@ -260,17 +260,17 @@ describe("Phase 6: Blog Comments, Secure Review Upload & Interaction Notificatio
         { type: "EVENT_QUESTION_REPLIED", message: "", variablesJson: '{"eventId":"ev_123"}' },
         "customer",
       ),
-    ).toBe(`${PATHS.EVENT_DETAIL("ev_123")}#event-qa-section`);
+    ).toBe(`${PATHS.EVENT_DETAIL("ev_123")}?tab=qa#event-qa-section`);
 
     expect(
       notificationTarget({ type: "REVIEW_REPLIED", message: "", variablesJson: "{}" }, "customer"),
-    ).toBe(PATHS.MY_REVIEWS);
+    ).toBe(`${PATHS.MY_REVIEWS}?tab=reviewed`);
     expect(
       notificationTarget({ type: "REVIEW_HIDDEN", message: "", variablesJson: "{}" }, "customer"),
-    ).toBe(PATHS.MY_REVIEWS);
+    ).toBe(`${PATHS.MY_REVIEWS}?tab=reviewed`);
     expect(
       notificationTarget({ type: "REVIEW_ELIGIBLE_REMINDER", message: "", variablesJson: "{}" }, "customer"),
-    ).toBe(PATHS.MY_REVIEWS);
+    ).toBe(`${PATHS.MY_REVIEWS}?tab=pending`);
     expect(
       notificationTarget({ type: "REPORT_RESOLVED", message: "", variablesJson: "{}" }, "organizer"),
     ).toBe(PATHS.ORGANIZER_REVIEWS);

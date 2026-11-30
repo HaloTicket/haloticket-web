@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { PATHS } from "@/routes/paths";
-import { notificationTarget } from "@/utils/notificationTarget";
+import { openNotificationFromChrome } from "@/utils/navigateNotificationTarget";
+import { useLabel } from "@/components/notifications/useLabel";
 import { useTheme } from "@/hooks/useTheme";
 import { getKeycloakSession } from "@/services/keycloakSession";
 import { getCachedUserProfile, userApi } from "@/services/userApi";
@@ -47,6 +48,7 @@ export const EventManageHeader: React.FC<EventManageHeaderProps> = ({
   onOpenSidebar
 }) => {
   const { t } = useTranslation();
+  const { label } = useLabel();
   const { eventId } = useParams<{ eventId: string }>();
   const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
@@ -98,8 +100,7 @@ export const EventManageHeader: React.FC<EventManageHeaderProps> = ({
   /** Ẩn toast và chuyển tới trang đích của thông báo (nếu có). */
   const handleNotificationClick = (n: NotificationItem) => {
     clearToast();
-    const target = notificationTarget(n, "organizer");
-    if (target) navigate(target);
+    void openNotificationFromChrome(n, "organizer", navigate, label);
   };
 
   useEffect(() => {

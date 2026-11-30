@@ -1,4 +1,14 @@
+import axios from "axios";
 import type { ReportReason } from "@/types/interaction";
+
+export function isInteractionNotFoundError(err: unknown): boolean {
+  if (axios.isAxiosError(err)) return err.response?.status === 404;
+  if (err && typeof err === "object") {
+    const rec = err as { response?: { status?: number }; status?: number };
+    return (rec.response?.status ?? rec.status) === 404;
+  }
+  return false;
+}
 
 export const STAR_LABELS: Record<number, string> = {
   1: "Rất không hài lòng",
