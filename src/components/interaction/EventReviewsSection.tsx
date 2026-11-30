@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FaStar } from "react-icons/fa";
@@ -31,6 +32,7 @@ interface EventReviewsSectionProps {
 type SortOption = "newest" | "helpful" | "highest" | "lowest";
 
 export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event, onCountChange }) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const isAuthenticated = getKeycloakSession().isAuthenticated();
@@ -128,12 +130,12 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
       setTotalPages(revRes?.totalPages ?? 0);
     } catch (err) {
       if (request === latestLoad.current) {
-        setError(getInteractionErrorMessage(err, "Không thể tải đánh giá sự kiện."));
+        setError(getInteractionErrorMessage(err, t("Không thể tải đánh giá sự kiện.")));
       }
     } finally {
       if (request === latestLoad.current) setLoading(false);
     }
-  }, [event.id, hasMediaOnly, onCountChange, page, pageSize, ratingFilter, sortBy, getFocusId, markFocusUnavailable, syncResolvedPage]);
+  }, [t, event.id, hasMediaOnly, onCountChange, page, pageSize, ratingFilter, sortBy, getFocusId, markFocusUnavailable, syncResolvedPage]);
 
   const loadEligibility = useCallback(async () => {
     if (!isAuthenticated) {
@@ -189,7 +191,7 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
         ),
       );
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể cập nhật lượt hữu ích."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể cập nhật lượt hữu ích.")));
     } finally {
       setHelpfulBusyId(null);
     }
@@ -205,10 +207,10 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
         <div>
           <h2 className="text-xl md:text-2xl font-extrabold app-text-main flex items-center gap-2 tracking-tight">
             <FaStar className="w-5 h-5 text-amber-400" />
-            <span>Đánh giá & nhận xét</span>
+            <span>{t("Đánh giá & nhận xét")}</span>
           </h2>
           <p className="text-xs sm:text-sm app-text-muted mt-0.5">
-            Bạn có thể đánh giá sau khi đã check-in và suất tham dự kết thúc.
+            {t("Bạn có thể đánh giá sau khi đã check-in và suất tham dự kết thúc.")}
           </p>
         </div>
 
@@ -220,7 +222,7 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
             >
               <FaStar className="w-3.5 h-3.5" />
-              <span>Viết đánh giá</span>
+              <span>{t("Viết đánh giá")}</span>
             </button>
           )}
           {canEditExisting && (
@@ -230,7 +232,7 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-blue-500/40 bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 text-xs sm:text-sm font-bold cursor-pointer"
             >
               <FiEdit2 className="w-3.5 h-3.5" />
-              <span>Chỉnh sửa đánh giá của bạn</span>
+              <span>{t("Chỉnh sửa đánh giá của bạn")}</span>
             </button>
           )}
         </div>
@@ -239,9 +241,9 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
       {compactEmpty ? (
         <div className="rounded-2xl border app-border app-bg-card px-5 py-4 flex items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-bold app-text-main">Chưa có đánh giá</p>
+            <p className="text-sm font-bold app-text-main">{t("Chưa có đánh giá")}</p>
             <p className="text-xs app-text-muted mt-0.5">
-              Đánh giá từ người tham dự sẽ hiển thị sau khi sự kiện hoặc suất diễn kết thúc.
+              {t("Đánh giá từ người tham dự sẽ hiển thị sau khi sự kiện hoặc suất diễn kết thúc.")}
             </p>
           </div>
         </div>
@@ -270,7 +272,7 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
                     : "app-border app-text-sub hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
-                Tất cả
+                {t("Tất cả")}
               </button>
               {[5, 4, 3, 2, 1].map((star) => (
                 <button
@@ -302,12 +304,12 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
                 }`}
               >
                 <FiCamera className="w-3.5 h-3.5" />
-                <span>Có hình ảnh</span>
+                <span>{t("Có hình ảnh")}</span>
               </button>
             </div>
 
             <select
-              aria-label="Sắp xếp đánh giá"
+              aria-label={t("Sắp xếp đánh giá")}
               value={sortBy}
               onChange={(e) => {
                 setSortBy(e.target.value as SortOption);
@@ -315,10 +317,10 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
               }}
               className="rounded-xl border app-border app-bg-card px-3 py-1.5 text-xs font-bold app-text-main focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
             >
-              <option value="newest">Mới nhất</option>
-              <option value="helpful">Hữu ích nhất</option>
-              <option value="highest">Sao cao nhất</option>
-              <option value="lowest">Sao thấp nhất</option>
+              <option value="newest">{t("Mới nhất")}</option>
+              <option value="helpful">{t("Hữu ích nhất")}</option>
+              <option value="highest">{t("Sao cao nhất")}</option>
+              <option value="lowest">{t("Sao thấp nhất")}</option>
             </select>
           </div>
 
@@ -327,20 +329,20 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
               role="status"
               className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted"
             >
-              Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+              {t("Nội dung được liên kết đã bị xóa hoặc bị ẩn.")}
             </div>
           ) : reviewHighlight.notFound && (
             <div
               role="status"
               className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted"
             >
-              Đánh giá được liên kết hiện không hiển thị ở trang này hoặc đã bị ẩn/xóa.
+              {t("Đánh giá được liên kết hiện không hiển thị ở trang này hoặc đã bị ẩn/xóa.")}
             </div>
           )}
 
           {loading ? (
             <div className="rounded-2xl border app-border app-bg-card p-8 text-center text-xs app-text-muted">
-              Đang tải đánh giá...
+              {t("Đang tải đánh giá...")}
             </div>
           ) : error ? (
             <div className="rounded-2xl border border-rose-300 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/30 p-5 text-center space-y-2">
@@ -350,12 +352,12 @@ export const EventReviewsSection: React.FC<EventReviewsSectionProps> = ({ event,
                 onClick={() => void loadData()}
                 className="px-3.5 py-1.5 rounded-xl border border-rose-400 text-xs font-bold text-rose-700 dark:text-rose-300 cursor-pointer"
               >
-                Thử lại
+                {t("Thử lại")}
               </button>
             </div>
           ) : reviews.length === 0 ? (
             <div className="rounded-2xl border app-border app-bg-card p-6 text-center text-xs sm:text-sm app-text-muted">
-              Không có đánh giá nào khớp bộ lọc hiện tại.
+              {t("Không có đánh giá nào khớp bộ lọc hiện tại.")}
             </div>
           ) : (
             <div className="space-y-4">

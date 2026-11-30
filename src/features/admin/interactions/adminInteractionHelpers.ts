@@ -62,3 +62,10 @@ export const REPORT_REASON_LABELS: Record<string, string> = {
   IRRELEVANT: "Không liên quan",
   OTHER: "Lý do khác",
 };
+
+export const MODERATION_ACTION_LABELS: Record<string, string> = {
+  HIDE: "Ẩn nội dung",
+  RESTORE: "Khôi phục nội dung",
+  REPORT_RESOLVE: "Xử lý báo cáo",
+  REPORT_DISMISS: "Bác bỏ báo cáo",
+};

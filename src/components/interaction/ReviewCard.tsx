@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -33,6 +34,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
   highlighted = false,
   highlightedReplyId = null,
 }) => {
+  const { t, i18n } = useTranslation();
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const mediaList = Array.isArray(review.media)
     ? review.media.filter((m) => Boolean(m.url || m.objectKey))
@@ -81,18 +83,18 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-bold text-sm app-text-main truncate">
-                {review.reviewerName || "Khách hàng HaloTicket"}
+                {review.reviewerName || t("Khách hàng HaloTicket")}
               </span>
               {review.attendanceVerified && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900">
                   <FiCheckCircle className="w-3 h-3 shrink-0" />
-                  Đã tham gia sự kiện
+                  {t("Đã tham gia sự kiện")}
                 </span>
               )}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs app-text-muted">
               <StarRating value={review.rating} size="sm" />
-              <span>{formatInteractionDate(review.createdAt)}</span>
+              <span>{formatInteractionDate(review.createdAt, i18n?.language)}</span>
             </div>
           </div>
         </div>
@@ -102,7 +104,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
             to={PATHS.EVENT_DETAIL(review.eventId)}
             className="text-xs font-semibold px-3 py-1 rounded-full border app-border bg-slate-50 dark:bg-slate-800/70 app-text-sub hover:text-blue-600 dark:hover:text-blue-400 transition-colors max-w-full truncate"
           >
-            Sự kiện: {review.eventTitle}
+            {t("Sự kiện:")}{" "}{review.eventTitle}
           </Link>
         )}
       </div>
@@ -123,9 +125,9 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
                 type="button"
                 onClick={() => setLightboxIdx(idx)}
                 className="w-20 h-20 rounded-xl overflow-hidden border app-border hover:opacity-90 transition-opacity cursor-pointer bg-slate-100 dark:bg-slate-800"
-                aria-label={`Xem ảnh đánh giá ${idx + 1}`}
+                aria-label={t("Xem ảnh đánh giá {{number}}", { number: idx + 1 })}
               >
-                <img src={src} alt={`Ảnh đánh giá ${idx + 1}`} className="w-full h-full object-cover" />
+                <img src={src} alt={t("Ảnh đánh giá {{number}}", { number: idx + 1 })} className="w-full h-full object-cover" />
               </button>
             );
           })}
@@ -144,7 +146,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
           }`}
         >
           <FiThumbsUp className="w-3.5 h-3.5" />
-          <span>Hữu ích</span>
+          <span>{t("Hữu ích")}</span>
           <span className="tabular-nums">({review.helpfulCount})</span>
         </button>
 
@@ -155,7 +157,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
             className="inline-flex items-center gap-1 text-xs font-semibold app-text-muted hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
           >
             <FiFlag className="w-3.5 h-3.5" />
-            <span>Báo cáo</span>
+            <span>{t("Báo cáo")}</span>
           </button>
         )}
       </div>
@@ -183,17 +185,17 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
               {reply.organizerVerified && (
                 <FiCheckCircle
                   className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
-                  title="Ban tổ chức đã xác minh"
+                  title={t("Ban tổ chức đã xác minh")}
                 />
               )}
               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300">
-                Phản hồi chính thức từ Ban tổ chức
+                {t("Phản hồi chính thức từ Ban tổ chức")}
               </span>
             </div>
 
             <div className="flex items-center gap-3">
               <span className="text-[11px] app-text-muted">
-                {formatInteractionDate(reply.createdAt)}
+                {formatInteractionDate(reply.createdAt, i18n?.language)}
               </span>
               {onReport && (
                 <button
@@ -202,7 +204,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
                   className="inline-flex items-center gap-1 text-[11px] font-semibold app-text-muted hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
                 >
                   <FiFlag className="w-3 h-3" />
-                  <span>Báo cáo</span>
+                  <span>{t("Báo cáo")}</span>
                 </button>
               )}
             </div>
@@ -220,19 +222,19 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs" />
           <Dialog.Content className="fixed inset-4 z-50 flex items-center justify-center focus:outline-none">
-            <Dialog.Title className="sr-only">Xem ảnh đánh giá</Dialog.Title>
-            <Dialog.Description className="sr-only">Ảnh đính kèm đánh giá</Dialog.Description>
+            <Dialog.Title className="sr-only">{t("Xem ảnh đánh giá")}</Dialog.Title>
+            <Dialog.Description className="sr-only">{t("Ảnh đính kèm đánh giá")}</Dialog.Description>
             {lightboxIdx !== null && mediaList[lightboxIdx] && (
               <div className="relative max-w-4xl max-h-[88vh] flex items-center justify-center">
                 <img
                   src={mediaList[lightboxIdx].url || mediaList[lightboxIdx].objectKey}
-                  alt={`Ảnh ${lightboxIdx + 1}`}
+                  alt={t("Ảnh {{number}}", { number: lightboxIdx + 1 })}
                   className="max-h-[82vh] max-w-full rounded-2xl object-contain shadow-2xl"
                 />
                 <button
                   type="button"
                   onClick={() => setLightboxIdx(null)}
-                  aria-label="Đóng"
+                  aria-label={t("Đóng")}
                   className="absolute -top-3 -right-3 w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-lg hover:bg-slate-800 cursor-pointer"
                 >
                   <FiX className="w-5 h-5" />
@@ -244,7 +246,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
                       onClick={() =>
                         setLightboxIdx((lightboxIdx - 1 + mediaList.length) % mediaList.length)
                       }
-                      aria-label="Ảnh trước"
+                      aria-label={t("Ảnh trước")}
                       className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/75 text-white flex items-center justify-center hover:bg-slate-900 cursor-pointer"
                     >
                       <FiChevronLeft className="w-5 h-5" />
@@ -252,7 +254,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
                     <button
                       type="button"
                       onClick={() => setLightboxIdx((lightboxIdx + 1) % mediaList.length)}
-                      aria-label="Ảnh tiếp theo"
+                      aria-label={t("Ảnh tiếp theo")}
                       className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/75 text-white flex items-center justify-center hover:bg-slate-900 cursor-pointer"
                     >
                       <FiChevronRight className="w-5 h-5" />

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -14,7 +15,9 @@ import { StarRating, formatInteractionDate } from "@/components/interaction";
 import type { AdminInteractionDetail } from "@/types/interaction";
 import {
   INTERACTION_STATUS_BADGE,
+  MODERATION_ACTION_LABELS,
   REPORT_REASON_LABELS,
+  REPORT_STATUS_BADGE,
   REPORT_TARGET_LABELS,
 } from "./adminInteractionHelpers";
 
@@ -33,6 +36,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
   onClose,
   onModerated,
 }) => {
+  const { t, i18n } = useTranslation();
   const [detail, setDetail] = useState<AdminInteractionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -47,11 +51,11 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
       const res = await interactionApi.adminGetInteractionDetail(targetType, targetId);
       setDetail(res);
     } catch (err) {
-      setLoadError(getInteractionErrorMessage(err, "Không thể tải chi tiết nội dung."));
+      setLoadError(getInteractionErrorMessage(err, t("Không thể tải chi tiết nội dung.")));
     } finally {
       setLoading(false);
     }
-  }, [targetId, targetType]);
+  }, [t, targetId, targetType]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadDetail());
@@ -60,7 +64,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
   const validateReason = (): string | null => {
     const trimmed = reason.trim();
     if (!trimmed) {
-      setFormError("Vui lòng nhập lý do kiểm duyệt bắt buộc để ghi audit log.");
+      setFormError(t("Vui lòng nhập lý do kiểm duyệt bắt buộc để ghi audit log."));
       return null;
     }
     setFormError(null);
@@ -80,12 +84,12 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
       setReason("");
       toast.success(
         action === "HIDE"
-          ? "Đã ẩn nội dung vi phạm và ghi nhật ký kiểm duyệt."
-          : "Đã khôi phục nội dung công khai và ghi nhật ký kiểm duyệt.",
+          ? t("Đã ẩn nội dung vi phạm và ghi nhật ký kiểm duyệt.")
+          : t("Đã khôi phục nội dung công khai và ghi nhật ký kiểm duyệt."),
       );
       onModerated();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Thao tác kiểm duyệt thất bại."));
+      toast.error(getInteractionErrorMessage(err, t("Thao tác kiểm duyệt thất bại.")));
     } finally {
       setBusy(false);
     }
@@ -105,13 +109,13 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
       setReason("");
       toast.success(
         action === "HIDE_CONTENT"
-          ? "Đã ẩn nội dung và xử lý báo cáo vi phạm."
-          : "Đã bác bỏ báo cáo vi phạm.",
+          ? t("Đã ẩn nội dung và xử lý báo cáo vi phạm.")
+          : t("Đã bác bỏ báo cáo vi phạm."),
       );
       await loadDetail();
       onModerated();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể xử lý báo cáo."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể xử lý báo cáo.")));
     } finally {
       setBusy(false);
     }
@@ -135,17 +139,17 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
               </div>
               <div>
                 <Dialog.Title className="text-lg font-extrabold app-text-main">
-                  Kiểm duyệt {REPORT_TARGET_LABELS[targetType] || targetType}
+                  {t("Kiểm duyệt")}{" "}{t(REPORT_TARGET_LABELS[targetType] || targetType)}
                 </Dialog.Title>
                 <Dialog.Description className="text-xs app-text-muted">
-                  Mã đối tượng: {targetId}
+                  {t("Mã đối tượng:")}{" "}{targetId}
                 </Dialog.Description>
               </div>
             </div>
             <Dialog.Close asChild>
               <button
                 type="button"
-                aria-label="Đóng ngăn kiểm duyệt"
+                aria-label={t("Đóng ngăn kiểm duyệt")}
                 className="p-2 rounded-xl app-text-muted hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <FiX className="w-5 h-5" />
@@ -155,7 +159,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
 
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
             {loading ? (
-              <p className="text-center text-sm app-text-muted py-12">Đang tải chi tiết...</p>
+              <p className="text-center text-sm app-text-muted py-12">{t("Đang tải chi tiết...")}</p>
             ) : loadError || !detail ? (
               <div className="rounded-xl border border-rose-300 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/30 p-6 text-center space-y-2">
                 <p className="text-sm text-rose-700 dark:text-rose-300">{loadError}</p>
@@ -164,7 +168,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                   onClick={() => void loadDetail()}
                   className="px-4 py-1.5 rounded-xl border border-rose-400 text-xs font-bold cursor-pointer"
                 >
-                  Thử lại
+                  {t("Thử lại")}
                 </button>
               </div>
             ) : (
@@ -176,34 +180,34 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusBadge.className}`}
                       >
-                        {statusBadge.label}
+                        {t(statusBadge.label)}
                       </span>
                       {detail.attendanceVerified && (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                           <FiCheckCircle className="w-3.5 h-3.5" />
-                          Đã check-in
+                          {t("Đã check-in")}
                         </span>
                       )}
                     </div>
                     <span className="text-xs app-text-muted">
-                      {formatInteractionDate(detail.createdAt)}
+                      {formatInteractionDate(detail.createdAt, i18n?.language)}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs app-text-sub">
                     <div>
-                      <span className="font-bold">Tác giả: </span>
+                      <span className="font-bold">{t("Tác giả:")}{" "}</span>
                       <span>{detail.authorName || detail.authorId || "—"}</span>
                     </div>
                     {detail.eventTitle && (
                       <div>
-                        <span className="font-bold">Sự kiện: </span>
+                        <span className="font-bold">{t("Sự kiện:")}{" "}</span>
                         <span>{detail.eventTitle}</span>
                       </div>
                     )}
                     {detail.organizerName && (
                       <div>
-                        <span className="font-bold">Ban tổ chức: </span>
+                        <span className="font-bold">{t("Ban tổ chức:")}{" "}</span>
                         <span>{detail.organizerName}</span>
                       </div>
                     )}
@@ -217,14 +221,14 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                   )}
 
                   <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border app-border p-3.5 text-sm app-text-main leading-relaxed whitespace-pre-line">
-                    {detail.content || "Không có nội dung văn bản."}
+                    {detail.content || t("Không có nội dung văn bản.")}
                   </div>
 
                   {detail.hiddenReason && (
                     <div className="rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
                       <FiAlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                       <div>
-                        <span className="font-bold">Lý do đang ẩn: </span>
+                        <span className="font-bold">{t("Lý do đang ẩn:")}{" "}</span>
                         <span>{detail.hiddenReason}</span>
                       </div>
                     </div>
@@ -236,7 +240,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                         <img
                           key={`${m.objectKey}-${idx}`}
                           src={m.url || m.objectKey}
-                          alt={`Ảnh ${idx + 1}`}
+                          alt={t("Ảnh {{number}}", { number: idx + 1 })}
                           className="w-20 h-20 rounded-xl object-cover border app-border"
                         />
                       ))}
@@ -246,7 +250,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                   {detail.reply && (
                     <div className="rounded-xl border-l-4 border-l-blue-600 border app-border bg-blue-50/40 dark:bg-blue-950/20 p-3 text-xs space-y-1">
                       <p className="font-bold app-text-main">
-                        Phản hồi chính thức từ {detail.reply.organizerName} ({detail.reply.status})
+                        {t("Phản hồi chính thức từ")}{" "}{detail.reply.organizerName} ({detail.reply.status})
                       </p>
                       <p className="app-text-sub whitespace-pre-line">{detail.reply.content}</p>
                     </div>
@@ -257,10 +261,10 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                 {detail.status !== "DELETED" && (
                   <div className="rounded-2xl border app-border p-4 space-y-3 bg-slate-50/50 dark:bg-slate-800/30">
                     <h3 className="text-sm font-extrabold app-text-main">
-                      Hành động kiểm duyệt (bắt buộc nhập lý do)
+                      {t("Hành động kiểm duyệt (bắt buộc nhập lý do)")}
                     </h3>
                     <textarea
-                      aria-label="Lý do kiểm duyệt"
+                      aria-label={t("Lý do kiểm duyệt")}
                       value={reason}
                       onChange={(e) => {
                         setReason(e.target.value);
@@ -268,7 +272,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                       }}
                       rows={3}
                       maxLength={1000}
-                      placeholder="Nhập lý do ẩn, khôi phục hoặc xử lý báo cáo (lưu vào audit log)..."
+                      placeholder={t("Nhập lý do ẩn, khôi phục hoặc xử lý báo cáo (lưu vào audit log)...")}
                       className="w-full rounded-xl border app-border app-bg-card px-3.5 py-2.5 text-sm app-text-main focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     {formError && (
@@ -287,7 +291,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                           >
                             <FiEyeOff className="w-3.5 h-3.5" />
-                            <span>Ẩn nội dung & Xử lý báo cáo</span>
+                            <span>{t("Ẩn nội dung & Xử lý báo cáo")}</span>
                           </button>
                           <button
                             type="button"
@@ -295,7 +299,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                             onClick={() => void handleResolveReport("DISMISS")}
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border app-border app-bg-card hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold app-text-main cursor-pointer"
                           >
-                            <span>Bác bỏ báo cáo</span>
+                            <span>{t("Bác bỏ báo cáo")}</span>
                           </button>
                         </>
                       )}
@@ -308,7 +312,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                         >
                           <FiEyeOff className="w-3.5 h-3.5" />
-                          <span>Ẩn nội dung</span>
+                          <span>{t("Ẩn nội dung")}</span>
                         </button>
                       )}
 
@@ -320,7 +324,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                         >
                           <FiEye className="w-3.5 h-3.5" />
-                          <span>Khôi phục công khai</span>
+                          <span>{t("Khôi phục công khai")}</span>
                         </button>
                       )}
                     </div>
@@ -331,7 +335,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                 {Array.isArray(detail.reports) && detail.reports.length > 0 && (
                   <div className="space-y-2.5">
                     <h3 className="text-sm font-extrabold app-text-main">
-                      Danh sách báo cáo ({detail.reports.length})
+                      {t("Danh sách báo cáo (")}{detail.reports.length})
                     </h3>
                     <div className="space-y-2">
                       {detail.reports.map((rep) => (
@@ -341,9 +345,9 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-bold app-text-main">
-                              {REPORT_REASON_LABELS[rep.reason] || rep.reason} · {rep.reporterName}
+                              {t(REPORT_REASON_LABELS[rep.reason] || rep.reason)} · {rep.reporterName}
                             </span>
-                            <span className="font-semibold app-text-muted">{rep.status}</span>
+                            <span className="font-semibold app-text-muted">{t(REPORT_STATUS_BADGE[rep.status]?.label || rep.status)}</span>
                           </div>
                           {rep.description && <p className="app-text-sub">{rep.description}</p>}
                         </div>
@@ -356,7 +360,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                 {Array.isArray(detail.revisions) && detail.revisions.length > 0 && (
                   <div className="space-y-2.5">
                     <h3 className="text-sm font-extrabold app-text-main">
-                      Lịch sử chỉnh sửa ({detail.revisions.length})
+                      {t("Lịch sử chỉnh sửa (")}{detail.revisions.length})
                     </h3>
                     <div className="space-y-2">
                       {detail.revisions.map((rev) => (
@@ -366,14 +370,14 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-bold app-text-main">
-                              Phiên bản v{rev.version} · {rev.rating}★
+                              {t("Phiên bản v")}{rev.version} · {rev.rating}★
                             </span>
                             <span className="app-text-muted">
-                              {formatInteractionDate(rev.createdAt)}
+                              {formatInteractionDate(rev.createdAt, i18n?.language)}
                             </span>
                           </div>
                           <p className="app-text-sub whitespace-pre-line">
-                            {rev.content || "Không có nội dung văn bản."}
+                            {rev.content || t("Không có nội dung văn bản.")}
                           </p>
                         </div>
                       ))}
@@ -384,10 +388,10 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                 {/* Moderation Audit Logs */}
                 <div className="space-y-2.5">
                   <h3 className="text-sm font-extrabold app-text-main">
-                    Nhật ký kiểm duyệt ({detail.auditLogs?.length ?? 0})
+                    {t("Nhật ký kiểm duyệt (")}{detail.auditLogs?.length ?? 0})
                   </h3>
                   {!detail.auditLogs || detail.auditLogs.length === 0 ? (
-                    <p className="text-xs app-text-muted">Chưa có thao tác kiểm duyệt nào.</p>
+                    <p className="text-xs app-text-muted">{t("Chưa có thao tác kiểm duyệt nào.")}</p>
                   ) : (
                     <div className="space-y-2">
                       {detail.auditLogs.map((log) => (
@@ -397,13 +401,13 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-bold app-text-main">
-                              {log.action} ({log.previousStatus || "—"} → {log.newStatus || "—"})
+                              {t(MODERATION_ACTION_LABELS[log.action] || log.action)} ({t(INTERACTION_STATUS_BADGE[log.previousStatus || ""]?.label || log.previousStatus || "—")} → {t(INTERACTION_STATUS_BADGE[log.newStatus || ""]?.label || log.newStatus || "—")})
                             </span>
                             <span className="app-text-muted">
-                              {formatInteractionDate(log.createdAt)}
+                              {formatInteractionDate(log.createdAt, i18n?.language)}
                             </span>
                           </div>
-                          {log.reason && <p className="app-text-sub">Lý do: {log.reason}</p>}
+                          {log.reason && <p className="app-text-sub">{t("Lý do:")}{" "}{log.reason}</p>}
                           <p className="text-[11px] app-text-muted">Actor: {log.actorId}</p>
                         </div>
                       ))}

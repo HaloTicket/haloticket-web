@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { FiFlag, FiX } from "react-icons/fi";
@@ -23,6 +24,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   onClose,
   onReported,
 }) => {
+  const { t } = useTranslation();
   const [reason, setReason] = useState<ReportReason>("SPAM");
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -42,13 +44,13 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         reason,
         description: description.trim() || undefined,
       });
-      toast.success("Đã gửi báo cáo vi phạm để quản trị viên xem xét.");
+      toast.success(t("Đã gửi báo cáo vi phạm để quản trị viên xem xét."));
       setDescription("");
       setReason("SPAM");
       onReported?.();
       onClose();
     } catch (err) {
-      const msg = getInteractionErrorMessage(err, "Không thể gửi báo cáo lúc này.");
+      const msg = getInteractionErrorMessage(err, t("Không thể gửi báo cáo lúc này."));
       setError(msg);
       toast.error(msg);
     } finally {
@@ -69,17 +71,17 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               </div>
               <div>
                 <Dialog.Title className="text-base font-extrabold app-text-main">
-                  Báo cáo vi phạm
+                  {t("Báo cáo vi phạm")}
                 </Dialog.Title>
                 <Dialog.Description className="text-xs app-text-muted">
-                  Chọn lý do phù hợp để đội ngũ HaloTicket kiểm duyệt.
+                  {t("Chọn lý do phù hợp để đội ngũ HaloTicket kiểm duyệt.")}
                 </Dialog.Description>
               </div>
             </div>
             <Dialog.Close asChild>
               <button
                 type="button"
-                aria-label="Đóng"
+                aria-label={t("Đóng")}
                 className="p-1.5 rounded-lg app-text-muted hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <FiX className="w-4 h-4" />
@@ -112,21 +114,21 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                     onChange={() => setReason(opt.value)}
                     className="accent-blue-600"
                   />
-                  <span>{opt.label}</span>
+                  <span>{t(opt.label)}</span>
                 </label>
               ))}
             </div>
 
             <div>
               <label className="block text-xs font-bold app-text-sub mb-1.5">
-                Mô tả chi tiết (không bắt buộc)
+                {t("Mô tả chi tiết (không bắt buộc)")}
               </label>
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 maxLength={1000}
                 rows={3}
-                placeholder="Cung cấp thêm thông tin giúp quản trị viên xử lý chính xác hơn..."
+                placeholder={t("Cung cấp thêm thông tin giúp quản trị viên xử lý chính xác hơn...")}
                 className="w-full rounded-xl border app-border app-bg-page px-3 py-2 text-xs sm:text-sm app-text-main focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -143,14 +145,14 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 onClick={onClose}
                 className="px-4 py-2 rounded-xl border app-border text-xs sm:text-sm font-bold app-text-sub hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
-                Hủy
+                {t("Hủy")}
               </button>
               <button
                 type="submit"
                 disabled={submitting}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold cursor-pointer"
               >
-                {submitting ? "Đang gửi..." : "Gửi báo cáo"}
+                {submitting ? t("Đang gửi...") : t("Gửi báo cáo")}
               </button>
             </div>
           </form>

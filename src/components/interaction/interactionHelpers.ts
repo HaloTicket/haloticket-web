@@ -28,11 +28,11 @@ export const REPORT_REASON_OPTIONS: Array<{ value: ReportReason; label: string }
   { value: "OTHER", label: "Lý do khác" },
 ];
 
-export function formatInteractionDate(value?: string | null): string {
+export function formatInteractionDate(value?: string | null, language?: string): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("vi-VN", {
+  return new Intl.DateTimeFormat(language === "en" ? "en-US" : "vi-VN", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

@@ -7,6 +7,7 @@ import { StarRating } from "@/components/interaction/StarRating";
 import type { ServerNotificationPagination } from "@/hooks/useServerNotificationPage";
 import { PATHS } from "@/routes/paths";
 import type { NotificationInboxCategory, NotificationItem } from "@/types";
+import { notificationCopy } from "@/utils/notificationCopy";
 import { parseNotificationVariables, type NotificationRole } from "@/utils/notificationTarget";
 import type { NotificationTargetResolution } from "@/utils/notificationTargetResolver";
 import { notificationPriorities } from "./notificationPriority";
@@ -214,11 +215,12 @@ export function NotificationInbox({
       const needle = query.trim().toLowerCase();
       if (!compact && needle) {
         const orgName = organizerDisplayName(item) ?? "";
-        return `${item.title} ${item.message} ${item.eventTitle ?? ""} ${orgName}`.toLowerCase().includes(needle);
+        const { title, message } = notificationCopy(item, locale);
+        return `${title} ${message} ${item.title} ${item.message} ${item.eventTitle ?? ""} ${orgName}`.toLowerCase().includes(needle);
       }
       return true;
     });
-  }, [notifications, filter, categoryFilter, organizerFilter, query, compact, serverPagination]);
+  }, [notifications, filter, categoryFilter, organizerFilter, query, compact, serverPagination, locale]);
 
   const canDelete = (item: NotificationItem) => Boolean(onDelete) && item.userId !== "ADMIN" && !item.id.startsWith("notif-");
 
@@ -297,7 +299,7 @@ export function NotificationInbox({
 
   const menuFor = (item: NotificationItem) => (
     <NotificationActionMenu
-      title={item.title}
+      title={notificationCopy(item, locale).title}
       disabled={markingAll || pendingIds?.has(item.id)}
       onMarkRead={isUnread(item) && onMarkAsRead ? () => void onMarkAsRead(item.id) : undefined}
       onMarkUnread={!isUnread(item) && onMarkAsUnread ? () => void onMarkAsUnread(item.id) : undefined}
@@ -307,6 +309,7 @@ export function NotificationInbox({
 
   const row = (item: NotificationItem) => {
     const { Icon, tone } = itemVisual(item);
+    const { title, message } = notificationCopy(item, locale);
     const date = validDate(item);
     const unread = isUnread(item);
     const isSelected = !compact && selectedId === item.id;
@@ -314,7 +317,7 @@ export function NotificationInbox({
       <div
         key={item.id}
         role="group"
-        aria-label={item.title}
+        aria-label={title}
         data-notification-row={isSelected || unread ? "highlighted" : ""}
         data-unread={unread || undefined}
         className={`flex min-w-0 items-start gap-1 ${compact
@@ -335,8 +338,8 @@ export function NotificationInbox({
           )}
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             {compact && <span className="flex items-center gap-1.5 text-xs font-semibold text-blue-800 dark:text-blue-200"><SourceGlyph item={item} /><span className="truncate">{sourceText(item, label)}</span></span>}
-            <span data-notification-title="" className={`wrap-anywhere leading-tight app-text-main ${compact ? "text-[13px]" : "text-sm"} ${unread || isSelected ? "font-bold" : "font-semibold"}`}>{item.title}</span>
-            <span data-notification-description="" className={`line-clamp-2 leading-snug app-text-muted ${compact ? "text-[12px]" : "text-[13px]"}`}>{item.message}</span>
+            <span data-notification-title="" className={`wrap-anywhere leading-tight app-text-main ${compact ? "text-[13px]" : "text-sm"} ${unread || isSelected ? "font-bold" : "font-semibold"}`}>{title}</span>
+            <span data-notification-description="" className={`line-clamp-2 leading-snug app-text-muted ${compact ? "text-[12px]" : "text-[13px]"}`}>{message}</span>
             {(compact ? hasContextBadges(item) : true) && (
               <span className="mt-1 flex flex-wrap items-center gap-1.5">
                 {groupedBadge(item)}
@@ -404,6 +407,7 @@ export function NotificationInbox({
         : null;
 
   if (compact) {
+    const copy = compactSelected ? notificationCopy(compactSelected, locale) : null;
     const today = visible.filter(isToday);
     const earlier = visible.filter((item) => !isToday(item));
     const heading = (text: string) => <h3 data-notification-group="" className="sticky top-0 z-10 mt-1 rounded-lg bg-slate-100 px-3 py-1.5 text-[12px] font-bold app-text-main dark:bg-slate-800">{text}</h3>;
@@ -414,13 +418,13 @@ export function NotificationInbox({
           {markAll}
         </div>
         <div data-notification-scroll="" className="max-h-[50vh] min-h-[150px] flex-1 overflow-y-auto px-1 pb-2" data-menu-boundary>
-          {compactSelected ? (
+          {compactSelected && copy ? (
             <article key={compactSelected.id} className="notification-enter space-y-2 p-3" aria-label={label("Chi tiết thông báo", "Notification details")}>
               <button type="button" className="min-h-9 text-xs font-semibold app-text-brand" onClick={() => setCompactSelectedId(null)}>&larr; {label("Quay lại", "Back")}</button>
               <p className="flex items-center gap-1.5 text-xs font-semibold text-blue-800 dark:text-blue-200"><SourceGlyph item={compactSelected} />{sourceText(compactSelected, label)}</p>
-              <h3 className="wrap-anywhere text-sm font-bold app-text-main">{compactSelected.title}</h3>
+              <h3 className="wrap-anywhere text-sm font-bold app-text-main">{copy.title}</h3>
               <div className="flex flex-wrap gap-1.5">{groupedBadge(compactSelected)}{priorityBadge(compactSelected)}<InternalBadge item={compactSelected} label={label} /><PromotionBadge item={compactSelected} label={label} /></div>
-              <p className="whitespace-pre-wrap wrap-anywhere text-sm app-text-main">{compactSelected.message}</p>
+              <p className="whitespace-pre-wrap wrap-anywhere text-sm app-text-main">{copy.message}</p>
             </article>
           ) : body ?? <div className="flex flex-col">
             {today.length > 0 && <>{heading(label("Hôm nay", "Today"))}{today.map(row)}</>}
@@ -432,6 +436,7 @@ export function NotificationInbox({
   }
 
   const selectedVisual = selected ? itemVisual(selected) : null;
+  const selectedCopy = selected ? notificationCopy(selected, locale) : null;
   const selectedDate = selected ? validDate(selected) : null;
   const selectedReason = selected ? moderationReasonOf(selected) : null;
   const syncTarget = selected ? getTarget?.(selected) ?? null : null;
@@ -577,7 +582,7 @@ export function NotificationInbox({
         aria-label={label("Chi tiết thông báo", "Notification details")}
         aria-live="polite"
       >
-        {selected && selectedVisual ? (
+        {selected && selectedVisual && selectedCopy ? (
           <>
             <button
               type="button"
@@ -590,7 +595,7 @@ export function NotificationInbox({
             <div className="flex items-start gap-3.5 border-b app-border pb-5 sm:gap-4">
               <span className={`grid size-12 shrink-0 place-items-center rounded-full sm:size-14 ${selectedVisual.tone}`} aria-hidden="true"><selectedVisual.Icon className="size-6" /></span>
               <div className="min-w-0 flex-1">
-                <h2 className="wrap-anywhere text-lg font-extrabold leading-tight tracking-tight app-text-main sm:text-xl xl:text-2xl">{selected.title}</h2>
+                <h2 className="wrap-anywhere text-lg font-extrabold leading-tight tracking-tight app-text-main sm:text-xl xl:text-2xl">{selectedCopy.title}</h2>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] app-text-muted">
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2 py-0.5 font-bold text-blue-800 dark:bg-blue-500/10 dark:text-blue-200">
                     <SourceGlyph item={selected} />{(role === "organizer" && organizerDisplayName(selected)) || sourceText(selected, label)}
@@ -604,7 +609,7 @@ export function NotificationInbox({
               </div>
               {menuFor(selected)}
             </div>
-            <p className="mt-4 whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed app-text-main">{selected.message}</p>
+            <p className="mt-4 whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed app-text-main">{selectedCopy.message}</p>
             {(detailRows.length > 0 || detail?.reviewContent) && (
               <dl className="mt-4 overflow-hidden rounded-xl border app-border bg-slate-50/80 px-3 text-[13px] dark:bg-white/3 sm:px-4">
                 {detailRows.map(({ text, Icon, value }) => (

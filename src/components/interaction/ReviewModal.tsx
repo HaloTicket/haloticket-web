@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { FiCheckCircle, FiImage, FiTrash2, FiX } from "react-icons/fi";
@@ -42,6 +43,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   onClose,
   onSaved,
 }) => {
+  const { t, i18n } = useTranslation();
   const [rating, setRating] = useState<number>(initialReview?.rating ?? 5);
   const [content, setContent] = useState<string>(initialReview?.content ?? "");
   const [media, setMedia] = useState<UploadedPreview[]>(() =>
@@ -62,7 +64,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
     if (!files.length) return;
 
     if (media.length + files.length > MAX_IMAGES) {
-      setError(`Bạn chỉ có thể đính kèm tối đa ${MAX_IMAGES} ảnh.`);
+      setError(t("Bạn chỉ có thể đính kèm tối đa {{max}} ảnh.", { max: MAX_IMAGES }));
       return;
     }
 
@@ -72,17 +74,17 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
       const uploaded: UploadedPreview[] = [];
       for (const file of files) {
         if (!ALLOWED_TYPES.includes(file.type) || file.size > 5 * 1024 * 1024) {
-          throw new Error("Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP dung lượng tối đa 5 MB.");
+          throw new Error(t("Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP dung lượng tối đa 5 MB."));
         }
         const res = await interactionApi.uploadReviewImage(file);
         if (!res?.objectKey) {
-          throw new Error("Không thể tải ảnh lên. Vui lòng thử lại.");
+          throw new Error(t("Không thể tải ảnh lên. Vui lòng thử lại."));
         }
         uploaded.push({ objectKey: res.objectKey, previewUrl: res.url || res.objectKey });
       }
       setMedia((prev) => [...prev, ...uploaded].slice(0, MAX_IMAGES));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Tải ảnh thất bại.";
+      const msg = err instanceof Error ? err.message : t("Tải ảnh thất bại.");
       setError(msg);
       toast.error(msg);
     } finally {
@@ -95,11 +97,11 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
     if (submitLockRef.current || submitting || uploading) return;
 
     if (rating < 1 || rating > 5) {
-      setError("Vui lòng chọn số sao từ 1 đến 5.");
+      setError(t("Vui lòng chọn số sao từ 1 đến 5."));
       return;
     }
     if (content.length > MAX_CONTENT_LENGTH) {
-      setError(`Nội dung tối đa ${MAX_CONTENT_LENGTH} ký tự.`);
+      setError(t("Nội dung tối đa {{max}} ký tự.", { max: MAX_CONTENT_LENGTH }));
       return;
     }
 
@@ -127,13 +129,13 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
             });
       toast.success(
         mode === "edit"
-          ? "Đã cập nhật đánh giá sự kiện."
-          : "Cảm ơn bạn đã gửi đánh giá sự kiện!",
+          ? t("Đã cập nhật đánh giá sự kiện.")
+          : t("Cảm ơn bạn đã gửi đánh giá sự kiện!"),
       );
       onSaved(saved);
       onClose();
     } catch (err) {
-      const msg = getInteractionErrorMessage(err, "Không thể lưu đánh giá. Vui lòng thử lại.");
+      const msg = getInteractionErrorMessage(err, t("Không thể lưu đánh giá. Vui lòng thử lại."));
       setError(msg);
       toast.error(msg);
     } finally {
@@ -150,16 +152,16 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
           <div className="flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-lg font-extrabold app-text-main">
-                {mode === "edit" ? "Chỉnh sửa đánh giá" : "Viết đánh giá sự kiện"}
+                {mode === "edit" ? t("Chỉnh sửa đánh giá") : t("Viết đánh giá sự kiện")}
               </Dialog.Title>
               <Dialog.Description className="text-xs app-text-muted mt-0.5">
-                Chia sẻ trải nghiệm thực tế của bạn về sự kiện đã tham dự.
+                {t("Chia sẻ trải nghiệm thực tế của bạn về sự kiện đã tham dự.")}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
               <button
                 type="button"
-                aria-label="Đóng"
+                aria-label={t("Đóng")}
                 className="p-1.5 rounded-lg app-text-muted hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <FiX className="w-4 h-4" />
@@ -182,13 +184,13 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] app-text-muted">
                 {target.organizerName && <span>{target.organizerName}</span>}
                 {target.attendedAt && (
-                  <span>· Tham dự {formatInteractionDate(target.attendedAt)}</span>
+                  <span>{t("· Tham dự")}{" "}{formatInteractionDate(target.attendedAt, i18n?.language)}</span>
                 )}
               </div>
               {target.attendanceVerified !== false && (
                 <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                   <FiCheckCircle className="w-3 h-3" />
-                  Đã xác thực tham gia sự kiện
+                  {t("Đã xác thực tham gia sự kiện")}
                 </span>
               )}
             </div>
@@ -197,7 +199,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
           <form onSubmit={handleSubmit} className="mt-5 space-y-5">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider app-text-muted mb-2">
-                Mức độ hài lòng của bạn *
+                {t("Mức độ hài lòng của bạn *")}
               </label>
               <StarRating
                 value={rating}
@@ -211,7 +213,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label htmlFor="review-content-input" className="text-xs font-bold app-text-sub">
-                  Nhận xét chi tiết (không bắt buộc)
+                  {t("Nhận xét chi tiết (không bắt buộc)")}
                 </label>
                 <span className="text-[11px] font-mono app-text-muted">
                   {content.length} / {MAX_CONTENT_LENGTH}
@@ -223,7 +225,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 onChange={(e) => setContent(e.target.value)}
                 maxLength={MAX_CONTENT_LENGTH}
                 rows={4}
-                placeholder="Âm thanh, sân khấu, công tác tổ chức hoặc trải nghiệm check-in như thế nào?"
+                placeholder={t("Âm thanh, sân khấu, công tác tổ chức hoặc trải nghiệm check-in như thế nào?")}
                 className="w-full rounded-xl border app-border app-bg-page px-3.5 py-2.5 text-sm app-text-main focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -231,7 +233,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold app-text-sub">
-                  Hình ảnh thực tế ({media.length}/{MAX_IMAGES})
+                  {t("Hình ảnh thực tế (")}{media.length}/{MAX_IMAGES})
                 </span>
                 {media.length < MAX_IMAGES && (
                   <button
@@ -241,7 +243,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border app-border text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-50 cursor-pointer"
                   >
                     <FiImage className="w-3.5 h-3.5" />
-                    <span>{uploading ? "Đang tải..." : "Thêm ảnh"}</span>
+                    <span>{uploading ? t("Đang tải...") : t("Thêm ảnh")}</span>
                   </button>
                 )}
                 <input
@@ -263,7 +265,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                     >
                       <img
                         src={item.previewUrl}
-                        alt={`Ảnh ${idx + 1}`}
+                        alt={t("Ảnh {{number}}", { number: idx + 1 })}
                         className="w-full h-full object-cover"
                       />
                       <button
@@ -271,7 +273,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                         onClick={() =>
                           setMedia((prev) => prev.filter((_, i) => i !== idx))
                         }
-                        aria-label={`Xóa ảnh ${idx + 1}`}
+                        aria-label={t("Xóa ảnh {{number}}", { number: idx + 1 })}
                         className="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-900/80 text-white flex items-center justify-center hover:bg-rose-600 cursor-pointer"
                       >
                         <FiTrash2 className="w-3 h-3" />
@@ -297,7 +299,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 onClick={onClose}
                 className="px-4 py-2.5 rounded-xl border app-border text-xs sm:text-sm font-bold app-text-sub hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
-                Hủy
+                {t("Hủy")}
               </button>
               <button
                 type="submit"
@@ -305,10 +307,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                 className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-sm cursor-pointer"
               >
                 {submitting
-                  ? "Đang gửi..."
+                  ? t("Đang gửi...")
                   : mode === "edit"
-                  ? "Lưu thay đổi"
-                  : "Gửi đánh giá"}
+                  ? t("Lưu thay đổi")
+                  : t("Gửi đánh giá")}
               </button>
             </div>
           </form>

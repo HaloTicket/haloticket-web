@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useOutletContext } from "react-router-dom";
 import { FiShield } from "react-icons/fi";
@@ -26,6 +27,7 @@ type ReportStatusFilter = (typeof reportStatuses)[number]["value"];
 type ReportTargetFilter = "" | "REVIEW" | "REVIEW_REPLY" | "COMMENT";
 
 export const AdminInteractionReportsPage: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const outlet = useOutletContext<AdminInteractionsOutletContext | null>();
   const summary = outlet?.summary ?? null;
 
@@ -122,11 +124,11 @@ export const AdminInteractionReportsPage: React.FC = () => {
       }
     } catch (err) {
       if (requestId !== latestRequest.current) return;
-      setError(getInteractionErrorMessage(err, "Không thể tải danh sách báo cáo."));
+      setError(getInteractionErrorMessage(err, t("Không thể tải danh sách báo cáo.")));
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [dateFrom, dateTo, keyword, page, pageSize, paramKey, paramReportId, paramTargetId, paramTargetType, sortDirection, statusFilter, targetFilter]);
+  }, [t, dateFrom, dateTo, keyword, page, pageSize, paramKey, paramReportId, paramTargetId, paramTargetType, sortDirection, statusFilter, targetFilter]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadReports());
@@ -143,7 +145,7 @@ export const AdminInteractionReportsPage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <BlogFilterPanel onClear={resetFilters} dateLabel="Ngày gửi báo cáo"
+      <BlogFilterPanel onClear={resetFilters} dateLabel={t("Ngày gửi báo cáo")}
         onApply={(filters) => {
           setTargetFilter(String(filters.get("targetType") ?? "") as ReportTargetFilter);
           setKeyword(String(filters.get("keyword") ?? "").trim());
@@ -152,46 +154,46 @@ export const AdminInteractionReportsPage: React.FC = () => {
           setPage(0);
         }}
         chips={
-          <FilterChipGroup label="Trạng thái báo cáo" value={statusFilter}
+          <FilterChipGroup label={t("Trạng thái báo cáo")} value={statusFilter}
             onChange={(value) => { setStatusFilter(value); setPage(0); }}
             options={reportStatuses.map((option) => ({
-              ...option, count: option.value === "PENDING" ? summary?.pendingReports : undefined,
+              ...option, label: t(option.label), count: option.value === "PENDING" ? summary?.pendingReports : undefined,
             }))}
           />
         }
       >
-        <BlogFilterSearch label="Tìm theo nội dung báo cáo, người báo cáo..." />
-        <BlogFilterSelect label="Loại nội dung" aria-label="Lọc loại nội dung bị báo cáo" name="targetType">
-          <option value="">Tất cả</option>
-          <option value="REVIEW">Đánh giá</option>
-          <option value="REVIEW_REPLY">Phản hồi BTC</option>
-          <option value="COMMENT">Bình luận / Hỏi đáp</option>
+        <BlogFilterSearch label={t("Tìm theo nội dung báo cáo, người báo cáo...")} />
+        <BlogFilterSelect label={t("Loại nội dung")} aria-label={t("Lọc loại nội dung bị báo cáo")} name="targetType">
+          <option value="">{t("Tất cả")}</option>
+          <option value="REVIEW">{t("Đánh giá")}</option>
+          <option value="REVIEW_REPLY">{t("Phản hồi BTC")}</option>
+          <option value="COMMENT">{t("Bình luận / Hỏi đáp")}</option>
         </BlogFilterSelect>
-        <BlogFilterSelect label="Trạng thái" aria-label="Lọc trạng thái báo cáo" name="status" value={statusFilter}
+        <BlogFilterSelect label={t("Trạng thái")} aria-label={t("Lọc trạng thái báo cáo")} name="status" value={statusFilter}
           onChange={(event) => { setStatusFilter(event.target.value as ReportStatusFilter); setPage(0); }}>
-          {reportStatuses.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          {reportStatuses.map(({ value, label }) => <option key={value} value={value}>{t(label)}</option>)}
         </BlogFilterSelect>
       </BlogFilterPanel>
 
       {reportHighlight.notFound && !(paramTargetType && paramTargetId) && (
         <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
-          Báo cáo được liên kết hiện không nằm trong trang này hoặc đã được xử lý.
+          {t("Báo cáo được liên kết hiện không nằm trong trang này hoặc đã được xử lý.")}
         </div>
       )}
 
       <InteractionTable
-        label="Báo cáo vi phạm"
-        columns={["Loại nội dung", "Nội dung bị báo cáo", "Lý do", "Người báo cáo", "Trạng thái", "Ngày gửi", "Thao tác"]}
+        label={t("Báo cáo vi phạm")}
+        columns={[t("Loại nội dung"), t("Nội dung bị báo cáo"), t("Lý do"), t("Người báo cáo"), t("Trạng thái"), t("Ngày gửi"), t("Thao tác")]}
         loading={loading}
         error={error}
-        empty="Không có báo cáo nào trong mục này."
+        empty={t("Không có báo cáo nào trong mục này.")}
         hasRows={items.length > 0}
         onRefresh={() => {
           outlet?.refreshSummary();
           void loadReports();
         }}
         sort={{
-          columns: { "Ngày gửi": "createdAt" },
+          columns: { [t("Ngày gửi")]: "createdAt" },
           active: "createdAt",
           direction: sortDirection,
           onSort: () => {
@@ -203,7 +205,7 @@ export const AdminInteractionReportsPage: React.FC = () => {
           page,
           size: pageSize,
           total: totalItems,
-          itemsLabel: "báo cáo",
+          itemsLabel: t("báo cáo"),
           onPage: setPage,
           onSize: (size) => {
             setPageSize(size);
@@ -228,10 +230,10 @@ export const AdminInteractionReportsPage: React.FC = () => {
             >
               <td className="text-center font-semibold tabular-nums">{page * pageSize + index + 1}</td>
               <td className="whitespace-nowrap font-bold app-text-main">
-                {REPORT_TARGET_LABELS[rep.targetType] || rep.targetType}
+                {t(REPORT_TARGET_LABELS[rep.targetType] || rep.targetType)}
                 {rep.pendingGroupCount > 1 && (
                   <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                    {rep.pendingGroupCount} báo cáo
+                    {rep.pendingGroupCount}{" "}{t("báo cáo")}
                   </span>
                 )}
               </td>
@@ -241,7 +243,7 @@ export const AdminInteractionReportsPage: React.FC = () => {
                 </p>
               </td>
               <td className="whitespace-nowrap font-semibold app-text-main">
-                {REPORT_REASON_LABELS[rep.reason] || rep.reason}
+                {t(REPORT_REASON_LABELS[rep.reason] || rep.reason)}
               </td>
               <td className="whitespace-nowrap app-text-sub">
                 {rep.reporterName}
@@ -250,11 +252,11 @@ export const AdminInteractionReportsPage: React.FC = () => {
                 <span
                   className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badge.className}`}
                 >
-                  {badge.label}
+                  {t(badge.label)}
                 </span>
               </td>
               <td className="whitespace-nowrap text-xs app-text-muted">
-                {formatInteractionDate(rep.createdAt)}
+                {formatInteractionDate(rep.createdAt, i18n?.language)}
               </td>
               <td className="text-right whitespace-nowrap">
                 <button
@@ -266,8 +268,8 @@ export const AdminInteractionReportsPage: React.FC = () => {
                     reportId: rep.status === "PENDING" ? rep.id : null,
                   })}
                   className="blog-management-icon text-brand-primary"
-                  title="Xử lý"
-                  aria-label="Xử lý"
+                  title={t("Xử lý")}
+                  aria-label={t("Xử lý")}
                 >
                   <FiShield className="w-4 h-4" aria-hidden="true" />
                 </button>

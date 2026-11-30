@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { FileWarning, MessageCircle, Star } from "lucide-react";
@@ -13,6 +14,7 @@ const TABS = [
 ] as const;
 
 export const AdminInteractionsLayout: React.FC = () => {
+  const { t } = useTranslation();
   const { pathname } = useLocation();
   const activePath = pathname.replace(/\/$/, "");
   const [summary, setSummary] = useState<AdminInteractionSummaryDto | null>(null);
@@ -42,15 +44,15 @@ export const AdminInteractionsLayout: React.FC = () => {
   const isComments = activePath === PATHS.ADMIN_INTERACTIONS_COMMENTS;
   const isReports = activePath === PATHS.ADMIN_INTERACTIONS_REPORTS;
   const title = isReports
-    ? "Báo cáo vi phạm"
+    ? t("Báo cáo vi phạm")
     : isComments
-    ? "Kiểm duyệt bình luận & hỏi đáp"
-    : "Kiểm duyệt đánh giá sự kiện";
+    ? t("Kiểm duyệt bình luận & hỏi đáp")
+    : t("Kiểm duyệt đánh giá sự kiện");
   const subtitle = isReports
-    ? "Xem xét các báo cáo vi phạm theo cơ chế hậu kiểm và ghi nhật ký xử lý."
+    ? t("Xem xét các báo cáo vi phạm theo cơ chế hậu kiểm và ghi nhật ký xử lý.")
     : isComments
-    ? "Theo dõi và xử lý bình luận bài viết Blog cùng hỏi đáp sự kiện."
-    : "Quản lý đánh giá hậu kiểm từ người tham gia; quản trị viên chỉ ẩn hoặc khôi phục nội dung, không sửa điểm sao.";
+    ? t("Theo dõi và xử lý bình luận bài viết Blog cùng hỏi đáp sự kiện.")
+    : t("Quản lý đánh giá hậu kiểm từ người tham gia; quản trị viên chỉ ẩn hoặc khôi phục nội dung, không sửa điểm sao.");
 
   const pendingReports = summary?.pendingReports ?? 0;
 
@@ -58,9 +60,9 @@ export const AdminInteractionsLayout: React.FC = () => {
     <section className="min-w-0 space-y-4 [container-type:inline-size]">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-          <span className="text-blue-600 dark:text-blue-400">Quản lý nội dung</span>
+          <span className="text-blue-600 dark:text-blue-400">{t("Quản lý nội dung")}</span>
           <span aria-hidden="true" className="app-text-muted">/</span>
-          <span>Tương tác</span>
+          <span>{t("Tương tác")}</span>
         </div>
         <div className="space-y-0.5">
           <h1 className="blog-management-page-title">{title}</h1>
@@ -69,7 +71,7 @@ export const AdminInteractionsLayout: React.FC = () => {
       </div>
 
       <div className="border-b app-border">
-        <nav aria-label="Quản lý tương tác" className="flex flex-wrap gap-1">
+        <nav aria-label={t("Quản lý tương tác")} className="flex flex-wrap gap-1">
           {TABS.map(({ path, label, icon: Icon }) => (
             <NavLink
               key={path}
@@ -78,7 +80,7 @@ export const AdminInteractionsLayout: React.FC = () => {
               data-blog-page-tab=""
             >
               <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{label}</span>
+              <span>{t(label)}</span>
               {path === PATHS.ADMIN_INTERACTIONS_REPORTS && pendingReports > 0 && (
                 <span className="min-w-5 rounded-full bg-rose-600 px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums text-white">
                   {pendingReports}

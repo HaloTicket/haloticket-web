@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useState } from "react";
 import { FaStar } from "react-icons/fa";
 import { STAR_LABELS } from "./interactionHelpers";
@@ -25,6 +26,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
   showLabel = false,
   className = "",
 }) => {
+  const { t } = useTranslation();
   const [hovered, setHovered] = useState<number | null>(null);
   const displayValue = interactive && hovered !== null ? hovered : value;
   const rounded = Math.round(displayValue);
@@ -35,7 +37,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
         className="inline-flex items-center gap-1"
         onMouseLeave={() => interactive && setHovered(null)}
         role={interactive ? "radiogroup" : undefined}
-        aria-label={interactive ? "Chọn số sao đánh giá" : `Đánh giá ${value} trên 5 sao`}
+        aria-label={interactive ? t("Chọn số sao đánh giá") : t("Đánh giá {{value}} trên 5 sao", { value: value })}
       >
         {[1, 2, 3, 4, 5].map((star) => {
           const filled = displayValue >= star - 0.25;
@@ -57,7 +59,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
               type="button"
               role="radio"
               aria-checked={value === star}
-              aria-label={`${star} sao - ${STAR_LABELS[star]}`}
+              aria-label={t("{{count}} sao - {{label}}", { count: star, label: t(STAR_LABELS[star]) })}
               onMouseEnter={() => setHovered(star)}
               onFocus={() => setHovered(star)}
               onBlur={() => setHovered(null)}
@@ -76,7 +78,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
 
       {showLabel && rounded >= 1 && rounded <= 5 && (
         <span className="text-xs sm:text-sm font-bold text-amber-600 dark:text-amber-400">
-          {STAR_LABELS[rounded]}
+          {t(STAR_LABELS[rounded])}
         </span>
       )}
     </div>

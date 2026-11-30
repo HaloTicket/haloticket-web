@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React from "react";
 import type { RatingSummaryDto } from "@/types/interaction";
 import { StarRating } from "./StarRating";
@@ -15,6 +16,7 @@ export const ReviewSummaryPanel: React.FC<ReviewSummaryPanelProps> = ({
   onSelectRating,
   subtitle,
 }) => {
+  const { t, i18n } = useTranslation();
   const totalReviews = summary?.totalReviews ?? 0;
   const averageRating = summary?.averageRating ?? null;
   const positiveRate = summary?.positiveRate ?? null;
@@ -34,20 +36,20 @@ export const ReviewSummaryPanel: React.FC<ReviewSummaryPanelProps> = ({
               </div>
               <StarRating value={averageRating} size="md" className="mt-2" />
               <p className="mt-2 text-xs sm:text-sm font-semibold app-text-sub">
-                {totalReviews.toLocaleString("vi-VN")} đánh giá đã xác thực
+                {totalReviews.toLocaleString(i18n?.language === "en" ? "en-US" : "vi-VN")}{" "}{t("đánh giá đã xác thực")}
               </p>
               {positiveRate !== null && (
                 <span className="mt-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900">
-                  {positiveRate.toFixed(0)}% tích cực (4–5★)
+                  {positiveRate.toFixed(0)}{t("% tích cực (4–5★)")}
                 </span>
               )}
             </>
           ) : (
             <>
-              <div className="text-2xl font-extrabold app-text-main">Chưa có đánh giá</div>
+              <div className="text-2xl font-extrabold app-text-main">{t("Chưa có đánh giá")}</div>
               <StarRating value={0} size="md" className="mt-2" />
               <p className="mt-2 text-xs app-text-muted">
-                Chưa có đánh giá nào từ người tham gia.
+                {t("Chưa có đánh giá nào từ người tham gia.")}
               </p>
             </>
           )}

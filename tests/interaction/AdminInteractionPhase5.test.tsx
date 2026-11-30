@@ -312,7 +312,7 @@ describe("Phase 5 Admin Interaction & Moderation Console UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kiểm duyệt" }));
     await waitFor(() => {
       expect(screen.getByText("Phiên bản v1 · 4★")).toBeInTheDocument();
-      expect(screen.getByText(/RESTORE \(HIDDEN → PUBLISHED\)/)).toBeInTheDocument();
+      expect(screen.getByText(/Khôi phục nội dung \(Đã ẩn → Công khai\)/)).toBeInTheDocument();
     });
 
     // NO customer rating or content editing controls inside drawer

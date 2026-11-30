@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import {
@@ -17,6 +18,7 @@ import { getInteractionErrorMessage, interactionApi } from "@/services/interacti
 import type { CommentItem } from "@/types/interaction";
 
 export const EventManageQuestionsPage: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const { eventId } = useParams<{ eventId: string }>();
   const [filters, setFilters] = useState<{ keyword?: string; answered?: boolean; dateFrom?: string; dateTo?: string }>({});
   const [refreshKey, setRefreshKey] = useState(0);
@@ -85,16 +87,16 @@ export const EventManageQuestionsPage: React.FC = () => {
           setTotalPages(fallback?.totalPages ?? 0);
         } catch (fallbackErr) {
           if (request === latestRequest.current) {
-            setError(getInteractionErrorMessage(fallbackErr, "Không thể tải danh sách bình luận & hỏi đáp."));
+            setError(getInteractionErrorMessage(fallbackErr, t("Không thể tải danh sách bình luận & hỏi đáp.")));
           }
         }
         return;
       }
-      setError(getInteractionErrorMessage(err, "Không thể tải danh sách bình luận & hỏi đáp."));
+      setError(getInteractionErrorMessage(err, t("Không thể tải danh sách bình luận & hỏi đáp.")));
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
-  }, [eventId, filters, page, getFocusId, syncResolvedPage, markFocusUnavailable]);
+  }, [t, eventId, filters, page, getFocusId, syncResolvedPage, markFocusUnavailable]);
 
   useEffect(() => {
     if (consumeSkipNextLoad(page)) return;
@@ -108,12 +110,12 @@ export const EventManageQuestionsPage: React.FC = () => {
     setSubmitting(true);
     try {
       await interactionApi.replyToEventQuestion(questionId, trimmed);
-      toast.success("Đã gửi phản hồi chính thức của Ban tổ chức.");
+      toast.success(t("Đã gửi phản hồi chính thức của Ban tổ chức."));
       setReplyingId(null);
       setReplyText("");
       setRefreshKey((key) => key + 1);
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể gửi phản hồi."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể gửi phản hồi.")));
     } finally {
       setSubmitting(false);
     }
@@ -126,16 +128,16 @@ export const EventManageQuestionsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight app-text-main">
-            Bình luận & hỏi đáp
+            {t("Bình luận & hỏi đáp")}
           </h1>
           <p className="text-sm app-text-muted mt-0.5">
-            Trả lời câu hỏi của khán giả về sự kiện với tư cách Ban tổ chức.
+            {t("Trả lời câu hỏi của khán giả về sự kiện với tư cách Ban tổ chức.")}
           </p>
         </div>
 
       </div>
 
-      <BlogFilterPanel dateLabel="Ngày gửi câu hỏi"
+      <BlogFilterPanel dateLabel={t("Ngày gửi câu hỏi")}
         onApply={(data) => {
           const answered = data.get("answered");
           setFilters({
@@ -148,17 +150,17 @@ export const EventManageQuestionsPage: React.FC = () => {
         }}
         onClear={() => { setFilters({}); setPage(0); }}
       >
-        <BlogFilterSearch label="Tìm câu hỏi..." />
-        <BlogFilterSelect label="Phản hồi BTC" name="answered">
-          <option value="">Tất cả</option>
-          <option value="false">Chưa trả lời</option>
-          <option value="true">Đã trả lời</option>
+        <BlogFilterSearch label={t("Tìm câu hỏi...")} />
+        <BlogFilterSelect label={t("Phản hồi BTC")} name="answered">
+          <option value="">{t("Tất cả")}</option>
+          <option value="false">{t("Chưa trả lời")}</option>
+          <option value="true">{t("Đã trả lời")}</option>
         </BlogFilterSelect>
       </BlogFilterPanel>
 
       {loading ? (
         <div className="rounded-2xl border app-border app-bg-card p-10 text-center text-sm app-text-muted">
-          Đang tải danh sách hỏi đáp...
+          {t("Đang tải danh sách hỏi đáp...")}
         </div>
       ) : error ? (
         <div className="rounded-2xl border border-rose-300 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/30 p-8 text-center space-y-3">
@@ -168,14 +170,14 @@ export const EventManageQuestionsPage: React.FC = () => {
             onClick={() => void loadQuestions()}
             className="px-4 py-2 rounded-xl border border-rose-400 text-xs font-bold text-rose-700 dark:text-rose-300 cursor-pointer"
           >
-            Thử lại
+            {t("Thử lại")}
           </button>
         </div>
       ) : items.length === 0 ? (
         <div className="space-y-4">
           {focusUnavailable && (
             <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
-              Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+              {t("Nội dung được liên kết đã bị xóa hoặc bị ẩn.")}
             </div>
           )}
           <div className="rounded-2xl border app-border app-bg-card p-10 text-center space-y-2">
@@ -183,12 +185,12 @@ export const EventManageQuestionsPage: React.FC = () => {
               <FiMessageCircle className="w-6 h-6" />
             </div>
             <p className="text-base font-bold app-text-main">
-              {hasFilters ? "Không có câu hỏi nào khớp bộ lọc" : "Chưa có câu hỏi nào"}
+              {hasFilters ? t("Không có câu hỏi nào khớp bộ lọc") : t("Chưa có câu hỏi nào")}
             </p>
             <p className="text-sm app-text-muted">
               {hasFilters
-                ? "Thử đổi từ khóa, trạng thái phản hồi hoặc khoảng ngày."
-                : "Các câu hỏi công khai từ khách hàng trên trang chi tiết sự kiện sẽ hiển thị tại đây."}
+                ? t("Thử đổi từ khóa, trạng thái phản hồi hoặc khoảng ngày.")
+                : t("Các câu hỏi công khai từ khách hàng trên trang chi tiết sự kiện sẽ hiển thị tại đây.")}
             </p>
           </div>
         </div>
@@ -196,11 +198,11 @@ export const EventManageQuestionsPage: React.FC = () => {
         <div className="space-y-4">
           {focusUnavailable ? (
             <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
-              Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+              {t("Nội dung được liên kết đã bị xóa hoặc bị ẩn.")}
             </div>
           ) : questionHighlight.notFound && (
             <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
-              Câu hỏi được liên kết hiện không nằm trong trang này hoặc đã bị ẩn/xóa.
+              {t("Câu hỏi được liên kết hiện không nằm trong trang này hoặc đã bị ẩn/xóa.")}
             </div>
           )}
           {items.map((q) => (
@@ -218,7 +220,7 @@ export const EventManageQuestionsPage: React.FC = () => {
                     {q.authorName}
                   </span>
                   <span className="ml-2 text-xs app-text-muted">
-                    {formatInteractionDate(q.createdAt)}
+                    {formatInteractionDate(q.createdAt, i18n?.language)}
                   </span>
                 </div>
 
@@ -232,7 +234,7 @@ export const EventManageQuestionsPage: React.FC = () => {
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
                   >
                     <FiSend className="w-3.5 h-3.5" />
-                    <span>Trả lời</span>
+                    <span>{t("Trả lời")}</span>
                   </button>
                   <button
                     type="button"
@@ -240,7 +242,7 @@ export const EventManageQuestionsPage: React.FC = () => {
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border app-border text-xs font-bold app-text-muted hover:text-rose-600 cursor-pointer"
                   >
                     <FiFlag className="w-3.5 h-3.5" />
-                    <span>Báo cáo</span>
+                    <span>{t("Báo cáo")}</span>
                   </button>
                 </div>
               </div>
@@ -265,11 +267,11 @@ export const EventManageQuestionsPage: React.FC = () => {
                         )}
                         {rep.authorType === "ORGANIZER" && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300">
-                            Phản hồi chính thức từ Ban tổ chức
+                            {t("Phản hồi chính thức từ Ban tổ chức")}
                           </span>
                         )}
                         <span className="app-text-muted">
-                          {formatInteractionDate(rep.createdAt)}
+                          {formatInteractionDate(rep.createdAt, i18n?.language)}
                         </span>
                       </div>
                       <p className="text-xs sm:text-sm app-text-main leading-relaxed">
@@ -290,7 +292,7 @@ export const EventManageQuestionsPage: React.FC = () => {
                     onChange={(e) => setReplyText(e.target.value)}
                     maxLength={2000}
                     rows={3}
-                    placeholder="Nhập câu trả lời chính thức của Ban tổ chức..."
+                    placeholder={t("Nhập câu trả lời chính thức của Ban tổ chức...")}
                     className="w-full rounded-xl border app-border app-bg-page px-3.5 py-2.5 text-sm app-text-main focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                   <div className="flex justify-end gap-2">
@@ -299,14 +301,14 @@ export const EventManageQuestionsPage: React.FC = () => {
                       onClick={() => setReplyingId(null)}
                       className="px-3.5 py-1.5 rounded-xl border app-border text-xs font-bold app-text-sub cursor-pointer"
                     >
-                      Hủy
+                      {t("Hủy")}
                     </button>
                     <button
                       type="submit"
                       disabled={submitting || !replyText.trim()}
                       className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                     >
-                      {submitting ? "Đang gửi..." : "Gửi câu trả lời"}
+                      {submitting ? t("Đang gửi...") : t("Gửi câu trả lời")}
                     </button>
                   </div>
                 </form>

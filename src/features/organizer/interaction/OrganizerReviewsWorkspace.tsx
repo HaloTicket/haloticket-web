@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { FaStar } from "react-icons/fa";
@@ -35,6 +36,7 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
   lockedEventId,
   lockedEventTitle,
 }) => {
+  const { t, i18n } = useTranslation();
   const isLocked = Boolean(lockedEventId);
 
   const [organizations, setOrganizations] = useState<MyOrganizationItem[]>([]);
@@ -189,11 +191,12 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
       }
     } catch (err) {
       if (requestId !== latestRequest.current) return;
-      setError(getInteractionErrorMessage(err, "Không thể tải danh sách đánh giá."));
+      setError(getInteractionErrorMessage(err, t("Không thể tải danh sách đánh giá.")));
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
   }, [
+    t,
     appliedKeyword,
     dateFrom,
     dateTo,
@@ -226,13 +229,13 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-2xl border app-border app-bg-card p-4 shadow-xs">
-          <p className="text-xs font-bold app-text-muted">Điểm trung bình</p>
+          <p className="text-xs font-bold app-text-muted">{t("Điểm trung bình")}</p>
           <div className="mt-1.5 flex items-center gap-1.5">
             <FaStar className="w-4 h-4 text-amber-400" />
             <span className="text-xl font-black app-text-main">
               {summary?.averageRating !== null && summary?.averageRating !== undefined
                 ? summary.averageRating.toFixed(1)
-                : "Chưa có"}
+                : t("Chưa có")}
             </span>
           </div>
           {lockedEventTitle && (
@@ -241,21 +244,21 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
         </div>
 
         <div className="rounded-2xl border app-border app-bg-card p-4 shadow-xs">
-          <p className="text-xs font-bold app-text-muted">Tổng đánh giá</p>
+          <p className="text-xs font-bold app-text-muted">{t("Tổng đánh giá")}</p>
           <p className="mt-1.5 text-xl font-black app-text-main tabular-nums">
             {summary?.totalReviews ?? 0}
           </p>
         </div>
 
         <div className="rounded-2xl border app-border app-bg-card p-4 shadow-xs">
-          <p className="text-xs font-bold app-text-muted">Chưa phản hồi</p>
+          <p className="text-xs font-bold app-text-muted">{t("Chưa phản hồi")}</p>
           <p className="mt-1.5 text-xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
             {summary?.unrepliedCount ?? 0}
           </p>
         </div>
 
         <div className="rounded-2xl border app-border app-bg-card p-4 shadow-xs">
-          <p className="text-xs font-bold app-text-muted">Tỷ lệ phản hồi</p>
+          <p className="text-xs font-bold app-text-muted">{t("Tỷ lệ phản hồi")}</p>
           <p className="mt-1.5 text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
             {summary ? `${summary.replyRate.toFixed(0)}%` : "0%"}
           </p>
@@ -263,7 +266,7 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
       </div>
 
       {/* Filters & Scope Controls */}
-      <BlogFilterPanel dateLabel="Ngày gửi đánh giá"
+      <BlogFilterPanel dateLabel={t("Ngày gửi đánh giá")}
         onApply={(filters) => {
           setSelectedOrganizerId(String(filters.get("organizer") ?? ""));
           setSelectedEventId(String(filters.get("event") ?? ""));
@@ -285,26 +288,26 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
           setPage(0);
         }}
         chips={
-          <FilterChipGroup label="Trạng thái phản hồi" value={replyFilter}
+          <FilterChipGroup label={t("Trạng thái phản hồi")} value={replyFilter}
             onChange={(value) => { setReplyFilter(value); setPage(0); }}
             options={[
-              { value: "ALL", label: "Tất cả", count: scopeSummaryCount },
-              { value: "UNREPLIED", label: "Chưa phản hồi", count: summary?.unrepliedCount ?? 0, semanticColor: "pending" },
-              { value: "REPLIED", label: "Đã phản hồi", count: summary?.repliedCount ?? 0, semanticColor: "success" },
+              { value: "ALL", label: t("Tất cả"), count: scopeSummaryCount },
+              { value: "UNREPLIED", label: t("Chưa phản hồi"), count: summary?.unrepliedCount ?? 0, semanticColor: "pending" },
+              { value: "REPLIED", label: t("Đã phản hồi"), count: summary?.repliedCount ?? 0, semanticColor: "success" },
             ]}
           />
         }
       >
-        <BlogFilterSearch label="Tìm nội dung đánh giá" placeholder="Tìm nội dung đánh giá..." />
+        <BlogFilterSearch label={t("Tìm nội dung đánh giá")} placeholder={t("Tìm nội dung đánh giá...")} />
         {!isLocked && (
           <>
-            <BlogFilterSelect label="Ban tổ chức" aria-label="Phạm vi Ban tổ chức" name="organizer"
+            <BlogFilterSelect label={t("Ban tổ chức")} aria-label={t("Phạm vi Ban tổ chức")} name="organizer"
               onChange={(event) => {
                 const eventFilter = event.currentTarget.form?.elements.namedItem("event");
                 if (eventFilter instanceof HTMLSelectElement) eventFilter.value = "";
                 setFilterOrganizerId(event.target.value);
               }}>
-              <option value="">Tất cả</option>
+              <option value="">{t("Tất cả")}</option>
               {organizations.map((org) => {
                 const hasSameName = organizations.some((other) => other.id !== org.id && other.name === org.name);
                 return <option key={org.id} value={org.id}>
@@ -312,39 +315,39 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
                 </option>;
               })}
             </BlogFilterSelect>
-            <BlogFilterSelect key={filterOrganizerId} label="Sự kiện" aria-label="Lọc theo sự kiện" name="event">
-              <option value="">Tất cả</option>
+            <BlogFilterSelect key={filterOrganizerId} label={t("Sự kiện")} aria-label={t("Lọc theo sự kiện")} name="event">
+              <option value="">{t("Tất cả")}</option>
               {filteredEventOptions.map((event) => <option key={event.id} value={event.id}>{event.title}</option>)}
             </BlogFilterSelect>
           </>
         )}
-        <BlogFilterSelect label="Số sao" aria-label="Lọc theo số sao" name="rating">
-          <option value="">Tất cả</option>
-          {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{rating} sao</option>)}
+        <BlogFilterSelect label={t("Số sao")} aria-label={t("Lọc theo số sao")} name="rating">
+          <option value="">{t("Tất cả")}</option>
+          {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{t("{{count}} sao", { count: rating })}</option>)}
         </BlogFilterSelect>
       </BlogFilterPanel>
 
       {focusUnavailable ? (
         <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
-          Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+          {t("Nội dung được liên kết đã bị xóa hoặc bị ẩn.")}
         </div>
       ) : reviewHighlight.notFound && (
         <div role="status" className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted">
-          Đánh giá được liên kết hiện không nằm trong trang này hoặc đã bị xóa.
+          {t("Đánh giá được liên kết hiện không nằm trong trang này hoặc đã bị xóa.")}
         </div>
       )}
 
       {/* Reviews Table */}
       <InteractionTable
-        label="Đánh giá và phản hồi"
-        columns={[...(isLocked ? [] : ["Sự kiện / BTC"]), "Khách hàng", "Đánh giá", "Nội dung", "Phản hồi BTC", "Ngày gửi", "Thao tác"]}
+        label={t("Đánh giá và phản hồi")}
+        columns={[...(isLocked ? [] : [t("Sự kiện / BTC")]), t("Khách hàng"), t("Đánh giá"), t("Nội dung"), t("Phản hồi BTC"), t("Ngày gửi"), t("Thao tác")]}
         loading={loading}
         error={error}
-        empty="Chưa có đánh giá nào"
+        empty={t("Chưa có đánh giá nào")}
         hasRows={reviews.length > 0}
         onRefresh={() => void loadReviews()}
         sort={{
-          columns: { "Ngày gửi": "createdAt", "Đánh giá": "rating" },
+          columns: { [t("Ngày gửi")]: "createdAt", [t("Đánh giá")]: "rating" },
           active: sortBy,
           direction: sortDirection,
           onSort: (column) => {
@@ -357,7 +360,7 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
           page,
           size: pageSize,
           total: totalItems,
-          itemsLabel: "đánh giá",
+          itemsLabel: t("đánh giá"),
           onPage: setPage,
           onSize: (size) => {
             setPageSize(size);
@@ -389,7 +392,7 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
               {rev.attendanceVerified && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
                   <FiCheckCircle className="w-3 h-3" />
-                  Đã check-in
+                  {t("Đã check-in")}
                 </span>
               )}
             </td>
@@ -401,28 +404,28 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
             </td>
             <td className="max-w-[260px]">
               <p className="app-text-sub line-clamp-2">
-                {rev.content || "Không có bình luận văn bản"}
+                {rev.content || t("Không có bình luận văn bản")}
               </p>
               {rev.media?.length > 0 && (
                 <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400">
                   <FiImage className="w-3 h-3" />
-                  {rev.media.length} ảnh
+                  {rev.media.length}{" "}{t("ảnh")}
                 </span>
               )}
             </td>
             <td className="whitespace-nowrap">
               {rev.replied ? (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900">
-                  Đã phản hồi
+                  {t("Đã phản hồi")}
                 </span>
               ) : (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900">
-                  Chưa phản hồi
+                  {t("Chưa phản hồi")}
                 </span>
               )}
             </td>
             <td className="whitespace-nowrap text-xs app-text-muted">
-              {formatInteractionDate(rev.createdAt)}
+              {formatInteractionDate(rev.createdAt, i18n?.language)}
             </td>
             <td className="text-right whitespace-nowrap">
               <div className="inline-flex items-center gap-2">
@@ -430,15 +433,15 @@ export const OrganizerReviewsWorkspace: React.FC<OrganizerReviewsWorkspaceProps>
                   type="button"
                   onClick={() => setActiveReview(rev)}
                   className="blog-management-icon text-brand-primary"
-                  title={rev.replied ? "Chi tiết" : "Phản hồi"}
-                  aria-label={rev.replied ? "Chi tiết" : "Phản hồi"}
+                  title={rev.replied ? t("Chi tiết") : t("Phản hồi")}
+                  aria-label={rev.replied ? t("Chi tiết") : t("Phản hồi")}
                 >
                   <FiMessageSquare className="w-4 h-4" aria-hidden="true" />
                 </button>
                 <BlogRowMenu>
                   <button type="button" onClick={() => setReportReview(rev)} className="blog-management-action">
                     <FiFlag className="w-4 h-4" aria-hidden="true" />
-                    Báo cáo đánh giá
+                    {t("Báo cáo đánh giá")}
                   </button>
                 </BlogRowMenu>
               </div>

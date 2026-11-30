@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
@@ -38,6 +39,7 @@ function resolveCurrentUserId(): string | null {
 }
 
 export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCountChange }) => {
+  const { t, i18n } = useTranslation();
   const location = useLocation();
   const isAuthenticated = getKeycloakSession().isAuthenticated();
   const currentUserId = resolveCurrentUserId();
@@ -119,16 +121,16 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
           setTotalPages(fallback?.totalPages ?? 0);
         } catch (fallbackErr) {
           if (request === latestLoad.current) {
-            setLoadError(getInteractionErrorMessage(fallbackErr, "Không thể tải danh sách hỏi đáp."));
+            setLoadError(getInteractionErrorMessage(fallbackErr, t("Không thể tải danh sách hỏi đáp.")));
           }
         }
         return;
       }
-      setLoadError(getInteractionErrorMessage(err, "Không thể tải danh sách hỏi đáp."));
+      setLoadError(getInteractionErrorMessage(err, t("Không thể tải danh sách hỏi đáp.")));
     } finally {
       if (request === latestLoad.current) setLoading(false);
     }
-  }, [appliedKeyword, eventId, onCountChange, page, pageSize, getFocusId, syncResolvedPage, markFocusUnavailable]);
+  }, [t, appliedKeyword, eventId, onCountChange, page, pageSize, getFocusId, syncResolvedPage, markFocusUnavailable]);
 
   useEffect(() => {
     if (consumeSkipNextLoad(page)) return;
@@ -151,10 +153,10 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
       });
       setQuestionText("");
       setPage(0);
-      toast.success("Đã gửi câu hỏi tới Ban tổ chức.");
+      toast.success(t("Đã gửi câu hỏi tới Ban tổ chức."));
       await loadQuestions();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể gửi câu hỏi."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể gửi câu hỏi.")));
     } finally {
       setSubmitting(false);
     }
@@ -167,20 +169,20 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
       await interactionApi.updateComment(commentId, trimmed);
       setEditingId(null);
       setEditText("");
-      toast.success("Đã cập nhật câu hỏi.");
+      toast.success(t("Đã cập nhật câu hỏi."));
       await loadQuestions();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể cập nhật câu hỏi."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể cập nhật câu hỏi.")));
     }
   };
 
   const handleDeleteComment = async (commentId: string) => {
     try {
       await interactionApi.deleteComment(commentId);
-      toast.success("Đã xóa câu hỏi.");
+      toast.success(t("Đã xóa câu hỏi."));
       await loadQuestions();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể xóa câu hỏi."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể xóa câu hỏi.")));
     }
   };
 
@@ -190,11 +192,11 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
         <div>
           <h2 className="text-xl md:text-2xl font-extrabold app-text-main flex items-center gap-2 tracking-tight">
             <FiMessageCircle className="w-5 h-5 app-text-brand" />
-            <span>Hỏi đáp sự kiện</span>
+            <span>{t("Hỏi đáp sự kiện")}</span>
             <span className="text-sm font-bold app-text-muted">({totalItems})</span>
           </h2>
           <p className="text-xs sm:text-sm app-text-muted mt-0.5">
-            Đặt câu hỏi cho Ban tổ chức trước hoặc sau khi mua vé.
+            {t("Đặt câu hỏi cho Ban tổ chức trước hoặc sau khi mua vé.")}
           </p>
         </div>
 
@@ -211,7 +213,7 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
             type="text"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder="Tìm trong hỏi đáp..."
+            placeholder={t("Tìm trong hỏi đáp...")}
             className="w-full rounded-xl border app-border app-bg-card pl-9 pr-3 py-2 text-xs sm:text-sm app-text-main focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </form>
@@ -227,7 +229,7 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
             onChange={(e) => setQuestionText(e.target.value)}
             maxLength={2000}
             rows={3}
-            placeholder="Đặt câu hỏi về lịch diễn, chỗ gửi xe, quy định check-in..."
+            placeholder={t("Đặt câu hỏi về lịch diễn, chỗ gửi xe, quy định check-in...")}
             className="w-full rounded-xl border app-border app-bg-page px-3.5 py-2.5 text-sm app-text-main focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
           <div className="flex items-center justify-between gap-3">
@@ -240,14 +242,14 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold cursor-pointer"
             >
               <FiSend className="w-3.5 h-3.5" />
-              <span>{submitting ? "Đang gửi..." : "Gửi câu hỏi"}</span>
+              <span>{submitting ? t("Đang gửi...") : t("Gửi câu hỏi")}</span>
             </button>
           </div>
         </form>
       ) : (
         <div className="rounded-2xl border app-border app-bg-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs sm:text-sm app-text-sub">
-            Bạn cần đăng nhập để đặt câu hỏi cho Ban tổ chức.
+            {t("Bạn cần đăng nhập để đặt câu hỏi cho Ban tổ chức.")}
           </p>
           <Link
             to={PATHS.LOGIN}
@@ -259,7 +261,7 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
             }
             className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0"
           >
-            Đăng nhập để đặt câu hỏi
+            {t("Đăng nhập để đặt câu hỏi")}
           </Link>
         </div>
       )}
@@ -269,20 +271,20 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
           role="status"
           className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted"
         >
-          Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+          {t("Nội dung được liên kết đã bị xóa hoặc bị ẩn.")}
         </div>
       ) : qaHighlight.notFound && (
         <div
           role="status"
           className="rounded-xl border app-border app-bg-card px-4 py-2.5 text-xs app-text-muted"
         >
-          Câu hỏi được liên kết hiện không hiển thị ở trang này hoặc đã bị ẩn/xóa.
+          {t("Câu hỏi được liên kết hiện không hiển thị ở trang này hoặc đã bị ẩn/xóa.")}
         </div>
       )}
 
       {loading ? (
         <div className="rounded-2xl border app-border app-bg-card p-8 text-center text-xs app-text-muted">
-          Đang tải câu hỏi...
+          {t("Đang tải câu hỏi...")}
         </div>
       ) : loadError ? (
         <div className="rounded-2xl border border-rose-300 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/30 p-5 text-center space-y-2">
@@ -292,12 +294,12 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
             onClick={() => void loadQuestions()}
             className="px-3.5 py-1.5 rounded-xl border border-rose-400 text-xs font-bold text-rose-700 dark:text-rose-300 cursor-pointer"
           >
-            Thử lại
+            {t("Thử lại")}
           </button>
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border app-border app-bg-card p-6 text-center text-xs sm:text-sm app-text-muted">
-          Chưa có câu hỏi nào cho sự kiện này. Hãy là người đầu tiên đặt câu hỏi!
+          {t("Chưa có câu hỏi nào cho sự kiện này. Hãy là người đầu tiên đặt câu hỏi!")}
         </div>
       ) : (
         <div className="space-y-3">
@@ -323,7 +325,7 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
                         {q.authorName}
                       </span>
                       <span className="text-[11px] app-text-muted">
-                        {formatInteractionDate(q.createdAt)}
+                        {formatInteractionDate(q.createdAt, i18n?.language)}
                       </span>
                     </div>
                   </div>
@@ -340,7 +342,7 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
                           className="text-xs font-semibold app-text-muted hover:text-blue-600 cursor-pointer inline-flex items-center gap-1"
                         >
                           <FiEdit2 className="w-3.5 h-3.5" />
-                          <span>Sửa</span>
+                          <span>{t("Sửa")}</span>
                         </button>
                         <button
                           type="button"
@@ -348,7 +350,7 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
                           className="text-xs font-semibold app-text-muted hover:text-rose-600 cursor-pointer inline-flex items-center gap-1"
                         >
                           <FiTrash2 className="w-3.5 h-3.5" />
-                          <span>Xóa</span>
+                          <span>{t("Xóa")}</span>
                         </button>
                       </>
                     )}
@@ -359,7 +361,7 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
                         className="text-xs font-semibold app-text-muted hover:text-rose-600 cursor-pointer inline-flex items-center gap-1"
                       >
                         <FiFlag className="w-3.5 h-3.5" />
-                        <span>Báo cáo</span>
+                        <span>{t("Báo cáo")}</span>
                       </button>
                     )}
                   </div>
@@ -380,14 +382,14 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
                         onClick={() => setEditingId(null)}
                         className="px-3 py-1 rounded-lg border app-border text-xs font-bold app-text-sub cursor-pointer"
                       >
-                        Hủy
+                        {t("Hủy")}
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleUpdateComment(q.id)}
                         className="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer"
                       >
-                        Lưu
+                        {t("Lưu")}
                       </button>
                     </div>
                   </div>
@@ -421,12 +423,12 @@ export const EventQaSection: React.FC<EventQaSectionProps> = ({ eventId, onCount
                               )}
                               {isOrg && (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300">
-                                  Phản hồi chính thức từ Ban tổ chức
+                                  {t("Phản hồi chính thức từ Ban tổ chức")}
                                 </span>
                               )}
                             </div>
                             <span className="text-[11px] app-text-muted">
-                              {formatInteractionDate(rep.createdAt)}
+                              {formatInteractionDate(rep.createdAt, i18n?.language)}
                             </span>
                           </div>
                           <p className="text-xs sm:text-sm app-text-main leading-relaxed whitespace-pre-line">

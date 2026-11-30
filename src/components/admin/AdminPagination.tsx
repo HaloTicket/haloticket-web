@@ -78,7 +78,7 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
     <div className={`border-t app-border flex items-center justify-between text-xs select-none app-bg-card ${onPageSizeChange ? "flex-col gap-4 p-4 sm:flex-row" : "flex-wrap gap-2 px-3 py-3"}`}>
       {/* Thông tin dải mục đang hiển thị */}
       <div className="app-text-muted font-medium">
-        {t("Hiển thị")}{" "}
+        {t("paginationShowing", { defaultValue: "Hiển thị" })}{" "}
         <span className="font-bold app-text-main">{startItem}-{endItem}</span>
         {" "}{t("trên tổng số")}{" "}
         <span className="font-bold app-text-main">{itemCount}</span> {itemLabel || t("mục")}

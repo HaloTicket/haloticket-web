@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { FiFlag, FiShield } from "react-icons/fi";
@@ -16,6 +17,7 @@ import {
 type StatusFilter = "ALL" | "PUBLISHED" | "HIDDEN" | "DELETED";
 
 export const AdminInteractionReviewsPage: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const outlet = useOutletContext<AdminInteractionsOutletContext | null>();
   const summary = outlet?.summary ?? null;
 
@@ -65,11 +67,11 @@ export const AdminInteractionReviewsPage: React.FC = () => {
       setTotalItems(total);
     } catch (err) {
       if (requestId !== latestRequest.current) return;
-      setError(getInteractionErrorMessage(err, "Không thể tải danh sách đánh giá."));
+      setError(getInteractionErrorMessage(err, t("Không thể tải danh sách đánh giá.")));
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [appliedKeyword, dateFrom, dateTo, page, pageSize, sortBy, sortDirection, ratingFilter, reportedOnly, statusFilter]);
+  }, [t, appliedKeyword, dateFrom, dateTo, page, pageSize, sortBy, sortDirection, ratingFilter, reportedOnly, statusFilter]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadReviews());
@@ -89,32 +91,32 @@ export const AdminInteractionReviewsPage: React.FC = () => {
     <div className="space-y-5">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-2xl border app-border app-bg-card p-4 shadow-xs">
-          <p className="text-xs font-bold app-text-muted">Tổng đánh giá</p>
+          <p className="text-xs font-bold app-text-muted">{t("Tổng đánh giá")}</p>
           <p className="mt-1.5 text-xl font-black app-text-main tabular-nums">
             {summary?.totalReviews ?? totalItems}
           </p>
         </div>
         <div className="rounded-2xl border app-border app-bg-card p-4 shadow-xs">
-          <p className="text-xs font-bold app-text-muted">Công khai</p>
+          <p className="text-xs font-bold app-text-muted">{t("Công khai")}</p>
           <p className="mt-1.5 text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
             {summary?.publishedReviews ?? 0}
           </p>
         </div>
         <div className="rounded-2xl border app-border app-bg-card p-4 shadow-xs">
-          <p className="text-xs font-bold app-text-muted">Có báo cáo</p>
+          <p className="text-xs font-bold app-text-muted">{t("Có báo cáo")}</p>
           <p className="mt-1.5 text-xl font-black text-rose-600 dark:text-rose-400 tabular-nums">
             {summary?.reportedReviews ?? 0}
           </p>
         </div>
         <div className="rounded-2xl border app-border app-bg-card p-4 shadow-xs">
-          <p className="text-xs font-bold app-text-muted">Đã ẩn</p>
+          <p className="text-xs font-bold app-text-muted">{t("Đã ẩn")}</p>
           <p className="mt-1.5 text-xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
             {summary?.hiddenReviews ?? 0}
           </p>
         </div>
       </div>
 
-      <BlogFilterPanel dateLabel="Ngày gửi đánh giá" onClear={resetFilters}
+      <BlogFilterPanel dateLabel={t("Ngày gửi đánh giá")} onClear={resetFilters}
         onApply={(filters) => {
           setAppliedKeyword(String(filters.get("keyword") ?? "").trim());
           setRatingFilter(String(filters.get("rating") ?? ""));
@@ -124,40 +126,40 @@ export const AdminInteractionReviewsPage: React.FC = () => {
         }}
         chips={
           <div className="flex flex-wrap items-center gap-2">
-            <FilterChipGroup label="Trạng thái hậu kiểm" value={statusFilter}
+            <FilterChipGroup label={t("Trạng thái hậu kiểm")} value={statusFilter}
               onChange={(value) => { setStatusFilter(value); setPage(0); }}
               options={[
-                { value: "ALL", label: "Tất cả", count: summary?.totalReviews },
-                { value: "PUBLISHED", label: "Công khai", semanticColor: "success", count: summary?.publishedReviews },
-                { value: "HIDDEN", label: "Đã ẩn", semanticColor: "pending", count: summary?.hiddenReviews },
-                { value: "DELETED", label: "Đã xóa", semanticColor: "draft" },
+                { value: "ALL", label: t("Tất cả"), count: summary?.totalReviews },
+                { value: "PUBLISHED", label: t("Công khai"), semanticColor: "success", count: summary?.publishedReviews },
+                { value: "HIDDEN", label: t("Đã ẩn"), semanticColor: "pending", count: summary?.hiddenReviews },
+                { value: "DELETED", label: t("Đã xóa"), semanticColor: "draft" },
               ]}
             />
-            <FilterChip label="Có báo cáo" count={summary?.reportedReviews} selected={reportedOnly} semanticColor="failure"
+            <FilterChip label={t("Có báo cáo")} count={summary?.reportedReviews} selected={reportedOnly} semanticColor="failure"
               onClick={() => { setReportedOnly((previous) => !previous); setPage(0); }} />
           </div>
         }
       >
-        <BlogFilterSearch label="Tìm nội dung đánh giá" placeholder="Tìm nội dung đánh giá..." />
-        <BlogFilterSelect label="Số sao" aria-label="Lọc theo số sao" name="rating">
-          <option value="">Tất cả</option>
-          {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{rating} sao</option>)}
+        <BlogFilterSearch label={t("Tìm nội dung đánh giá")} placeholder={t("Tìm nội dung đánh giá...")} />
+        <BlogFilterSelect label={t("Số sao")} aria-label={t("Lọc theo số sao")} name="rating">
+          <option value="">{t("Tất cả")}</option>
+          {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{t("{{count}} sao", { count: rating })}</option>)}
         </BlogFilterSelect>
       </BlogFilterPanel>
 
       <InteractionTable
-        label="Đánh giá sự kiện"
-        columns={["Người đánh giá", "Sự kiện / BTC", "Đánh giá", "Nội dung", "Trạng thái", "Ngày gửi", "Kiểm duyệt"]}
+        label={t("Đánh giá sự kiện")}
+        columns={[t("Người đánh giá"), t("Sự kiện / BTC"), t("Đánh giá"), t("Nội dung"), t("Trạng thái"), t("Ngày gửi"), t("Kiểm duyệt")]}
         loading={loading}
         error={error}
-        empty="Không có đánh giá nào khớp bộ lọc."
+        empty={t("Không có đánh giá nào khớp bộ lọc.")}
         hasRows={items.length > 0}
         onRefresh={() => {
           outlet?.refreshSummary();
           void loadReviews();
         }}
         sort={{
-          columns: { "Ngày gửi": "createdAt", "Đánh giá": "rating" },
+          columns: { [t("Ngày gửi")]: "createdAt", [t("Đánh giá")]: "rating" },
           active: sortBy,
           direction: sortDirection,
           onSort: (column) => {
@@ -170,7 +172,7 @@ export const AdminInteractionReviewsPage: React.FC = () => {
           page,
           size: pageSize,
           total: totalItems,
-          itemsLabel: "đánh giá",
+          itemsLabel: t("đánh giá"),
           onPage: setPage,
           onSize: (size) => {
             setPageSize(size);
@@ -203,14 +205,14 @@ export const AdminInteractionReviewsPage: React.FC = () => {
               </td>
               <td className="max-w-[240px]">
                 <p className="app-text-sub line-clamp-2">
-                  {item.content || "Không có bình luận văn bản"}
+                  {item.content || t("Không có bình luận văn bản")}
                 </p>
               </td>
               <td className="whitespace-nowrap space-y-1">
                 <span
                   className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badge.className}`}
                 >
-                  {badge.label}
+                  {t(badge.label)}
                 </span>
                 {item.pendingReportCount > 0 && (
                   <span className="ml-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900">
@@ -220,15 +222,15 @@ export const AdminInteractionReviewsPage: React.FC = () => {
                 )}
               </td>
               <td className="whitespace-nowrap text-xs app-text-muted">
-                {formatInteractionDate(item.createdAt)}
+                {formatInteractionDate(item.createdAt, i18n?.language)}
               </td>
               <td className="text-right whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => setSelectedReviewId(item.id)}
                   className="blog-management-icon text-brand-primary"
-                  title="Kiểm duyệt"
-                  aria-label="Kiểm duyệt"
+                  title={t("Kiểm duyệt")}
+                  aria-label={t("Kiểm duyệt")}
                 >
                   <FiShield className="w-4 h-4" aria-hidden="true" />
                 </button>

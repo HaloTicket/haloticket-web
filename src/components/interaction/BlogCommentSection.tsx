@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -41,6 +42,7 @@ function resolveCurrentUserId(): string | null {
 }
 
 export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }) => {
+  const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const isAuthenticated = getKeycloakSession().isAuthenticated();
@@ -125,16 +127,16 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
           setTotalPages(fallback?.totalPages ?? 0);
         } catch (fallbackErr) {
           if (request === latestLoad.current) {
-            setLoadError(getInteractionErrorMessage(fallbackErr, "Không thể tải bình luận bài viết."));
+            setLoadError(getInteractionErrorMessage(fallbackErr, t("Không thể tải bình luận bài viết.")));
           }
         }
         return;
       }
-      setLoadError(getInteractionErrorMessage(err, "Không thể tải bình luận bài viết."));
+      setLoadError(getInteractionErrorMessage(err, t("Không thể tải bình luận bài viết.")));
     } finally {
       if (request === latestLoad.current) setLoading(false);
     }
-  }, [postId, page, pageSize, sortBy, getFocusId, syncResolvedPage, setPage, markFocusUnavailable]);
+  }, [t, postId, page, pageSize, sortBy, getFocusId, syncResolvedPage, setPage, markFocusUnavailable]);
 
   useEffect(() => {
     if (consumeSkipNextLoad(page)) return;
@@ -158,7 +160,7 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
       const update = (item: CommentItem) => item.id === comment.id ? { ...item, likeCount, viewerLiked: liked } : item;
       setItems((current) => current.map((item) => ({ ...update(item), replies: item.replies?.map(update) ?? [] })));
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể cập nhật lượt thích."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể cập nhật lượt thích.")));
     } finally {
       setLikingId(null);
     }
@@ -177,10 +179,10 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
       });
       setCommentText("");
       setPage(0);
-      toast.success("Đã đăng bình luận của bạn.");
+      toast.success(t("Đã đăng bình luận của bạn."));
       refresh();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể gửi bình luận."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể gửi bình luận.")));
     } finally {
       setSubmitting(false);
     }
@@ -200,10 +202,10 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
       });
       setReplyingToId(null);
       setReplyText("");
-      toast.success("Đã gửi phản hồi bình luận.");
+      toast.success(t("Đã gửi phản hồi bình luận."));
       refresh();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể gửi phản hồi."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể gửi phản hồi.")));
     } finally {
       setReplySubmitting(false);
     }
@@ -217,10 +219,10 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
       await interactionApi.updateComment(commentId, trimmed);
       setEditingId(null);
       setEditText("");
-      toast.success("Đã cập nhật bình luận.");
+      toast.success(t("Đã cập nhật bình luận."));
       refresh();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể cập nhật bình luận."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể cập nhật bình luận.")));
     } finally {
       setEditSubmitting(false);
     }
@@ -231,10 +233,10 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
     setDeletingId(commentId);
     try {
       await interactionApi.deleteComment(commentId);
-      toast.success("Đã xóa bình luận.");
+      toast.success(t("Đã xóa bình luận."));
       refresh();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể xóa bình luận."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể xóa bình luận.")));
     } finally {
       setDeletingId(null);
     }
@@ -265,30 +267,30 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
               {comment.authorType === "ORGANIZER" && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-brand-primary/15 px-2 py-0.5 text-[11px] font-semibold app-text-brand">
                   <FiCheckCircle className="size-3" aria-hidden="true" />
-                  {comment.organizerName ? `BTC · ${comment.organizerName}` : "Ban tổ chức"}
+                  {comment.organizerName ? `BTC · ${comment.organizerName}` : t("Ban tổ chức")}
                 </span>
               )}
               {comment.authorType === "ADMIN" && <span className="text-xs font-semibold app-text-brand">HaloTicket</span>}
-              <time dateTime={comment.createdAt} className="text-xs app-text-muted">{formatInteractionDate(comment.createdAt)}</time>
+              <time dateTime={comment.createdAt} className="text-xs app-text-muted">{formatInteractionDate(comment.createdAt, i18n?.language)}</time>
             </div>
             {isAuthenticated && (
               <BlogRowMenu
-                label={`Thao tác bình luận của ${comment.authorName}`}
+                label={t("Thao tác bình luận của {{name}}", { name: comment.authorName })}
                 triggerClassName="inline-flex size-8 shrink-0 items-center justify-center rounded-md app-text-muted hover:bg-brand-primary/10"
                 panelClassName="rounded-xl border app-border app-bg-card shadow-lg"
               >
                 {ownComment ? (
                   <>
                     <button type="button" className={menuItemClass} onClick={() => { setEditingId(comment.id); setEditText(comment.content); }}>
-                      <FiEdit2 aria-hidden="true" /> Sửa
+                      <FiEdit2 aria-hidden="true" />{" "}{t("Sửa")}
                     </button>
                     <button type="button" className={menuItemClass} disabled={deletingId === comment.id} onClick={() => void handleDelete(comment.id)}>
-                      <FiTrash2 aria-hidden="true" /> Xóa
+                      <FiTrash2 aria-hidden="true" />{" "}{t("Xóa")}
                     </button>
                   </>
                 ) : (
                   <button type="button" className={menuItemClass} onClick={() => setReportTarget({ id: comment.id, preview: comment.content })}>
-                    <FiFlag aria-hidden="true" /> Báo cáo
+                    <FiFlag aria-hidden="true" />{" "}{t("Báo cáo")}
                   </button>
                 )}
               </BlogRowMenu>
@@ -297,13 +299,13 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
 
           {editing ? (
             <div className="space-y-2">
-              <textarea aria-label="Sửa bình luận" value={editText} onChange={(event) => setEditText(event.target.value)}
+              <textarea aria-label={t("Sửa bình luận")} value={editText} onChange={(event) => setEditText(event.target.value)}
                 maxLength={MAX_COMMENT_LENGTH} rows={2} className={inputClass} />
               <div className="flex gap-2">
                 <button type="button" className={submitClass} disabled={editSubmitting || !editText.trim()} onClick={() => void handleSaveEdit(comment.id)}>
-                  {editSubmitting ? "Đang lưu..." : "Lưu thay đổi"}
+                  {editSubmitting ? t("Đang lưu...") : t("Lưu thay đổi")}
                 </button>
-                <button type="button" className={cancelClass} onClick={() => { setEditingId(null); setEditText(""); }}>Hủy</button>
+                <button type="button" className={cancelClass} onClick={() => { setEditingId(null); setEditText(""); }}>{t("Hủy")}</button>
               </div>
             </div>
           ) : (
@@ -313,12 +315,12 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
                 <button type="button" aria-pressed={liked} disabled={likingId === comment.id}
                   className={`${actionClass} ${liked ? "bg-brand-primary/10 px-2" : ""}`}
                   onClick={() => void handleLike(comment)}>
-                  <FiThumbsUp className="size-3.5" aria-hidden="true" /> Thích ({comment.likeCount ?? 0})
+                  <FiThumbsUp className="size-3.5" aria-hidden="true" />{" "}{t("Thích (")}{comment.likeCount ?? 0})
                 </button>
                 {isAuthenticated && (
                   <button type="button" aria-expanded={replyingToId === comment.id} className={actionClass}
                     onClick={() => { setReplyingToId((previous) => previous === comment.id ? null : comment.id); setReplyText(""); }}>
-                    <FiCornerDownRight className="size-3.5" aria-hidden="true" /> Trả lời
+                    <FiCornerDownRight className="size-3.5" aria-hidden="true" />{" "}{t("Trả lời")}
                   </button>
                 )}
               </div>
@@ -327,14 +329,14 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
 
           {!editing && replyingToId === comment.id && (
             <form onSubmit={(event) => void handleReplySubmit(comment.id, event)} className="space-y-2">
-              <textarea aria-label={`Trả lời ${comment.authorName}`} placeholder={`Trả lời ${comment.authorName}...`}
+              <textarea aria-label={t("Trả lời {{name}}", { name: comment.authorName })} placeholder={t("Trả lời {{name}}...", { name: comment.authorName })}
                 value={replyText} onChange={(event) => setReplyText(event.target.value)} maxLength={MAX_COMMENT_LENGTH}
                 rows={2} className={inputClass} />
               <div className="flex gap-2">
                 <button type="submit" className={submitClass} disabled={replySubmitting || !replyText.trim()}>
-                  {replySubmitting ? "Đang gửi..." : "Gửi trả lời"}
+                  {replySubmitting ? t("Đang gửi...") : t("Gửi trả lời")}
                 </button>
-                <button type="button" className={cancelClass} onClick={() => { setReplyingToId(null); setReplyText(""); }}>Hủy</button>
+                <button type="button" className={cancelClass} onClick={() => { setReplyingToId(null); setReplyText(""); }}>{t("Hủy")}</button>
               </div>
             </form>
           )}
@@ -353,10 +355,10 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
         <div>
           <h2 id="blog-comments-heading" className="text-lg sm:text-xl font-bold app-text-main flex items-center gap-2">
             <FiMessageSquare className="w-5 h-5 app-text-brand shrink-0" />
-            Bình luận bài viết ({totalItems})
+            {t("Bình luận bài viết ({{total}})", { total: totalItems })}
           </h2>
           <p className="text-xs app-text-muted mt-0.5">
-            Chia sẻ suy nghĩ và trao đổi về bài viết này.
+            {t("Chia sẻ suy nghĩ và trao đổi về bài viết này.")}
           </p>
         </div>
       </div>
@@ -364,7 +366,7 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
       {isAuthenticated ? (
         <form onSubmit={(e) => void handleCreateComment(e)} className="space-y-2.5">
           <label htmlFor="blog-comment-input" className="sr-only">
-            Nội dung bình luận bài viết
+            {t("Nội dung bình luận bài viết")}
           </label>
           <textarea
             id="blog-comment-input"
@@ -372,12 +374,12 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
             onChange={(e) => setCommentText(e.target.value)}
             maxLength={MAX_COMMENT_LENGTH}
             rows={3}
-            placeholder="Chia sẻ suy nghĩ của bạn về bài viết này..."
+            placeholder={t("Chia sẻ suy nghĩ của bạn về bài viết này...")}
             className="w-full rounded-xl app-surface-soft border app-border px-3.5 py-2.5 text-sm app-text-main placeholder:app-text-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/40"
           />
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] app-text-muted">
-              {commentText.length}/{MAX_COMMENT_LENGTH} ký tự
+              {commentText.length}/{MAX_COMMENT_LENGTH}{" "}{t("ký tự")}
             </span>
             <button
               type="submit"
@@ -385,26 +387,26 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
               className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
             >
               <FiSend className="w-3.5 h-3.5" />
-              {submitting ? "Đang gửi..." : "Gửi bình luận"}
+              {submitting ? t("Đang gửi...") : t("Gửi bình luận")}
             </button>
           </div>
         </form>
       ) : (
         <div className="rounded-xl app-surface-soft border app-border px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm app-text-muted">
-          <span>Đăng nhập để tham gia bình luận hoặc trả lời trao đổi trong bài viết.</span>
+          <span>{t("Đăng nhập để tham gia bình luận hoặc trả lời trao đổi trong bài viết.")}</span>
           <Link
             to={PATHS.LOGIN}
             state={{ from: location.pathname + location.search }}
             className="inline-flex items-center rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 text-xs font-semibold transition-colors"
           >
-            Đăng nhập để bình luận
+            {t("Đăng nhập để bình luận")}
           </Link>
         </div>
       )}
 
       <div className="flex justify-end border-t app-border pt-3">
         <select
-          aria-label="Sắp xếp bình luận"
+          aria-label={t("Sắp xếp bình luận")}
           value={sortBy}
           onChange={(event) => {
             setSortBy(event.target.value === "oldest" ? "oldest" : "newest");
@@ -412,8 +414,8 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
           }}
           className="rounded-lg border app-border app-bg-card px-3 py-2 text-sm app-text-main focus-visible:outline-2 focus-visible:outline-brand-primary"
         >
-          <option value="newest">Mới nhất</option>
-          <option value="oldest">Cũ nhất</option>
+          <option value="newest">{t("Mới nhất")}</option>
+          <option value="oldest">{t("Cũ nhất")}</option>
         </select>
       </div>
 
@@ -422,19 +424,19 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
           role="status"
           className="rounded-xl border app-border app-surface-soft px-4 py-2.5 text-xs app-text-muted"
         >
-          Nội dung được liên kết đã bị xóa hoặc bị ẩn.
+          {t("Nội dung được liên kết đã bị xóa hoặc bị ẩn.")}
         </div>
       ) : highlightNotFound && (
         <div
           role="status"
           className="rounded-xl border app-border app-surface-soft px-4 py-2.5 text-xs app-text-muted"
         >
-          Bình luận được liên kết hiện không hiển thị ở trang này hoặc đã bị ẩn/xóa.
+          {t("Bình luận được liên kết hiện không hiển thị ở trang này hoặc đã bị ẩn/xóa.")}
         </div>
       )}
 
       {loading ? (
-        <div className="space-y-3" aria-label="Đang tải bình luận">
+        <div className="space-y-3" aria-label={t("Đang tải bình luận")}>
           {Array.from({ length: 2 }).map((_, i) => (
             <div key={i} className="h-24 rounded-xl app-surface-soft border app-border animate-pulse" />
           ))}
@@ -447,12 +449,12 @@ export const BlogCommentSection: React.FC<BlogCommentSectionProps> = ({ postId }
             onClick={() => void loadComments()}
             className="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 cursor-pointer"
           >
-            Thử lại
+            {t("Thử lại")}
           </button>
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-xl app-surface-soft border border-dashed app-border p-8 text-center text-sm app-text-muted">
-          Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nhận!
+          {t("Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nhận!")}
         </div>
       ) : (
         <div>

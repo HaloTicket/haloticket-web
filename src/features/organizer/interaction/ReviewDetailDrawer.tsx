@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
@@ -31,6 +32,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
   onChanged,
   onReport,
 }) => {
+  const { t, i18n } = useTranslation();
   const existingReply =
     review.reply && review.reply.status === "PUBLISHED" ? review.reply : null;
 
@@ -52,15 +54,15 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
     try {
       if (existingReply) {
         await interactionApi.updateReviewReply(review.id, trimmed);
-        toast.success("Đã cập nhật phản hồi chính thức của Ban tổ chức.");
+        toast.success(t("Đã cập nhật phản hồi chính thức của Ban tổ chức."));
       } else {
         await interactionApi.createReviewReply(review.id, trimmed);
-        toast.success("Đã gửi phản hồi chính thức của Ban tổ chức.");
+        toast.success(t("Đã gửi phản hồi chính thức của Ban tổ chức."));
       }
       setEditingReply(false);
       onChanged();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể gửi phản hồi."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể gửi phản hồi.")));
     } finally {
       lockRef.current = false;
       setSubmitting(false);
@@ -72,13 +74,13 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
     setDeleting(true);
     try {
       await interactionApi.deleteReviewReply(review.id);
-      toast.success("Đã xóa phản hồi của Ban tổ chức.");
+      toast.success(t("Đã xóa phản hồi của Ban tổ chức."));
       setConfirmDeleteOpen(false);
       setReplyContent("");
       setEditingReply(true);
       onChanged();
     } catch (err) {
-      toast.error(getInteractionErrorMessage(err, "Không thể xóa phản hồi."));
+      toast.error(getInteractionErrorMessage(err, t("Không thể xóa phản hồi.")));
     } finally {
       setDeleting(false);
     }
@@ -97,7 +99,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
           <div className="p-5 border-b app-border flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-lg font-extrabold app-text-main">
-                Chi tiết đánh giá
+                {t("Chi tiết đánh giá")}
               </Dialog.Title>
               <Dialog.Description className="text-xs app-text-muted mt-0.5">
                 {review.eventTitle}
@@ -106,7 +108,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
             <Dialog.Close asChild>
               <button
                 type="button"
-                aria-label="Đóng chi tiết đánh giá"
+                aria-label={t("Đóng chi tiết đánh giá")}
                 className="p-2 rounded-xl app-text-muted hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <FiX className="w-5 h-5" />
@@ -131,7 +133,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                 </p>
                 {review.organizerName && (
                   <p className="text-xs app-text-muted truncate">
-                    Ban tổ chức: {review.organizerName}
+                    {t("Ban tổ chức:")}{" "}{review.organizerName}
                   </p>
                 )}
               </div>
@@ -146,12 +148,12 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                   {review.attendanceVerified && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900">
                       <FiCheckCircle className="w-3 h-3" />
-                      Đã tham gia sự kiện
+                      {t("Đã tham gia sự kiện")}
                     </span>
                   )}
                 </div>
                 <span className="text-xs app-text-muted">
-                  {formatInteractionDate(review.createdAt)}
+                  {formatInteractionDate(review.createdAt, i18n?.language)}
                 </span>
               </div>
 
@@ -161,7 +163,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
               </div>
 
               <p className="text-sm app-text-main leading-relaxed whitespace-pre-line">
-                {review.content || "Khách hàng không để lại bình luận văn bản."}
+                {review.content || t("Khách hàng không để lại bình luận văn bản.")}
               </p>
 
               {Array.isArray(review.media) && review.media.length > 0 && (
@@ -177,7 +179,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                       >
                         <img
                           src={url}
-                          alt={`Ảnh ${idx + 1}`}
+                          alt={t("Ảnh {{number}}", { number: idx + 1 })}
                           className="w-full h-full object-cover"
                         />
                       </button>
@@ -190,7 +192,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                 <div className="rounded-xl border app-border p-2 bg-slate-950/90 relative">
                   <img
                     src={previewUrl}
-                    alt="Xem trước"
+                    alt={t("Xem trước")}
                     className="max-h-72 mx-auto rounded-lg object-contain"
                   />
                   <button
@@ -198,20 +200,20 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                     onClick={() => setPreviewUrl(null)}
                     className="absolute top-3 right-3 px-2 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
                   >
-                    Đóng ảnh
+                    {t("Đóng ảnh")}
                   </button>
                 </div>
               )}
 
               <div className="pt-2 border-t app-border flex items-center justify-between gap-2 text-xs app-text-muted">
-                <span>Hữu ích: {review.helpfulCount}</span>
+                <span>{t("Hữu ích:")}{" "}{review.helpfulCount}</span>
                 <button
                   type="button"
                   onClick={() => onReport(review)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 font-bold hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
                 >
                   <FiFlag className="w-3.5 h-3.5" />
-                  <span>Báo cáo vi phạm</span>
+                  <span>{t("Báo cáo vi phạm")}</span>
                 </button>
               </div>
             </div>
@@ -220,10 +222,10 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-extrabold app-text-main">
-                    Phản hồi chính thức từ Ban tổ chức
+                    {t("Phản hồi chính thức từ Ban tổ chức")}
                   </h3>
                   <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 mt-0.5">
-                    Phản hồi chính thức với tư cách: {review.organizerName || "Ban tổ chức"}
+                    {t("Phản hồi chính thức với tư cách:")}{" "}{review.organizerName || t("Ban tổ chức")}
                   </p>
                 </div>
 
@@ -238,7 +240,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border app-border app-bg-card text-xs font-bold app-text-main cursor-pointer"
                     >
                       <FiEdit2 className="w-3.5 h-3.5" />
-                      <span>Sửa</span>
+                      <span>{t("Sửa")}</span>
                     </button>
                     <button
                       type="button"
@@ -246,7 +248,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-900 text-xs font-bold text-rose-600 dark:text-rose-400 cursor-pointer"
                     >
                       <FiTrash2 className="w-3.5 h-3.5" />
-                      <span>Xóa</span>
+                      <span>{t("Xóa")}</span>
                     </button>
                   </div>
                 )}
@@ -258,7 +260,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                     {existingReply.content}
                   </p>
                   <p className="text-[11px] app-text-muted">
-                    Đăng ngày {formatInteractionDate(existingReply.createdAt)}
+                    {t("Đăng ngày")}{" "}{formatInteractionDate(existingReply.createdAt, i18n?.language)}
                   </p>
                 </div>
               ) : (
@@ -269,7 +271,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                     onChange={(e) => setReplyContent(e.target.value)}
                     maxLength={MAX_REPLY_LENGTH}
                     rows={4}
-                    placeholder="Cảm ơn khách hàng hoặc giải đáp trải nghiệm về sự kiện..."
+                    placeholder={t("Cảm ơn khách hàng hoặc giải đáp trải nghiệm về sự kiện...")}
                     className="w-full rounded-xl border app-border app-bg-card px-3.5 py-2.5 text-sm app-text-main focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                   <div className="flex items-center justify-between gap-2">
@@ -286,7 +288,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                           }}
                           className="px-3.5 py-2 rounded-xl border app-border text-xs font-bold app-text-sub cursor-pointer"
                         >
-                          Hủy
+                          {t("Hủy")}
                         </button>
                       )}
                       <button
@@ -297,10 +299,10 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                         <FiSend className="w-3.5 h-3.5" />
                         <span>
                           {submitting
-                            ? "Đang gửi..."
+                            ? t("Đang gửi...")
                             : existingReply
-                            ? "Lưu phản hồi"
-                            : "Gửi phản hồi"}
+                            ? t("Lưu phản hồi")
+                            : t("Gửi phản hồi")}
                         </span>
                       </button>
                     </div>
@@ -317,10 +319,10 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
           <AlertDialog.Overlay className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs" />
           <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border app-border app-bg-card p-6 shadow-2xl space-y-4">
             <AlertDialog.Title className="text-lg font-extrabold app-text-main">
-              Xóa phản hồi của Ban tổ chức?
+              {t("Xóa phản hồi của Ban tổ chức?")}
             </AlertDialog.Title>
             <AlertDialog.Description className="text-sm app-text-muted">
-              Phản hồi chính thức cho đánh giá của {review.reviewerName} sẽ bị gỡ bỏ khỏi trang sự kiện.
+              {t("Phản hồi chính thức cho đánh giá của")}{" "}{review.reviewerName}{" "}{t("sẽ bị gỡ bỏ khỏi trang sự kiện.")}
             </AlertDialog.Description>
             <div className="flex justify-end gap-2">
               <AlertDialog.Cancel asChild>
@@ -328,7 +330,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                   type="button"
                   className="px-4 py-2 rounded-xl border app-border text-xs font-bold app-text-sub cursor-pointer"
                 >
-                  Hủy
+                  {t("Hủy")}
                 </button>
               </AlertDialog.Cancel>
               <button
@@ -337,7 +339,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                 onClick={() => void handleDeleteReply()}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
               >
-                {deleting ? "Đang xóa..." : "Xác nhận xóa"}
+                {deleting ? t("Đang xóa...") : t("Xác nhận xóa")}
               </button>
             </div>
           </AlertDialog.Content>
