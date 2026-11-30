@@ -116,24 +116,27 @@ Dùng giao diện **Quản lý bài viết** của Admin làm mẫu cho **Bài v
 Lấy [Quản lý bài viết](../src/features/admin/blog/AdminBlogPostsPage.tsx) làm mẫu cho các danh sách Blog và Tương tác của Admin và Ban tổ chức, kể cả các trang giới hạn theo một sự kiện.
 
 1. Dùng `BlogFilterPanel` với `BlogFilterSearch` bên trái, `BlogFilterSelect` có nhãn trong ô, và nhóm nút **Bộ lọc / Đặt lại** bên phải. Điều khiển tự xuống hàng khi vùng nội dung hẹp.
-2. Truyền `dateLabel` cho danh sách hỗ trợ khoảng ngày. **Bộ lọc** mở vùng **Từ ngày / Đến ngày**, mặc định thu gọn. Nút **Áp dụng** trong vùng này gửi khoảng ngày.
+2. Truyền `dateLabel` theo mốc ngày của bảng. Nút **Bộ lọc** mở hoặc đóng vùng **Từ ngày / Đến ngày**, mặc định thu gọn. Người dùng bấm **Áp dụng** để lọc theo khoảng ngày vừa nhập. Tìm kiếm, đổi danh sách chọn hoặc đổi chip vẫn dùng khoảng ngày đã áp dụng.
 3. Danh sách chọn áp dụng ngay. Ô tìm kiếm áp dụng sau khi ngừng nhập hoặc nhấn Enter. **Đặt lại** xóa điều kiện và thu gọn vùng ngày. Khi lọc hoặc đặt lại, đưa danh sách về trang đầu và giữ phạm vi sự kiện cố định.
 4. Đặt `FilterChipGroup` dưới đường phân cách. Chip áp dụng ngay và dùng số đếm từ API nếu có. Chip **Có báo cáo** có thể kết hợp với trạng thái đang chọn.
 5. Dùng token trong [blog-management.tokens.css](blog-management.tokens.css) cho nền, viền, khoảng cách và chiều rộng nút chính. [blogManagement.css](../src/components/blog/management/blogManagement.css) áp dụng các token này ở cả light và dark.
 6. Dùng `data-blog-page-tab` trên liên kết điều hướng Admin. `aria-current="page"` điều khiển màu chữ và gạch chân của tab đang mở.
 
-Chọn trường theo dữ liệu của từng danh sách:
+Chọn trường lọc theo dữ liệu và phạm vi của từng bảng.
 
 | Danh sách | Điều kiện lọc chính | Khoảng ngày |
 |---|---|---|
 | Bài viết Admin | Từ khóa, nguồn, danh mục, trạng thái xuất bản | Ngày cập nhật |
 | Chờ kiểm duyệt | Từ khóa, danh mục, loại yêu cầu | Ngày gửi duyệt |
-| Danh mục và thẻ | Tên, trạng thái bật/tắt của danh mục | Ngày cập nhật |
+| Danh mục Admin | Tên danh mục, trạng thái bật/tắt | Ngày cập nhật |
+| Thẻ Admin | Tên thẻ | Ngày cập nhật |
 | Đánh giá Admin | Nội dung, số sao, trạng thái hậu kiểm, có báo cáo | Ngày gửi đánh giá |
 | Bình luận và hỏi đáp Admin | Nội dung, nguồn Blog hoặc sự kiện, trạng thái hậu kiểm, có báo cáo | Ngày gửi bình luận hoặc câu hỏi |
 | Báo cáo vi phạm | Nội dung hoặc người báo cáo, loại nội dung, trạng thái xử lý | Ngày gửi báo cáo |
-| Bài viết BTC | Tiêu đề, danh mục, sự kiện liên kết, trạng thái xuất bản | Ngày cập nhật |
-| Đánh giá BTC | Nội dung, BTC, sự kiện, số sao, trạng thái phản hồi | Ngày gửi đánh giá |
+| Bài viết của tôi (BTC) | Tiêu đề, danh mục, sự kiện liên kết, trạng thái xuất bản | Ngày cập nhật |
+| Bài viết trong sự kiện của BTC | Tiêu đề, danh mục, trạng thái xuất bản | Ngày cập nhật |
+| Đánh giá & phản hồi (BTC) | Nội dung, BTC, sự kiện, số sao, trạng thái phản hồi | Ngày gửi đánh giá |
+| Đánh giá trong sự kiện của BTC | Nội dung, số sao, trạng thái phản hồi | Ngày gửi đánh giá |
 | Hỏi đáp trong sự kiện của BTC | Nội dung câu hỏi, trạng thái trả lời chính thức của BTC | Ngày gửi câu hỏi |
 
 Trong trang đã cố định theo sự kiện, phạm vi sự kiện lấy từ đường dẫn. **Đặt lại** giữ phạm vi này.
