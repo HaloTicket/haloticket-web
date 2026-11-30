@@ -150,6 +150,7 @@ describe("Admin Moderation — Preview vs Published & Version-Checked Decisions"
         readingTime: 1,
       },
       history: [],
+      submittedByName: "Trần Công Minh",
     };
 
     vi.mocked(blogManagementApi.adminModerationDetail).mockResolvedValue(detail);
@@ -170,6 +171,8 @@ describe("Admin Moderation — Preview vs Published & Version-Checked Decisions"
 
     expect(await screen.findByText("Nội dung bản chờ duyệt mới")).toBeInTheDocument();
     expect(screen.getAllByText("BTC Ánh Dương").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Trần Công Minh")).toBeInTheDocument();
+    expect(screen.queryByText("user-1")).not.toBeInTheDocument();
     expect(screen.queryByText("org-1")).not.toBeInTheDocument();
 
     // Chuyển sang xem bản đang công khai

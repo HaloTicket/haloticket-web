@@ -193,6 +193,7 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
   it("renders /blog/:slug with author distinction, TOC, reading progress, linked events, SEO JSON-LD, and no comments/ratings", async () => {
     const detail: BlogPostDetail = {
       ...samplePostOrganizer,
+      author: { ...samplePostOrganizer.author, organizerProfileId: "org-moonlight" },
       relatedEventIds: ["evt-1"],
       updatedAt: "2026-11-23T10:00:00Z",
       seoTitle: "Hậu trường show diễn — SEO",
@@ -242,6 +243,8 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
 
     // Organizer author distinction
     expect(screen.getByText("Bài viết được cung cấp bởi Ban tổ chức")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Moonlight Live" }).getAttribute("href"))
+      .toBe("/organizers/org-moonlight?tab=posts");
 
     // Reading progress bar & TOC
     expect(screen.getByRole("progressbar")).toBeTruthy();
@@ -310,10 +313,9 @@ describe("Customer Blog Pages (/blog and /blog/:slug)", () => {
       expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(
         "Oops! Bạn đã lạc đường.",
       );
+      expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
+        "noindex, nofollow",
+      );
     });
-
-    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
-      "noindex, nofollow",
-    );
   });
 });

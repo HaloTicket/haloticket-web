@@ -11,6 +11,7 @@ export interface BlogAuthor {
   name: string;
   avatarUrl?: string | null;
   type: BlogAuthorType;
+  organizerProfileId?: string | null;
 }
 
 export type BlogSortOption = "latest" | "oldest" | "popular";
@@ -210,6 +211,7 @@ export interface BlogModerationDetail {
   publishedRevision?: BlogRevision | null;
   history: BlogAuditEntry[];
   media?: Record<string, string>;
+  submittedByName?: string | null;
 }
 
 /** Định dạng phân trang chuẩn Spring Data Page. */

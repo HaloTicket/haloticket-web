@@ -18,6 +18,7 @@ import {
   ShieldAlert,
   Sparkles,
   Star,
+  X,
 } from "lucide-react";
 import type {
   BlogAuditEntry,
@@ -62,7 +63,39 @@ import {
 import { useBlogAutosave, type BlogAutosaveRevisionCursor } from "./useBlogAutosave";
 
 const LOCAL_MEDIA_PREFIX = "local-image:";
+const PENDING_TAG_PREFIX = "pending-tag:";
 const MAX_BLOG_TAGS = 10;
+
+function normalizeTagName(raw: string): string {
+  return raw.trim().replace(/^#+/, "").trim();
+}
+
+function pendingTagsStorageKey(scope: BlogManagementScope, postId: string): string {
+  return `haloticket_blog_pending_tags:${scope}:${postId}`;
+}
+
+function readPendingTags(scope: BlogManagementScope, postId: string): BlogTerm[] {
+  try {
+    const raw = window.localStorage.getItem(pendingTagsStorageKey(scope, postId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((t): t is BlogTerm => Boolean(t && typeof t.id === "string" && typeof t.name === "string" && typeof t.slug === "string"))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingTags(scope: BlogManagementScope, postId: string, list: BlogTerm[]) {
+  try {
+    const key = pendingTagsStorageKey(scope, postId);
+    if (list.length === 0) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    // Bỏ qua nếu môi trường không cho phép truy cập localStorage
+  }
+}
 
 type StagedImage = {
   file: File;
@@ -139,8 +172,12 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
   const [content, setContent] = useState<BlogRichTextDoc>(EMPTY_BLOG_DOC);
   const [categoryId, setCategoryId] = useState("");
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [pendingTags, setPendingTags] = useState<BlogTerm[]>([]);
   const [newTagName, setNewTagName] = useState("");
   const [creatingTag, setCreatingTag] = useState(false);
+  const pendingTagsRef = useRef<BlogTerm[]>([]);
+  const pendingTagSequence = useRef(0);
+  const overrideTagIdsRef = useRef<string[] | null>(null);
   const [chosenOrganizerProfileId, setOrganizerProfileId] = useState("");
   const [relatedEventIds, setRelatedEventIds] = useState<string[]>(
     preselectedEventId ? [preselectedEventId] : [],
@@ -207,6 +244,11 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
     editorHandleRef.current?.setContent(nextDoc);
     setCategoryId(rev.categoryId || "");
     setSelectedTagIds(rev.tagIds ?? []);
+    const restoredPending = readPendingTags(scope, loaded.id).filter(
+      (pt) => !rev.tagIds?.includes(pt.id),
+    );
+    pendingTagsRef.current = restoredPending;
+    setPendingTags(restoredPending);
     setOrganizerProfileId(loaded.organizerProfileId || "");
     setRelatedEventIds(rev.relatedEventIds ?? []);
     setCoverMediaId(rev.coverMediaId || "");
@@ -217,7 +259,7 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
     if (loaded.media) {
       setMediaMap((prev) => ({ ...prev, ...loaded.media }));
     }
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     const images = stagedImages.current;
@@ -376,7 +418,7 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
       excerpt: excerpt.trim(),
       content: sanitizedDoc,
       categoryId: categoryId || "",
-      tagIds: selectedTagIds,
+      tagIds: overrideTagIdsRef.current ?? selectedTagIds,
       relatedEventIds: mergedEventIds,
       coverMediaId: coverMediaId || "",
       coverAlt: coverAlt.trim(),
@@ -460,6 +502,7 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
         editorHandleRef.current?.replaceImageIds(replacements);
       }
       setPost(savedPost);
+      writePendingTags(scope, savedPost.id, pendingTagsRef.current);
       if (savedPost.media) {
         setMediaMap((prev) => ({ ...prev, ...savedPost.media }));
       }
@@ -545,12 +588,40 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
     }
     setActionPending(true);
     try {
+      // Chỉ lưu các thẻ mới tạo lên máy chủ khi người dùng bấm Gửi duyệt / Xuất bản.
+      let resolvedNewTags = false;
+      if (pendingTagsRef.current.length > 0) {
+        setCreatingTag(true);
+        const createdTerms: BlogTerm[] = [];
+        for (const pending of pendingTagsRef.current) {
+          const existing = tags.find(
+            (tag) => tag.slug === pending.slug || tag.name.toLowerCase() === pending.name.toLowerCase(),
+          );
+          const created = existing ?? await (scope === "admin"
+            ? blogManagementApi.adminCreateTag({ name: pending.name })
+            : blogManagementApi.organizerCreateTag(pending.name));
+          createdTerms.push(created);
+        }
+        const mergedTagsMap = new Map(tags.map((tItem) => [tItem.id, tItem]));
+        for (const term of createdTerms) mergedTagsMap.set(term.id, term);
+        const nextTagIds = Array.from(
+          new Set([...selectedTagIds, ...createdTerms.map((term) => term.id)]),
+        ).slice(0, MAX_BLOG_TAGS);
+        setTags([...mergedTagsMap.values()]);
+        setSelectedTagIds(nextTagIds);
+        pendingTagsRef.current = [];
+        setPendingTags([]);
+        if (activePostId) writePendingTags(scope, activePostId, []);
+        overrideTagIdsRef.current = nextTagIds;
+        resolvedNewTags = true;
+        setCreatingTag(false);
+      }
+
       // Luôn lưu bản nháp mới nhất trước khi gửi duyệt / xuất bản để đồng bộ revision & version.
       let targetPost = post;
-      if (!targetPost || autosave.isDirty) {
+      if (!targetPost || autosave.isDirty || resolvedNewTags) {
         const saved = await autosave.saveNow();
         if (!saved) {
-          setActionPending(false);
           return;
         }
         targetPost = saved;
@@ -566,6 +637,7 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
           ? await blogManagementApi.adminPublish(targetPost.id, actionPayload)
           : await blogManagementApi.organizerSubmit(targetPost.id, actionPayload);
 
+      writePendingTags(scope, updated.id, []);
       hydrateFromPost(updated);
       autosave.resetClean({
         postId: updated.id,
@@ -582,6 +654,8 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
       const info = extractBlogApiError(err);
       toast.error(mapBlogErrorMessage(info.code, info.message));
     } finally {
+      overrideTagIdsRef.current = null;
+      setCreatingTag(false);
       setActionPending(false);
     }
   };
@@ -670,37 +744,64 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
     [organizerOptions, organizerProfileId],
   );
 
+  const totalSelectedTags = selectedTagIds.length + pendingTags.length;
+
   const toggleTag = (tagId: string) => {
     if (isReadOnly) return;
     setSelectedTagIds((prev) => {
       if (prev.includes(tagId)) return prev.filter((id) => id !== tagId);
-      if (prev.length >= MAX_BLOG_TAGS) return prev;
+      if (prev.length + pendingTagsRef.current.length >= MAX_BLOG_TAGS) return prev;
       return [...prev, tagId];
     });
     autosave.markDirty();
   };
 
-  const createTag = async (event: React.FormEvent<HTMLFormElement>) => {
+  const removePendingTag = (pendingId: string) => {
+    if (isReadOnly || actionPending || creatingTag) return;
+    const next = pendingTagsRef.current.filter((tag) => tag.id !== pendingId);
+    pendingTagsRef.current = next;
+    setPendingTags(next);
+    if (activePostId) writePendingTags(scope, activePostId, next);
+    autosave.markDirty();
+  };
+
+  const clearAllTags = () => {
+    setSelectedTagIds([]);
+    pendingTagsRef.current = [];
+    setPendingTags([]);
+    if (activePostId) writePendingTags(scope, activePostId, []);
+    autosave.markDirty();
+  };
+
+  const createTag = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const name = newTagName.trim();
-    if (!name || creatingTag || isReadOnly || actionPending || selectedTagIds.length >= MAX_BLOG_TAGS) return;
-    setCreatingTag(true);
-    try {
-      const slug = slugifyHeading(name);
-      const existing = tags.find((tag) => tag.slug === slug || tag.name.toLowerCase() === name.toLowerCase());
-      const tag = existing ?? await (scope === "admin"
-        ? blogManagementApi.adminCreateTag({ name })
-        : blogManagementApi.organizerCreateTag(name));
-      setTags((current) => current.some(({ id }) => id === tag.id) ? current : [...current, tag]);
-      setSelectedTagIds((current) => current.includes(tag.id) || current.length >= MAX_BLOG_TAGS ? current : [...current, tag.id]);
+    const name = normalizeTagName(newTagName);
+    if (!name || creatingTag || isReadOnly || actionPending || totalSelectedTags >= MAX_BLOG_TAGS) return;
+    const slug = slugifyHeading(name);
+    const existing = tags.find((tag) => tag.slug === slug || tag.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      setSelectedTagIds((current) => current.includes(existing.id) ? current : [...current, existing.id]);
       setNewTagName("");
       autosave.markDirty();
-    } catch (err) {
-      const info = extractBlogApiError(err);
-      toast.error(mapBlogErrorMessage(info.code, info.message));
-    } finally {
-      setCreatingTag(false);
+      return;
     }
+    const alreadyPending = pendingTagsRef.current.some(
+      (tag) => tag.slug === slug || tag.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (alreadyPending) {
+      setNewTagName("");
+      return;
+    }
+    const staged: BlogTerm = {
+      id: `${PENDING_TAG_PREFIX}${slug || "tag"}:${++pendingTagSequence.current}`,
+      name,
+      slug: slug || name.toLowerCase(),
+    };
+    const next = [...pendingTagsRef.current, staged];
+    pendingTagsRef.current = next;
+    setPendingTags(next);
+    setNewTagName("");
+    autosave.markDirty();
   };
 
   const embeddedCardIds = useMemo(() => extractEventCardIds(content), [content]);
@@ -710,8 +811,8 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
     [categories, categoryId],
   );
   const selectedTagObjects = useMemo(
-    () => tags.filter((tag) => selectedTagIds.includes(tag.id)),
-    [tags, selectedTagIds],
+    () => [...tags.filter((tag) => selectedTagIds.includes(tag.id)), ...pendingTags],
+    [tags, selectedTagIds, pendingTags],
   );
 
   if (loading) {
@@ -1081,20 +1182,20 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-bold app-text-main">
-                <span>{t("Thẻ (Tags)")} ({selectedTagIds.length}/{MAX_BLOG_TAGS})</span>
-                {!isReadOnly && selectedTagIds.length > 0 && (
+                <span>{t("Thẻ (Tags)")} ({totalSelectedTags}/{MAX_BLOG_TAGS})</span>
+                {!isReadOnly && totalSelectedTags > 0 && (
                   <button type="button" className="cursor-pointer text-brand-primary hover:underline"
-                    onClick={() => { setSelectedTagIds([]); autosave.markDirty(); }}>
+                    onClick={clearAllTags}>
                     {t("Gỡ tất cả thẻ")}
                   </button>
                 )}
               </div>
-              {selectedTagIds.length === 0 && (
+              {totalSelectedTags === 0 && (
                 <span className="inline-flex rounded-full border app-border app-bg-page px-2.5 py-1 text-[11px] font-semibold app-text-muted">
                   #{t("Khác")}
                 </span>
               )}
-              {tags.length === 0 ? (
+              {tags.length === 0 && pendingTags.length === 0 ? (
                 <p className="text-xs app-text-muted">{t("Chưa có thẻ khả dụng.")}</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
@@ -1105,7 +1206,7 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
                         key={tag.id}
                         type="button"
                         aria-pressed={active}
-                        disabled={isReadOnly || actionPending || (!active && (creatingTag || selectedTagIds.length >= MAX_BLOG_TAGS))}
+                        disabled={isReadOnly || actionPending || (!active && (creatingTag || totalSelectedTags >= MAX_BLOG_TAGS))}
                         onClick={() => toggleTag(tag.id)}
                         className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
                           active
@@ -1117,21 +1218,41 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
                       </button>
                     );
                   })}
+                  {pendingTags.map((tag) => (
+                    <span
+                      key={tag.id}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-brand-primary bg-brand-primary pl-2.5 pr-1.5 py-1 text-[11px] font-semibold text-white"
+                    >
+                      <span>#{tag.name}</span>
+                      {!isReadOnly && (
+                        <button
+                          type="button"
+                          disabled={actionPending || creatingTag}
+                          onClick={() => removePendingTag(tag.id)}
+                          aria-label={t("Xóa thẻ mới {{name}}", { name: tag.name })}
+                          title={t("Xóa thẻ mới")}
+                          className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-white text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                        >
+                          <X className="h-3 w-3 stroke-[2.5]" aria-hidden="true" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
                 </div>
               )}
               {!isReadOnly && (
-                <form className="flex flex-wrap gap-2" onSubmit={(event) => void createTag(event)}>
+                <form className="flex flex-wrap gap-2" onSubmit={createTag}>
                   <input
                     type="text"
                     aria-label={t("Tên thẻ mới")}
                     placeholder={t("Tên thẻ mới")}
                     value={newTagName}
                     maxLength={60}
-                    disabled={creatingTag || actionPending || selectedTagIds.length >= MAX_BLOG_TAGS}
+                    disabled={creatingTag || actionPending || totalSelectedTags >= MAX_BLOG_TAGS}
                     onChange={(event) => setNewTagName(event.target.value)}
                     className="min-w-28 flex-1 rounded-lg border app-border app-bg-page px-2.5 py-2 text-xs app-text-main disabled:opacity-60"
                   />
-                  <button type="submit" disabled={creatingTag || actionPending || !newTagName.trim() || selectedTagIds.length >= MAX_BLOG_TAGS}
+                  <button type="submit" disabled={creatingTag || actionPending || !normalizeTagName(newTagName) || totalSelectedTags >= MAX_BLOG_TAGS}
                     className="inline-flex items-center gap-1.5 rounded-lg border app-border px-2.5 py-2 text-xs font-semibold text-brand-primary disabled:opacity-50">
                     {creatingTag ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
                     {t("Tạo thẻ")}
