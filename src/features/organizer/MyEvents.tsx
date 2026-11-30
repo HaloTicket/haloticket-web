@@ -1,12 +1,13 @@
 import { getLocale } from "@/i18n";
 import { useTranslation } from "react-i18next";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   FiSearch,
   FiInbox,
   FiPlus,
   FiCalendar,
+  FiCheckSquare,
   FiMapPin,
   FiPieChart,
   FiUsers,
@@ -18,19 +19,26 @@ import {
   FiRotateCcw
 } from "react-icons/fi";
 import PendingApprovalModal from "./components/PendingApprovalModal";
-import EkycRequiredModal from "./components/create-event/EkycRequiredModal";
 import { ConfirmModal } from "@/components/common/ConfirmModal";
+import { clearEventDraftKey } from "@/services/eventDraftKey";
 import { eventApi } from "@/services/eventApi";
-import { ekycApi } from "@/services/ekycApi";
+import { PATHS } from "@/routes/paths";
 import { TablePagination } from "@/components/common/TablePagination";
 import { getEventTabStatus, type MyEventTab } from "./myEventsTabs";
 import { OrganizerAIChatWidget } from "@/components/common/OrganizerAIChatWidget/OrganizerAIChatWidget";
+
+const eventActionClass = "relative flex min-h-11 flex-col items-center justify-center gap-1.5 px-2 py-3 text-[11px] font-bold transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 sm:flex-row";
+const standardEventAction = "app-text-muted hover:app-text-main hover:bg-blue-500/10";
+const editEventAction = "text-blue-600 hover:underline dark:text-blue-400";
 
 
 /** Một sự kiện trong danh sách của ban tổ chức (dữ liệu từ API, các trường có thể thiếu). */
 interface OrganizerEventItem {
   id?: string;
   _id?: string;
+  managementPermissions?: string[];
+  clientDraftKey?: string;
+  draftPayoutSynced?: boolean;
   title?: string;
   bannerUrl?: string;
   thumbnailUrl?: string;
@@ -76,24 +84,14 @@ export const MyEvents: React.FC = () => {
   const [selectedPendingEvent, setSelectedPendingEvent] = useState<OrganizerEventItem | null>(null);
   const [cancellingEvent, setCancellingEvent] = useState<OrganizerEventItem | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [showEkycModal, setShowEkycModal] = useState(false);
+  const [draftToDelete, setDraftToDelete] = useState<OrganizerEventItem | null>(null);
+  const [deletingDraft, setDeletingDraft] = useState(false);
   const [eventsList, setEventsList] = useState<OrganizerEventItem[]>([]);
+  const [permissionsByEvent, setPermissionsByEvent] = useState<Record<string, string[]>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [cancelError, setCancelError] = useState(false);
 
-  /** Xử lý bấm "Tạo sự kiện": nếu chưa đủ điều kiện eKYC thì chặn điều hướng và mở hộp thoại yêu cầu xác thực. */
-  const handleCreateEventClick = async (e: React.MouseEvent) => {
-    try {
-      const eligibility = await ekycApi.getOrganizerEligibility();
-      if (eligibility && !eligibility.eligible) {
-        e.preventDefault();
-        setShowEkycModal(true);
-      }
-    } catch {
-      // lỗi hoặc dịch vụ không phản hồi thì vẫn cho đi tiếp
-    }
-  };
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -111,6 +109,7 @@ export const MyEvents: React.FC = () => {
         // danh sách công khai không còn chứa sự kiện chưa duyệt. Lỗi mạng hiện nút thử lại thay vì "chưa có sự kiện"
         const data = await eventApi.getMyEvents();
         if (active && Array.isArray(data)) {
+          setPermissionsByEvent({});
           setEventsList(data);
         }
       } catch (err) {
@@ -154,15 +153,34 @@ export const MyEvents: React.FC = () => {
     { id: "draft", label: translate("Nháp"), count: myEventsOnly.filter(ev => getEventTabStatus(ev) === "draft").length }
   ];
 
-  const filteredEvents = myEventsOnly.filter((ev) => {
-    const evTabStatus = getEventTabStatus(ev);
-    const matchesTab = evTabStatus === activeTab;
+  const filteredEvents = useMemo(() => myEventsOnly.filter((ev) => {
+    const matchesTab = getEventTabStatus(ev) === activeTab;
     const matchesQuery = (ev.title || "").toLowerCase().includes(searchQuery.toLowerCase());
     return matchesTab && matchesQuery;
-  });
+  }), [myEventsOnly, activeTab, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredEvents.length / pageSize));
-  const paginatedEvents = filteredEvents.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const paginatedEvents = useMemo(
+    () => filteredEvents.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+    [filteredEvents, currentPage, pageSize],
+  );
+
+  useEffect(() => {
+    let active = true;
+    for (const event of paginatedEvents) {
+      const id = event.id || event._id;
+      if (!id || Array.isArray(event.managementPermissions)) continue;
+
+      void eventApi.getMyEventPermissions(id).then((permissions) => {
+        if (active) setPermissionsByEvent((previous) => ({ ...previous, [id]: permissions }));
+      });
+    }
+    return () => { active = false; };
+  }, [paginatedEvents]);
+
+  const permissionsFor = (event: OrganizerEventItem) => Array.isArray(event.managementPermissions)
+    ? event.managementPermissions
+    : permissionsByEvent[event.id || event._id || ""] ?? [];
 
   /** Xử lý bấm hành động trên thẻ sự kiện: với sự kiện chờ duyệt (hoặc chờ duyệt cập nhật) thì mở hộp thoại chi tiết yêu cầu duyệt. */
   const handleActionClick = (ev?: OrganizerEventItem) => {
@@ -287,7 +305,6 @@ export const MyEvents: React.FC = () => {
 
             <Link
               to="/organizer/create-event"
-              onClick={handleCreateEventClick}
               className="mt-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-black rounded-xl shadow-lg transition-all active:scale-95 cursor-pointer inline-flex items-center gap-2"
             >
               <FiPlus className="w-4 h-4" />
@@ -302,6 +319,23 @@ export const MyEvents: React.FC = () => {
               const eventDate = ev.date || ev.datesSummary || (ev.startTime ? new Date(ev.startTime).toLocaleString(getLocale(), { dateStyle: "full", timeStyle: "short" }) : translate("Sắp diễn ra"));
               const locationParts = [ev.locationName, ev.address, ev.ward, ev.city].filter(Boolean);
               const eventLocation = locationParts.length > 0 ? locationParts.join(", ") : (ev.location || translate("Sự kiện trực tuyến"));
+
+              const id = ev.id || ev._id;
+              const permissions = permissionsFor(ev);
+              const liveApproval = ev.eventApprovalStatus === "APPROVED" || ev.eventApprovalStatus === "UPDATE_PENDING"
+                || ["APPROVED", "LIVE", "COMPLETED"].includes(ev.eventStatus || "");
+              const manageLinks = liveApproval && id ? [
+                { permission: "ANALYTICS_VIEW", to: PATHS.EVENT_MANAGE_OVERVIEW(id), label: translate("Tổng quan"), Icon: FiPieChart },
+                { permission: "MEMBERS_VIEW", to: PATHS.EVENT_MANAGE_MEMBERS(id), label: translate("Thành viên"), Icon: FiUsers },
+                { permission: "ORDERS_VIEW", to: PATHS.EVENT_MANAGE_ORDERS(id), label: translate("Đơn hàng"), Icon: FiFileText },
+                { permission: "CHECKIN_VIEW", to: PATHS.EVENT_MANAGE_CHECKIN(id), label: translate("Check-in"), Icon: FiCheckSquare },
+                { permission: "EVENT_EDIT", to: PATHS.EVENT_MANAGE_SEATING(id), label: translate("Sơ đồ ghế"), Icon: FiGrid, tone: "bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-950/60 dark:text-blue-400 dark:hover:bg-blue-950" },
+                { permission: "EVENT_EDIT", to: PATHS.EVENT_MANAGE_EDIT(id), label: translate("Chỉnh sửa"), Icon: FiEdit3, tone: editEventAction },
+              ].filter((action) => permissions.includes(action.permission)) : [];
+              const isPending = ev.eventApprovalStatus === "PENDING" || ev.eventApprovalStatus === "UPDATE_PENDING";
+              const isDraft = ev.eventApprovalStatus === "DRAFT";
+              const canContinueDraft = !liveApproval && permissions.includes("EVENT_EDIT") && !isPending;
+              const showActions = !!id && (manageLinks.length > 0 || canContinueDraft || isPending);
 
               return (
                 <div
@@ -321,10 +355,10 @@ export const MyEvents: React.FC = () => {
                         <h3 className="text-base md:text-lg font-extrabold app-text-main">
                           {ev.title}
                         </h3>
-                        {activeTab === "upcoming" && (
+                        {manageLinks.length > 0 && (
                           <Link
-                            to={`/organizer/events/${ev.id || 'event-demo'}/manage`}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all shrink-0"
+                            to={manageLinks[0].to}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition-all hover:from-blue-500 hover:to-indigo-500"
                           >
                             <FiGrid className="w-3.5 h-3.5" />
                             {translate("Quản trị sự kiện")}
@@ -332,6 +366,11 @@ export const MyEvents: React.FC = () => {
                         )}
                       </div>
 
+                      {isPending && ev.draftPayoutSynced === false && (
+                        <p className="text-xs text-amber-700 dark:text-amber-300">
+                          {translate("Chưa đồng bộ thông tin nhận tiền. Hãy rút hồ sơ và gửi lại để thử lại.")}
+                        </p>
+                      )}
                       <div className="space-y-1 text-xs app-text-muted">
                         <div className="flex items-center gap-2">
                           <FiCalendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -345,110 +384,38 @@ export const MyEvents: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Thanh hành động phía dưới với 5 biểu tượng (tông xanh hoàng gia) */}
-                  <div className="border-t app-border bg-slate-50/50 dark:bg-slate-900/50 grid grid-cols-5 text-center divide-x app-border">
-                    {activeTab === "upcoming" ? (
-                      <>
-                        <Link
-                          to={`/organizer/events/${ev.id || 'event-demo'}/manage/overview`}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold app-text-muted hover:app-text-main hover:bg-blue-500/10 transition-colors"
-                        >
-                          <FiPieChart className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{translate("Tổng quan")}</span>
+                  {showActions && (
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(6.75rem,1fr))] border-t app-border bg-slate-50/50 text-center sm:divide-x dark:bg-slate-900/50">
+                      {manageLinks.map(({ to, label, Icon, tone }) => (
+                        <Link key={to} to={to} className={eventActionClass + " " + (tone ?? standardEventAction)}>
+                          <Icon className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                          <span>{label}</span>
                         </Link>
-
-                        <Link
-                          to={`/organizer/events/${ev.id || 'event-demo'}/manage/members`}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold app-text-muted hover:app-text-main hover:bg-blue-500/10 transition-colors"
-                        >
-                          <FiUsers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{translate("Thành viên")}</span>
+                      ))}
+                      {canContinueDraft && (
+                        <Link to={`${PATHS.CREATE_EVENT}?id=${encodeURIComponent(id)}`} className={eventActionClass + " " + editEventAction}>
+                          <FiEdit3 className="h-4 w-4" />
+                          {isDraft ? translate("Tiếp tục tạo nháp") : translate("Chỉnh sửa")}
                         </Link>
-
-                        <Link
-                          to={`/organizer/events/${ev.id || 'event-demo'}/manage/orders`}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold app-text-muted hover:app-text-main hover:bg-blue-500/10 transition-colors"
-                        >
-                          <FiFileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{translate("Đơn hàng")}</span>
-                        </Link>
-
-                        <Link
-                          to={`/organizer/events/${ev.id || 'event-demo'}/manage/seating`}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold app-text-muted hover:app-text-main hover:bg-blue-500/10 transition-colors bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400"
-                        >
-                          <FiGrid className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{translate("Sơ đồ ghế")}</span>
-                        </Link>
-
-                        <Link
-                          to={`/organizer/events/${ev.id || 'event-demo'}/manage/edit`}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline transition-colors"
-                        >
-                          <FiEdit3 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{translate("Chỉnh sửa")}</span>
-                        </Link>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleActionClick(ev)}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold app-text-muted hover:app-text-main transition-colors cursor-pointer"
-                        >
-                          <FiPieChart className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{translate("Tổng quan")}</span>
+                      )}
+                      {isDraft && canContinueDraft && (
+                        <button type="button" className={eventActionClass + " text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"} onClick={() => setDraftToDelete(ev)}>
+                          {translate("Xóa bản nháp")}
                         </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleActionClick(ev)}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold app-text-muted hover:app-text-main transition-colors cursor-pointer"
-                        >
-                          <FiUsers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{translate("Thành viên")}</span>
+                      )}
+                      {isPending && (
+                        <button type="button" className={eventActionClass + " " + editEventAction} onClick={() => handleActionClick(ev)}>
+                          {translate("Xem hồ sơ chờ duyệt")}
                         </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleActionClick(ev)}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold app-text-muted hover:app-text-main transition-colors cursor-pointer"
-                        >
-                          <FiFileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{translate("Đơn hàng")}</span>
+                      )}
+                      {ev.eventApprovalStatus === "PENDING" && permissions.includes("EVENT_EDIT") && (
+                        <button type="button" onClick={() => setCancellingEvent(ev)} className={eventActionClass + " text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"}>
+                          <FiRotateCcw className="h-4 w-4" />
+                          {translate("Hủy duyệt")}
                         </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleActionClick(ev)}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold app-text-muted hover:app-text-main transition-colors cursor-pointer bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400"
-                        >
-                          <FiGrid className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{translate("Sơ đồ ghế")}</span>
-                        </button>
-
-                        <Link
-                          to={`/organizer/create-event?id=${ev.id}`}
-                          className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline transition-colors cursor-pointer"
-                        >
-                          <FiEdit3 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          <span>{ev.eventApprovalStatus === "DRAFT" || ev.eventStatus === "DRAFT" ? translate("Tiếp tục tạo nháp") : translate("Chỉnh sửa")}</span>
-                        </Link>
-
-                        {ev.eventApprovalStatus === "PENDING" && (
-                          <button
-                            type="button"
-                            onClick={() => setCancellingEvent(ev)}
-                            className="py-3 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 rounded-lg transition-colors cursor-pointer"
-                            title={translate("Hủy yêu cầu duyệt")}
-                          >
-                            <FiRotateCcw className="w-4 h-4" />
-                            <span>{translate("Hủy duyệt")}</span>
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -497,11 +464,30 @@ export const MyEvents: React.FC = () => {
         onCancel={() => setCancellingEvent(null)}
       />
 
-      {/* Modal Popup: Yêu cầu xác thực eKYC */}
-      <EkycRequiredModal isOpen={showEkycModal} onClose={() => setShowEkycModal(false)} />
+      <ConfirmModal
+        isOpen={Boolean(draftToDelete)} title={translate("Xóa bản nháp")}
+        message={translate("Xác nhận xóa bản nháp sự kiện?")}
+        confirmText={translate("Xóa")} cancelText={translate("Đóng")} type="danger"
+        isLoading={deletingDraft} onCancel={() => setDraftToDelete(null)}
+        onConfirm={async () => {
+          if (!draftToDelete?.id) return;
+          setDeletingDraft(true);
+          try {
+            await eventApi.deleteDraft(draftToDelete.id);
+            clearEventDraftKey(draftToDelete.clientDraftKey);
+            setDraftToDelete(null);
+            setReloadKey((key) => key + 1);
+          } catch {
+            setLoadError(true);
+            setDraftToDelete(null);
+          } finally {
+            setDeletingDraft(false);
+          }
+        }}
+      />
 
       {/* Floating Organizer AI Data Assistant Chatbot */}
-      <OrganizerAIChatWidget scope="managed_events" />
+      {myEventsOnly.some((event) => permissionsFor(event).includes("ANALYTICS_VIEW")) && <OrganizerAIChatWidget scope="managed_events" />}
     </div>
   );
 };

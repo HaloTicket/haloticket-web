@@ -66,13 +66,87 @@
     box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
   }
 
-  & [data-dashboard-surface="elevated"] [data-notification-inbox] { background-color: inherit !important; }
-  & [data-notification-group] { background-color: var(--bg-card-hover); }
   & [data-notification-row="highlighted"] { background-color: var(--status-info-bg); }
   & [data-notification-row] > button:hover { background-color: var(--bg-card-hover); }
-  & [data-notification-inbox] button[aria-pressed="true"] {
-    color: var(--color-brand-text);
-    border-color: var(--color-brand-text);
+
+  & [data-notification-popover] {
+    box-shadow: none;
+
+    & > header,
+    & :is([data-notification-toolbar], [data-notification-footer]) { flex-shrink: 0; }
+    & :is([data-notification-inbox], div:has(> [data-notification-inbox])) { min-block-size: 0; }
+
+    & [data-notification-count] {
+      background-color: var(--notification-icon-bg);
+      color: var(--notification-accent);
+    }
+
+    & [data-notification-toolbar] { --border-color: var(--notification-divider); }
+    & [data-notification-tabs] > button { --text-muted: var(--text-secondary); }
+    & [data-notification-tabs] > button[aria-pressed="true"] { border-color: var(--notification-accent); }
+    & :is([data-notification-tabs] > button[aria-pressed="true"], [data-notification-mark-all]) {
+      color: var(--notification-accent);
+    }
+    & [data-notification-mark-all] { background: transparent; }
+    & > header > button:hover { background-color: var(--bg-table-header); }
+
+    & [data-notification-group] { background-color: var(--bg-table-header); }
+    & [data-notification-row] {
+      position: relative;
+      border-radius: 0;
+      background-color: var(--bg-card);
+    }
+    & [data-notification-row]::after {
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 1px solid var(--notification-divider);
+      pointer-events: none;
+      content: "";
+    }
+    & [data-notification-row][data-unread] { background-color: var(--notification-unread-bg); }
+    & [data-notification-row]:hover { background-color: var(--bg-table-header); }
+    & [data-notification-row][data-unread]:hover { background-color: var(--notification-unread-hover-bg); }
+    & [data-notification-row] > button:hover { background: transparent; }
+    & [data-notification-row] button[aria-haspopup="menu"]:hover { background: transparent; color: var(--notification-accent); }
+    & [data-notification-row] [role="menu"] { box-shadow: none; }
+    & [data-notification-row] [role="menuitem"]:hover { background-color: var(--bg-card-hover); }
+
+    & [data-notification-icon] {
+      background-color: var(--notification-icon-bg);
+      color: var(--notification-accent);
+    }
+    & [data-notification-title] { font-weight: 500; }
+    & [data-notification-row][data-unread] [data-notification-title] { font-weight: 600; }
+    & [data-notification-description] { --text-muted: var(--notification-description); }
+    & [data-notification-row] time { --text-muted: var(--notification-timestamp); }
+    & [data-notification-row][data-unread]:hover time { --text-muted: var(--notification-description); }
+    & [data-notification-unread-dot] { background-color: var(--notification-unread-dot); }
+
+    & [data-notification-footer] {
+      margin-inline: 0;
+      border-radius: 0;
+      border-block-start: 1px solid var(--notification-divider);
+      background-color: transparent;
+      color: var(--notification-accent);
+    }
+    & [data-notification-footer]:hover { background-color: var(--bg-table-header); }
+    & :is(a, button):focus:not(:focus-visible) { outline: none; box-shadow: none; }
+    & :is(a, button):focus-visible {
+      outline: 2px solid var(--notification-accent);
+      outline-offset: -2px;
+      box-shadow: none;
+    }
+
+    & [data-notification-scroll] {
+      scrollbar-width: thin;
+      scrollbar-color: var(--notification-timestamp) transparent;
+    }
+    @supports selector(::-webkit-scrollbar) {
+      & [data-notification-scroll] { scrollbar-width: auto; scrollbar-color: auto; }
+      & [data-notification-scroll]::-webkit-scrollbar { width: 5px; }
+      & [data-notification-scroll]::-webkit-scrollbar-track { background: transparent; }
+      & [data-notification-scroll]::-webkit-scrollbar-thumb { background: var(--text-muted); }
+    }
   }
 
   & :is(.app-bg-brand, .bg-brand-primary) {

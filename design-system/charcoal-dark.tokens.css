@@ -71,6 +71,15 @@
   --filter-chip-selected-hover-bg: #2d3e59;
   --filter-chip-focus-ring: var(--focus-ring-color);
 
+  --notification-unread-bg: #252a33;
+  --notification-unread-hover-bg: #2b3443;
+  --notification-icon-bg: #293448;
+  --notification-accent: #80aaff;
+  --notification-unread-dot: #6095fa;
+  --notification-description: #a1a1aa;
+  --notification-timestamp: #9696a0;
+  --notification-divider: #303036;
+
   /* Giữ các tiện ích màu xám cũ đồng nhất khi chuyển dần sang token theo vai trò. */
   --color-slate-950: var(--bg-sidebar);
   --color-slate-900: var(--bg-input);

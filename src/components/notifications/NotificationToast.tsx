@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { toast as sonnerToast } from "sonner";
 import type { NotificationItem } from "@/types";
 import { claimNotificationToast } from "@/utils/notificationToastSession";
+import { notificationCopy } from "@/utils/notificationCopy";
 
 /** Props của toast thông báo: thông báo cần hiện, callback bấm/đóng, chữ nút, màu nhấn và cờ bật/tắt. */
 export interface NotificationToastProps {
@@ -18,7 +19,7 @@ export interface NotificationToastProps {
 function compactMessage(message?: string): string | undefined {
   if (!message) return undefined;
   // đổi số dạng khoa học như 7.6E8đ thành dạng dễ đọc
-  let text = message.replace(/(\d+(?:\.\d+)?)[eE]\+?(\d+)/g, (match) => {
+  const text = message.replace(/(\d+(?:\.\d+)?)[eE]\+?(\d+)/g, (match) => {
     try {
       const num = Number(match);
       return num.toLocaleString("vi-VN");
@@ -45,7 +46,8 @@ export function NotificationToast({
   accentColor = "blue",
   enabled = true,
 }: NotificationToastProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n?.language ?? "vi";
   const effectiveActionText = actionText || t("Xem chi tiết");
   const handlers = useRef({ onToastClick, onClose });
   const currentToastId = useRef<string | null>(null);
@@ -63,13 +65,15 @@ export function NotificationToast({
     }
     const id = claimNotificationToast(toast.userId, toast.id, contentKey);
     if (!id) return;
+    const copy = notificationCopy(toast, locale);
+    const message = compactMessage(copy.message);
     /** Gọi `onClose` nếu toast vừa đóng vẫn là toast hiện tại. */
     const closeCurrent = () => { if (currentToastId.current === id) handlers.current.onClose(); };
     sonnerToast.custom((toastId) => (
       <div className="app-bg-card border app-border shadow-lg rounded-xl p-4 w-full sm:w-[356px] flex flex-col pointer-events-auto">
-        <h3 className="font-semibold text-sm app-text-main">{toast.title}</h3>
-        {compactMessage(toast.message) && (
-          <p className="text-xs app-text-muted mt-1.5 leading-relaxed">{compactMessage(toast.message)}</p>
+        <h3 className="font-semibold text-sm app-text-main">{copy.title}</h3>
+        {message && (
+          <p className="text-xs app-text-muted mt-1.5 leading-relaxed">{message}</p>
         )}
         <button
           onClick={() => {
@@ -87,7 +91,7 @@ export function NotificationToast({
       onDismiss: closeCurrent,
       onAutoClose: closeCurrent,
     });
-  }, [toast, effectiveActionText, accentColor, enabled]);
+  }, [toast, effectiveActionText, accentColor, enabled, locale]);
 
   return null;
 }

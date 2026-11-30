@@ -1,5 +1,12 @@
 import axiosClient from "./axiosClient";
-import type { AnnouncementCategory, AnnouncementTarget, NotificationChannel, NotificationPriority } from "@/types";
+import type {
+  AnnouncementCategory,
+  AnnouncementTarget,
+  NotificationChannel,
+  NotificationPageQuery,
+  NotificationPageResponse,
+  NotificationPriority,
+} from "@/types";
 
 export type AnnouncementAudience = { kind: "ALL" }
   | { kind: "USER"; userId: string }
@@ -73,6 +80,37 @@ const asRecipientCount = (response: unknown): RecipientCountResponse => {
   }
   return { recipientCount: data.recipientCount };
 };
+const asNotificationPage = (response: unknown): NotificationPageResponse => {
+  const page = response as Partial<NotificationPageResponse> | null;
+  if (
+    !page
+    || !Array.isArray(page.items)
+    || typeof page.page !== "number"
+    || typeof page.size !== "number"
+    || typeof page.total !== "number"
+    || typeof page.totalPages !== "number"
+  ) {
+    throw new Error("INVALID_NOTIFICATION_PAGE_RESPONSE");
+  }
+  return {
+    items: page.items,
+    page: page.page,
+    size: page.size,
+    total: page.total,
+    totalPages: page.totalPages,
+    unreadCount: typeof page.unreadCount === "number" && Number.isFinite(page.unreadCount) ? page.unreadCount : 0,
+    countsByCategory: page.countsByCategory && typeof page.countsByCategory === "object" ? page.countsByCategory : {},
+  };
+};
+
+const asUnreadCount = (response: unknown): { unreadCount: number } => {
+  const data = response as { unreadCount?: unknown } | null;
+  if (!data || typeof data.unreadCount !== "number" || !Number.isFinite(data.unreadCount) || data.unreadCount < 0) {
+    throw new Error("INVALID_UNREAD_COUNT_RESPONSE");
+  }
+  return { unreadCount: data.unreadCount };
+};
+
 export const notificationApi = {
     /** Lấy danh sách thông báo của người dùng; ném lỗi nếu phản hồi không phải mảng. */
   getUserNotifications: async (userId: string = "ADMIN", channel?: NotificationChannel): Promise<Record<string, unknown>[]> => {
@@ -84,6 +122,43 @@ export const notificationApi = {
       return response as Record<string, unknown>[];
     }
     throw new Error("INVALID_NOTIFICATION_RESPONSE");
+  },
+
+  /** Lấy trang thông báo đã lọc & phân trang từ máy chủ. */
+  getUserNotificationsPage: async (
+    userId: string = "ADMIN",
+    query: NotificationPageQuery = {},
+    signal?: AbortSignal,
+  ): Promise<NotificationPageResponse> => {
+    const url = `/notifications/users/${encodeURIComponent(userId)}/page`;
+    const params: Record<string, string | number | boolean> = {
+      channel: query.channel ?? "PUBLIC",
+      status: query.status ?? "ALL",
+      category: query.category ?? "",
+      organizerId: query.organizerId ?? "",
+      q: query.q?.trim() ?? "",
+      page: query.page ?? 0,
+      size: query.size ?? 20,
+    };
+    if (query.includeAdmin) {
+      params.includeAdmin = true;
+    }
+    return asNotificationPage(await axiosClient.get(url, { params, signal }));
+  },
+
+  /** Lấy tổng số thông báo chưa đọc theo kênh. */
+  getUnreadCount: async (
+    userId: string = "ADMIN",
+    channel: NotificationChannel = "PUBLIC",
+    signal?: AbortSignal,
+    includeAdmin?: boolean,
+  ): Promise<{ unreadCount: number }> => {
+    const url = `/notifications/users/${encodeURIComponent(userId)}/unread-count`;
+    const params: Record<string, string | boolean> = { channel };
+    if (includeAdmin) {
+      params.includeAdmin = true;
+    }
+    return asUnreadCount(await axiosClient.get(url, { params, signal }));
   },
 
     /** Đánh dấu một thông báo là đã đọc. */

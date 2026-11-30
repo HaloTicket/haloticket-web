@@ -25,6 +25,7 @@ import {
   FiCamera,
   FiCopy,
   FiCheck,
+  FiStar,
 } from "react-icons/fi";
 import { FaTicketAlt, FaGem } from "react-icons/fa";
 
@@ -423,6 +424,14 @@ export default function Profile() {
               <FaTicketAlt className={`w-4 h-4 ${activeTab === "tickets" ? "text-white" : "text-purple-500"}`} />
               <span>{translate("Vé của tôi")}</span>
             </button>
+
+            <Link
+              to={PATHS.MY_REVIEWS}
+              className="shrink-0 flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-semibold transition-colors app-text-main hover:bg-slate-100 dark:hover:bg-slate-800 lg:w-full"
+            >
+              <FiStar className="w-4 h-4 text-amber-500" />
+              <span>{translate("Đánh giá của tôi")}</span>
+            </Link>
 
             <div className="hidden lg:block my-1 border-t app-border" />
 

@@ -11,7 +11,56 @@ import {
   FiClock,
 } from "react-icons/fi";
 import type { EventDetailData, Showtime, TicketTier } from "@/types";
-import { isTicketInStock } from "@/utils/ticketQuantities";
+import { isTicketInStock, type TicketQuantityFields } from "@/utils/ticketQuantities";
+
+type RawDateValue = string | number[] | Date | null | undefined;
+
+interface RawTicketInput extends TicketQuantityFields {
+  available?: boolean;
+  name?: string;
+  price?: number | string;
+  startTime?: unknown;
+  minPerOrder?: number;
+  [key: string]: unknown;
+}
+
+interface RawShowtimeInput {
+  id?: string;
+  name?: string;
+  startTime?: RawDateValue;
+  endTime?: RawDateValue;
+  saleStartTime?: RawDateValue;
+  saleEndTime?: RawDateValue;
+}
+
+type EventScheduleSource = Omit<EventDetailData, "showtimes"> & {
+  showtimes?: RawShowtimeInput[];
+  tickets?: RawTicketInput[] | string;
+  ticketTypes?: RawTicketInput[] | string;
+};
+
+type ScheduleShowtime = Showtime & {
+  name?: string;
+  saleStartTime?: RawDateValue;
+  saleEndTime?: RawDateValue;
+};
+
+/** Chuyển giá trị ngày (mảng số, chuỗi hoặc Date) thành timestamp ms; không hợp lệ trả {@code null}. */
+function parseSaleTimestamp(value: RawDateValue): number | null {
+  if (!value) return null;
+  const date = Array.isArray(value)
+    ? new Date(value[0], value[1] - 1, value[2], value[3] || 0, value[4] || 0, value[5] || 0)
+    : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.getTime();
+}
+
+function getShowtimeSaleState(showtime: ScheduleShowtime, event: EventDetailData, nowMs: number) {
+  const saleStart = parseSaleTimestamp(showtime.saleStartTime) ?? parseSaleTimestamp(event.ticketSaleStartDate);
+  const saleEnd = parseSaleTimestamp(showtime.saleEndTime) ?? parseSaleTimestamp(event.ticketSaleEndDate);
+  const isUpcoming = saleStart !== null && nowMs < saleStart;
+  const isEnded = saleEnd !== null && nowMs > saleEnd;
+  return { isUpcoming, isEnded, isOnSale: !isUpcoming && !isEnded };
+}
 
 /** Props của phần lịch diễn: dữ liệu sự kiện và hàm gọi khi chọn một loại vé của một suất. */
 interface EventScheduleProps {
@@ -27,37 +76,42 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
   buyScrollRequest = 0,
 }) => {
   const { t: translate } = useTranslation();
+  const [nowMs] = useState(() => Date.now());
 
   // đảm bảo danh sách suất diễn được tính động từ startTime và endTime của sự kiện
-  const showtimes: Showtime[] = useMemo(() => {
-    const eventAny = event as any;
-    let rawTickets = eventAny.tickets || eventAny.ticketTypes;
-    
-    if (typeof rawTickets === "string") {
+  const showtimes: ScheduleShowtime[] = useMemo(() => {
+    const eventSource = event as EventScheduleSource;
+    let rawTicketsInput = eventSource.tickets ?? eventSource.ticketTypes;
+
+    if (typeof rawTicketsInput === "string") {
       try {
-        const parsed = JSON.parse(rawTickets);
-        if (Array.isArray(parsed)) rawTickets = parsed;
+        const parsed: unknown = JSON.parse(rawTicketsInput);
+        if (Array.isArray(parsed)) rawTicketsInput = parsed as RawTicketInput[];
       } catch {
         // ignore
       }
     }
 
-    if (Array.isArray(rawTickets)) {
-      const showtimeNames = (event.showtimes || []).map((s: any) => (s.name || "").trim().toLowerCase());
-      rawTickets = rawTickets
-        .filter((tc: any) => {
-          const tcName = (tc.name || "").trim().toLowerCase();
-          const looksLikeShowtime = tc.startTime && !tc.price;
-          const matchesShowtime = showtimeNames.length > 0 && showtimeNames.includes(tcName) && (!tc.price || tc.price === 0) && !tc.minPerOrder;
-          return !looksLikeShowtime && !matchesShowtime;
-        })
-        .filter((tc: any, index: number, self: any[]) =>
-          index === self.findIndex((t: any) => (t.name || "").trim().toLowerCase() === (tc.name || "").trim().toLowerCase())
-        );
-    }
+    const rawTicketsList = Array.isArray(rawTicketsInput)
+      ? (() => {
+          const showtimeNames = (eventSource.showtimes || []).map((s) => (s.name || "").trim().toLowerCase());
+          return rawTicketsInput
+            .filter((tc) => {
+              const tcName = (tc.name || "").trim().toLowerCase();
+              const looksLikeShowtime = Boolean(tc.startTime) && !tc.price;
+              const matchesShowtime =
+                showtimeNames.length > 0 && showtimeNames.includes(tcName) && (!tc.price || tc.price === 0) && !tc.minPerOrder;
+              return !looksLikeShowtime && !matchesShowtime;
+            })
+            .filter(
+              (tc, index, self) =>
+                index === self.findIndex((item) => (item.name || "").trim().toLowerCase() === (tc.name || "").trim().toLowerCase())
+            );
+        })()
+      : [];
 
-    const defaultTickets: TicketTier[] = Array.isArray(rawTickets) && rawTickets.length > 0
-      ? rawTickets.map((t: any, tIdx: number) => ({
+    const defaultTickets: TicketTier[] = rawTicketsList.length > 0
+      ? rawTicketsList.map((t, tIdx) => ({
           id: `t_raw_${tIdx}`,
           name: t.name || translate("Vé Thường"),
           price: typeof t.price === "number" ? `${t.price.toLocaleString("vi-VN")} đ` : String(t.price || "0 đ"),
@@ -69,17 +123,17 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
           { id: `t_std`, name: translate("TIÊU CHUẨN"), price: "1.000.000 đ", priceValue: 1000000, available: true },
         ];
 
-    if (event.showtimes && event.showtimes.length > 0) {
-      return event.showtimes.map((st: any) => {
-        const start = st.startTime ? new Date(st.startTime) : new Date();
-        const end = st.endTime ? new Date(st.endTime) : new Date(start.getTime() + 4 * 60 * 60 * 1000);
-        
+    if (eventSource.showtimes && eventSource.showtimes.length > 0) {
+      return eventSource.showtimes.map((st, stIdx) => {
+        const start = new Date(parseSaleTimestamp(st.startTime) ?? nowMs);
+        const end = new Date(parseSaleTimestamp(st.endTime) ?? start.getTime() + 4 * 60 * 60 * 1000);
+
         const startHours = String(start.getHours()).padStart(2, "0");
         const startMins = String(start.getMinutes()).padStart(2, "0");
         const endHours = String(end.getHours()).padStart(2, "0");
         const endMins = String(end.getMinutes()).padStart(2, "0");
         const timeRangeStr = `${startHours}:${startMins} - ${endHours}:${endMins}`;
-        
+
         const dayNum = start.getDate();
         const monthNum = start.getMonth() + 1;
         const yearNum = start.getFullYear();
@@ -87,7 +141,7 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
         const fullDateTime = `${timeRangeStr}, ${dateStr}`;
 
         return {
-          id: st.id,
+          id: st.id || `st_${stIdx}`,
           name: st.name,
           dateStr,
           timeStr: timeRangeStr,
@@ -116,7 +170,7 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
     const endMins = String(end.getMinutes()).padStart(2, "0");
     const timeRangeStr = `${startHours}:${startMins} - ${endHours}:${endMins}`;
 
-    const showtimeList: Showtime[] = [];
+    const showtimeList: ScheduleShowtime[] = [];
     const curr = new Date(start);
     curr.setHours(0, 0, 0, 0);
 
@@ -167,7 +221,7 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
           ],
         },
       ];
-  }, [event]);
+  }, [event, translate, nowMs]);
 
   const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
   const [expandedShowtimeId, setExpandedShowtimeId] = useState<string>(
@@ -181,43 +235,32 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
   const [selectedCalendarDay, setSelectedCalendarDay] = useState<number>(initialDay);
 
   /** Mở hoặc thu gọn vé của một suất diễn (chỉ một suất được mở tại một thời điểm). */
-  const isShowtimeOnSale = (showtime: Showtime) => {
-    const parseDate = (value: unknown): number | null => {
-      if (!value) return null;
-      const date = Array.isArray(value)
-        ? new Date(value[0], value[1] - 1, value[2], value[3] || 0, value[4] || 0, value[5] || 0)
-        : new Date(value as string);
-      return Number.isNaN(date.getTime()) ? null : date.getTime();
-    };
-    const sale = showtime as Showtime & { saleStartTime?: unknown; saleEndTime?: unknown };
-    const start = parseDate(sale.saleStartTime) ?? parseDate(event.ticketSaleStartDate);
-    const end = parseDate(sale.saleEndTime) ?? parseDate(event.ticketSaleEndDate);
-    const now = Date.now();
-    return (start === null || now >= start) && (end === null || now <= end);
-  };
-
   const handleToggleShowtime = (id: string) => {
     const showtime = showtimes.find((item) => item.id === id);
-    if (!showtime || !isShowtimeOnSale(showtime)) return;
+    if (!showtime || !getShowtimeSaleState(showtime, event, nowMs).isOnSale) return;
     setExpandedShowtimeId((prev) => (prev === id ? "" : id));
   };
 
-  const selectTicket = (showtime: Showtime, ticket: TicketTier) => {
-    if (isShowtimeOnSale(showtime)) onSelectTicket?.(showtime, ticket);
+  const selectTicket = (showtime: ScheduleShowtime, ticket: TicketTier) => {
+    if (getShowtimeSaleState(showtime, event, nowMs).isOnSale) onSelectTicket?.(showtime, ticket);
   };
+
+  const [prevBuyScrollRequest, setPrevBuyScrollRequest] = useState(buyScrollRequest);
+  if (buyScrollRequest !== prevBuyScrollRequest) {
+    setPrevBuyScrollRequest(buyScrollRequest);
+    if (buyScrollRequest > 0 && viewMode !== "list") {
+      setViewMode("list");
+    }
+  }
 
   useEffect(() => {
     if (!buyScrollRequest) return;
-    if (viewMode !== "list") {
-      setViewMode("list");
-      return;
-    }
     const row = document.querySelector<HTMLElement>("#schedule-section [data-bookable='true']");
     const target = row ?? document.getElementById("schedule-section");
     if (!target) return;
     const headerHeight = document.getElementById("site-header")?.getBoundingClientRect().height ?? 0;
     window.scrollTo({ top: Math.max(0, window.scrollY + target.getBoundingClientRect().top - headerHeight - 88), behavior: "instant" });
-  }, [buyScrollRequest, viewMode]);
+  }, [buyScrollRequest]);
 
   // Tính các tháng riêng biệt có suất diễn
   const availableMonths = useMemo(() => {
@@ -303,13 +346,14 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
         {viewMode === "list" && (
           <div className="space-y-4">
             {showtimes.map((st) => {
-              const isExpanded = expandedShowtimeId === st.id && isShowtimeOnSale(st);
+              const { isUpcoming, isEnded, isOnSale } = getShowtimeSaleState(st, event, nowMs);
+              const isExpanded = expandedShowtimeId === st.id && isOnSale;
               const hasAvailableTickets = st.tickets ? st.tickets.some((t) => t.available) : true;
 
               return (
                 <div
                   key={st.id}
-                  data-bookable={isShowtimeOnSale(st) && hasAvailableTickets}
+                  data-bookable={isOnSale && hasAvailableTickets}
                   className="rounded-2xl border app-border overflow-hidden transition-all duration-300 bg-slate-50/50 dark:bg-zinc-900/50"
                 >
                   {/* Đầu mục suất diễn dạng accordion */}
@@ -329,77 +373,46 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
                       </div>
                     </div>
 
-                    {(() => {
-                      /** Chuyển giá trị ngày (mảng số hoặc chuỗi) thành {@code Date}; không hợp lệ thì trả về {@code null}. */
-                      const parseSafeDate = (dateVal: any): Date | null => {
-                        if (!dateVal) return null;
-                        if (Array.isArray(dateVal)) {
-                          const [y, m, d, h = 0, min = 0, s = 0] = dateVal;
-                          return new Date(y, m - 1, d, h, min, s);
-                        }
-                        const d = new Date(dateVal);
-                        if (isNaN(d.getTime())) return null;
-                        return d;
-                      };
-                      const now = new Date();
-                      const saleStart = parseSafeDate((st as any).saleStartTime) || parseSafeDate(event.ticketSaleStartDate);
-                      const saleEnd = parseSafeDate((st as any).saleEndTime) || parseSafeDate(event.ticketSaleEndDate);
-                      const isUpcoming = saleStart && now < saleStart;
-                      const isEnded = saleEnd && now > saleEnd;
-
-                      if (isEnded) {
-                        return (
-                          <button
-                            type="button"
-                            disabled
-                            className="px-5 py-2.5 bg-slate-200 dark:bg-zinc-800 text-slate-400 font-extrabold text-xs md:text-sm rounded-xl border border-slate-300 dark:border-zinc-700 cursor-not-allowed shrink-0"
-                          >
-                            {translate("NGƯNG BÁN ONLINE")}
-                          </button>
-                        );
-                      }
-
-                      if (isUpcoming) {
-                        return (
-                          <button
-                            type="button"
-                            disabled
-                            className="px-5 py-2.5 bg-slate-200 dark:bg-zinc-800 text-slate-500 font-extrabold text-xs md:text-sm rounded-xl border border-slate-300 dark:border-zinc-700 cursor-not-allowed shrink-0"
-                          >
-                            {translate("SẮP MỞ BÁN")}
-                          </button>
-                        );
-                      }
-
-                      if (hasAvailableTickets) {
-                        return (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (onSelectTicket) {
-                                selectTicket(st, st.tickets ? st.tickets[0] : ({} as any));
-                              } else {
-                                handleToggleShowtime(st.id);
-                              }
-                            }}
-                            className="px-5 py-2.5 gradient-btn text-white font-extrabold text-xs md:text-sm rounded-xl shadow-md cursor-pointer transition-all shrink-0 active:scale-95"
-                          >
-                            {translate("ĐANG BÁN VÉ")}
-                          </button>
-                        );
-                      }
-
-                      return (
-                        <button
-                          type="button"
-                          disabled
-                          className="px-5 py-2.5 bg-slate-200 dark:bg-zinc-800 text-slate-400 font-extrabold text-xs md:text-sm rounded-xl border border-slate-300 dark:border-zinc-700 cursor-not-allowed shrink-0"
-                        >
-                          {translate("HẾT VÉ")}
-                        </button>
-                      );
-                    })()}
+                    {isEnded ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="px-5 py-2.5 bg-slate-200 dark:bg-zinc-800 text-slate-400 font-extrabold text-xs md:text-sm rounded-xl border border-slate-300 dark:border-zinc-700 cursor-not-allowed shrink-0"
+                      >
+                        {translate("NGƯNG BÁN ONLINE")}
+                      </button>
+                    ) : isUpcoming ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="px-5 py-2.5 bg-slate-200 dark:bg-zinc-800 text-slate-500 font-extrabold text-xs md:text-sm rounded-xl border border-slate-300 dark:border-zinc-700 cursor-not-allowed shrink-0"
+                      >
+                        {translate("SẮP MỞ BÁN")}
+                      </button>
+                    ) : hasAvailableTickets ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (onSelectTicket) {
+                            selectTicket(st, st.tickets?.[0] ?? ({} as TicketTier));
+                          } else {
+                            handleToggleShowtime(st.id);
+                          }
+                        }}
+                        className="px-5 py-2.5 gradient-btn text-white font-extrabold text-xs md:text-sm rounded-xl shadow-md cursor-pointer transition-all shrink-0 active:scale-95"
+                      >
+                        {translate("ĐANG BÁN VÉ")}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        className="px-5 py-2.5 bg-slate-200 dark:bg-zinc-800 text-slate-400 font-extrabold text-xs md:text-sm rounded-xl border border-slate-300 dark:border-zinc-700 cursor-not-allowed shrink-0"
+                      >
+                        {translate("HẾT VÉ")}
+                      </button>
+                    )}
                   </div>
 
                   {/* Khu vực vé khi mở rộng */}
@@ -542,24 +555,9 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
                 </h4>
 
                 {activeDayShowtimes.map((st) => {
-                  /** Chuyển giá trị ngày (mảng số hoặc chuỗi) thành {@code Date}; không hợp lệ thì trả về {@code null}. */
-                  const parseSafeDate = (dateVal: any): Date | null => {
-                    if (!dateVal) return null;
-                    if (Array.isArray(dateVal)) {
-                      const [y, m, d, h = 0, min = 0, s = 0] = dateVal;
-                      return new Date(y, m - 1, d, h, min, s);
-                    }
-                    const d = new Date(dateVal);
-                    if (isNaN(d.getTime())) return null;
-                    return d;
-                  };
-                  const now = new Date();
-                  const saleStart = parseSafeDate((st as any).saleStartTime) || parseSafeDate(event.ticketSaleStartDate);
-                  const saleEnd = parseSafeDate((st as any).saleEndTime) || parseSafeDate(event.ticketSaleEndDate);
-                  const isUpcoming = saleStart && now < saleStart;
-                  const isEnded = saleEnd && now > saleEnd;
+                  const { isUpcoming, isEnded } = getShowtimeSaleState(st, event, nowMs);
                   const hasAvailableTickets = st.tickets ? st.tickets.some((t) => t.available) : true;
-                  
+
                   return (
                     <div
                       key={st.id}
@@ -593,7 +591,7 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
                           type="button"
                           onClick={() => {
                             if (onSelectTicket) {
-                              selectTicket(st, (st.tickets && st.tickets[0]) ? st.tickets[0] : ({} as any));
+                              selectTicket(st, st.tickets?.[0] ?? ({} as TicketTier));
                             }
                           }}
                           className="px-4 py-2 gradient-btn text-white font-extrabold text-xs rounded-xl shadow-md cursor-pointer transition-all active:scale-95"

@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CheckCircle2, Edit3, Plus, Power, RotateCcw, Search, Tag, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, Edit3, Plus, Power, Tag, Trash2 } from "lucide-react";
 import type { BlogCategoryAdmin, BlogTerm } from "@/types/blog";
 import { blogManagementApi, extractBlogApiError } from "@/services/blogManagementApi";
 import { mapBlogErrorMessage } from "@/utils/blogManagement";
 import { AdminModal } from "@/components/admin/AdminModal";
+import { FilterChipGroup } from "@/components/common/FilterChip";
 import { AdminConfirmModal } from "@/components/admin/AdminConfirmModal";
 
 import {
+  BlogFilterPanel,
+  BlogFilterSearch,
   BlogColGroup,
-  BlogDateRangePanel,
-  BlogFilterButton,
   BlogPagination,
   BlogRefresh,
   BlogResizeHandle,
@@ -31,10 +32,8 @@ export const AdminBlogTaxonomyPage: React.FC = () => {
   const [tags, setTags] = useState<BlogTerm[]>([]);
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState<"all" | "active" | "hidden">("all");
-  const [advancedFilters, setAdvancedFilters] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const dateFilterCount = (fromDate ? 1 : 0) + (toDate ? 1 : 0);
   const { tableRef, widths, tableClassName, tableStyle, resizeHandleProps, resetWidths } = useResizableColumns(
     tab === "categories" ? 8 : 5,
     tab === "categories" ? [52, 140, 110, 96, 115, 105, 130, 130] : [52, 160, 140, 140, 100],
@@ -197,9 +196,9 @@ export const AdminBlogTaxonomyPage: React.FC = () => {
   };
 
   const categoryVisibility = [
-    { value: "all", label: "Tất cả", tone: "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-200" },
-    { value: "active", label: "Đang bật", tone: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200" },
-    { value: "hidden", label: "Đã tắt", tone: "bg-slate-100 app-text-main dark:bg-zinc-800" },
+    { value: "all", label: "Tất cả" },
+    { value: "active", label: "Đang bật", semanticColor: "success" },
+    { value: "hidden", label: "Đã tắt", semanticColor: "draft" },
   ] as const;
   const activeCount = categories.filter(({ active }) => active).length;
   const visibilityCounts = { all: categories.length, active: activeCount, hidden: categories.length - activeCount };
@@ -233,7 +232,7 @@ export const AdminBlogTaxonomyPage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <div className="blog-management-panel blog-management-filter-panel flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label={t("Danh mục & Thẻ")} className="flex gap-1.5">
           {(["categories", "tags"] as const).map((value) => {
             const active = value === tab;
@@ -257,70 +256,40 @@ export const AdminBlogTaxonomyPage: React.FC = () => {
             );
           })}
         </div>
-
-        <label className="relative min-w-36 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 app-text-muted" aria-hidden="true" />
-          <input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }}
-            aria-label={t(tab === "categories" ? "Tìm danh mục..." : "Tìm thẻ...")}
-            placeholder={t(tab === "categories" ? "Tìm danh mục..." : "Tìm thẻ...")} className="blog-management-control w-full !pl-9" />
-        </label>
-
-        {tab === "categories" && (
-          <div role="group" aria-label={t("Trạng thái")} className="flex flex-wrap gap-1.5">
-            {categoryVisibility.map(({ value, label, tone }) => (
-              <button key={value} type="button" aria-pressed={visibility === value} className={`blog-management-pill ${tone}`}
-                onClick={() => { setVisibility(value); setPage(0); }}>
-                {t(label)}
-                {!loading && <span className="blog-management-pill-count">{visibilityCounts[value]}</span>}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="ml-auto flex flex-wrap gap-1.5">
-          <BlogFilterButton
-            open={advancedFilters}
-            activeCount={dateFilterCount}
-            controlsId="blog-management-taxonomy-extra-filters"
-            onToggle={() => setAdvancedFilters((open) => !open)}
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
-              setVisibility("all");
-              setFromDate("");
-              setToDate("");
-              setPage(0);
-            }}
-            className="blog-management-control blog-management-button text-brand-primary"
-          >
-            <RotateCcw size={15} aria-hidden="true" />{t("Đặt lại")}
-          </button>
-          <button type="button" aria-haspopup="dialog" disabled={saving}
-            onClick={() => {
-              if (tab === "categories") resetCatForm();
-              else resetTagForm();
-              setFormOpen(true);
-            }}
-            className="blog-management-control blog-management-button blog-management-selected hover:bg-[var(--color-brand-hover)]">
-            <Plus size={16} aria-hidden="true" />{t(tab === "categories" ? "Thêm danh mục" : "Thêm thẻ")}
-          </button>
-        </div>
-
-        <div className="basis-full" hidden={!advancedFilters}>
-          <BlogDateRangePanel
-            id="blog-management-taxonomy-extra-filters"
-            open={advancedFilters}
-            fromDate={fromDate}
-            toDate={toDate}
-            label={t("Lọc theo ngày cập nhật")}
-            onFromChange={(value) => { setFromDate(value); setPage(0); }}
-            onToChange={(value) => { setToDate(value); setPage(0); }}
-            onClear={() => { setFromDate(""); setToDate(""); setPage(0); }}
-          />
-        </div>
+        <button type="button" aria-haspopup="dialog" disabled={saving}
+          onClick={() => {
+            if (tab === "categories") resetCatForm();
+            else resetTagForm();
+            setFormOpen(true);
+          }}
+          className="blog-management-control blog-management-button blog-management-create">
+          <Plus size={16} aria-hidden="true" />{t(tab === "categories" ? "Thêm danh mục" : "Thêm thẻ")}
+        </button>
       </div>
+      <BlogFilterPanel key={tab} dateLabel={t("Ngày cập nhật")}
+        onApply={(filters) => {
+          setSearch(String(filters.get("keyword") ?? "").trim());
+          setFromDate(String(filters.get("fromDate") ?? ""));
+          setToDate(String(filters.get("toDate") ?? ""));
+          setPage(0);
+        }}
+        onClear={() => {
+          setSearch("");
+          setVisibility("all");
+          setFromDate("");
+          setToDate("");
+          setPage(0);
+        }}
+        chips={tab === "categories" && (
+          <FilterChipGroup label={t("Trạng thái")} value={visibility}
+            onChange={(value) => { setVisibility(value); setPage(0); }}
+            options={categoryVisibility.map((option) => ({
+              ...option, label: t(option.label), count: loading ? undefined : visibilityCounts[option.value],
+            }))} />
+        )}
+      >
+        <BlogFilterSearch label={t(tab === "categories" ? "Tìm danh mục..." : "Tìm thẻ...")} />
+      </BlogFilterPanel>
 
       {formOpen && (
         <AdminModal

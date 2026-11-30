@@ -450,8 +450,11 @@ export const AdminBlogModerationDetailPage: React.FC = () => {
             </div>
             <div className="flex justify-between gap-2">
               <span className="app-text-muted">{t("Người gửi")}</span>
-              <span className="font-mono font-semibold app-text-main truncate max-w-[180px]">
-                {revision.createdBy ?? post.authorId}
+              <span
+                className="font-semibold app-text-main truncate max-w-[180px]"
+                title={detail.submittedByName || post.author?.name || undefined}
+              >
+                {detail.submittedByName || post.author?.name || t("Ban tổ chức")}
               </span>
             </div>
             <div className="flex justify-between gap-2">

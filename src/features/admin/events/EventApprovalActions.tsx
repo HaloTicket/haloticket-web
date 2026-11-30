@@ -28,7 +28,7 @@ interface EventApprovalActionsProps {
 /** Cụm nút phê duyệt, từ chối hoặc hoàn tác phê duyệt một sự kiện, kèm hộp thoại xác nhận, lý do, các mục bị đánh dấu và đoạn trích gửi cho ban tổ chức. */
 export function EventApprovalActions({ event, onSuccess, riskItems }: EventApprovalActionsProps) {
   const { t } = useTranslation();
-  const [dialog, setDialog] = useState<"approve" | "reject" | "revert" | null>(null);
+  const [dialog, setDialog] = useState<"approve" | "reject" | "changes" | "revert" | null>(null);
   const [reason, setReason] = useState<string>("");
   const [notes, setNotes] = useState("");
   // các mục và đoạn trích ban đầu lấy từ bằng chứng rủi ro, sau khi quản trị viên chỉnh sửa thì do họ quyết định
@@ -49,6 +49,9 @@ export function EventApprovalActions({ event, onSuccess, riskItems }: EventAppro
   const pendingRef = useRef(false);
   const actionable = event.eventApprovalStatus === "PENDING" || event.eventApprovalStatus === "UPDATE_PENDING";
   const isApproved = event.eventApprovalStatus === "APPROVED";
+  const payoutPending = event.registerNewOrganizer && event.draftPayoutSynced === false;
+  const requestsChanges = dialog === "changes";
+  const needsReason = requestsChanges || dialog === "reject";
 
   /** Đóng hộp thoại và xóa lỗi, trừ khi đang gửi yêu cầu. */
   const close = () => {
@@ -59,7 +62,7 @@ export function EventApprovalActions({ event, onSuccess, riskItems }: EventAppro
 
   /** Thực hiện hành động đang mở (duyệt, hoàn tác hoặc từ chối), ghi nhận quyết định cho AI và báo danh sách duyệt tải lại. */
   const confirm = async () => {
-    if (!dialog || pendingRef.current) return;
+    if (!dialog || pendingRef.current || (needsReason && !reason.trim())) return;
     pendingRef.current = true;
     setPending(true);
     setError(false);
@@ -73,9 +76,11 @@ export function EventApprovalActions({ event, onSuccess, riskItems }: EventAppro
         await eventApi.revertApproval(event.id, reason || t("Hoàn tác phê duyệt nhầm"));
         toast.success(t("Đã hoàn tác phê duyệt, đưa sự kiện về trạng thái chờ duyệt"));
       } else {
-        await eventApi.rejectEvent(event.id, reason, buildRejectionNotes(flaggedFields, notes, sentQuotes));
+        const feedback = buildRejectionNotes(flaggedFields, notes, sentQuotes);
+        if (requestsChanges) await eventApi.rejectEvent(event.id, reason.trim(), feedback, "CHANGES_REQUESTED");
+        else await eventApi.rejectEvent(event.id, reason.trim(), feedback);
         void aiApi.recordRiskDecision(event.id, "REJECTED", reason);
-        toast.success(t("Đã từ chối sự kiện"));
+        toast.success(t(requestsChanges ? "Đã gửi yêu cầu chỉnh sửa" : "Đã từ chối sự kiện"));
       }
       window.dispatchEvent(new CustomEvent("approval-events-updated"));
       setDialog(null);
@@ -96,7 +101,10 @@ export function EventApprovalActions({ event, onSuccess, riskItems }: EventAppro
             <button type="button" onClick={() => { setError(false); setDialog("reject"); }} className="min-h-11 rounded-lg border app-border px-4 text-sm font-semibold text-rose-600 disabled:opacity-50 dark:text-rose-400 cursor-pointer">
               {t("Từ chối duyệt")}
             </button>
-            <button type="button" onClick={() => { setError(false); setDialog("approve"); }} className="min-h-11 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer">
+            <button type="button" onClick={() => { setError(false); setDialog("changes"); }} className="min-h-11 rounded-lg border app-border px-4 text-sm font-semibold text-blue-600 dark:text-blue-400 cursor-pointer">
+              {t("Yêu cầu chỉnh sửa")}
+            </button>
+            <button type="button" disabled={payoutPending} onClick={() => { setError(false); setDialog("approve"); }} className="min-h-11 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer">
               {event.eventApprovalStatus === "UPDATE_PENDING" ? t("Phê duyệt cập nhật") : t("Phê duyệt sự kiện")}
             </button>
           </>
@@ -109,11 +117,15 @@ export function EventApprovalActions({ event, onSuccess, riskItems }: EventAppro
         {!actionable && !isApproved && <span className="text-sm app-text-muted">{t("Hồ sơ này không còn chờ duyệt.")}</span>}
       </div>
 
+      {actionable && payoutPending && (
+        <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">{t("Thông tin nhận tiền chưa đồng bộ. Hồ sơ chỉ có thể duyệt sau khi đồng bộ thành công.")}</p>
+      )}
+
       {dialog && (
         <AdminConfirmModal
-          title={dialog === "approve" ? t("Xác nhận phê duyệt sự kiện") : dialog === "revert" ? t("Xác nhận hoàn tác phê duyệt") : t("Từ chối duyệt sự kiện")}
+          title={dialog === "approve" ? t("Xác nhận phê duyệt sự kiện") : dialog === "revert" ? t("Xác nhận hoàn tác phê duyệt") : t(requestsChanges ? "Yêu cầu chỉnh sửa" : "Từ chối duyệt sự kiện")}
           subtitle={event.title}
-          confirmText={dialog === "approve" ? t("Xác nhận phê duyệt") : dialog === "revert" ? t("Xác nhận hoàn tác") : t("Xác nhận từ chối")}
+          confirmText={dialog === "approve" ? t("Xác nhận phê duyệt") : dialog === "revert" ? t("Xác nhận hoàn tác") : t(requestsChanges ? "Gửi yêu cầu chỉnh sửa" : "Xác nhận từ chối")}
           isDanger={dialog === "revert"}
           pending={pending}
           dismissible={!pending}
@@ -138,11 +150,11 @@ export function EventApprovalActions({ event, onSuccess, riskItems }: EventAppro
               </label>
             </div>
           )}
-          {dialog === "reject" && (
+          {needsReason && (
             <div className="space-y-4">
               <label className="block space-y-2 text-sm font-medium app-text-main">
                 <div className="flex items-center justify-between">
-                  <span>{t("Lý do chính từ chối")} <span className="text-rose-500">*</span></span>
+                  <span>{t(requestsChanges ? "Nội dung cần chỉnh sửa" : "Lý do chính từ chối")} <span className="text-rose-500">*</span></span>
                   <button type="button" onClick={async () => {
                     setIsGeneratingAI(true);
                     try {

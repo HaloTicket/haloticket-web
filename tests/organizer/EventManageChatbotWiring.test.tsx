@@ -244,6 +244,9 @@ describe("EventManageLayout Chatbot Wiring", () => {
 
 describe("MyEvents Chatbot Wiring", () => {
   it("renders OrganizerAIChatWidget with scope='managed_events'", async () => {
+    getMyEvents.mockResolvedValue([{
+      id: "managed-event", eventApprovalStatus: "APPROVED", managementPermissions: ["ANALYTICS_VIEW"],
+    }]);
     render(
       <MemoryRouter>
         <MyEvents />

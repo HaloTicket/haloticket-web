@@ -47,6 +47,9 @@ import MemberInvitation from "@/features/organizer/event-manage/MemberInvitation
 import Profile from "@/features/user/Profile";
 import EkycVerification from "@/features/ekyc/EkycVerification";
 import { CustomerNotificationsPage, OrganizerNotificationsPage } from "@/features/notifications/NotificationsPage";
+import MyReviewsPage from "@/features/reviews/MyReviewsPage";
+import OrganizerPublicProfilePage from "@/features/organizer/OrganizerPublicProfilePage";
+import { FeaturedStars } from "@/features/events/components/FeaturedStars";
 
 // Tính năng nhà tổ chức
 import CreateEvent from "@/features/organizer/CreateEvent";
@@ -57,6 +60,11 @@ import OrganizerTerms from "@/features/organizer/OrganizerTerms";
 import OrganizerPostsPage from "@/features/organizer/blog/OrganizerPostsPage";
 import OrganizerPostEditorPage from "@/features/organizer/blog/OrganizerPostEditorPage";
 import EventManagePostsPage from "@/features/organizer/blog/EventManagePostsPage";
+import MyOrganizationsPage from "@/features/organizer/MyOrganizationsPage";
+import { OrganizationInvitationPage, OrganizationMembersPage } from "@/features/organizer/OrganizationMembersPage";
+import OrganizerReviewsPage from "@/features/organizer/OrganizerReviewsPage";
+import EventManageReviewsPage from "@/features/organizer/event-manage/EventManageReviewsPage";
+import EventManageQuestionsPage from "@/features/organizer/event-manage/EventManageQuestionsPage";
 
 // Tính năng cổng quản lý sự kiện
 import EventManageLayout from "@/layouts/EventManageLayout";
@@ -105,6 +113,10 @@ import AdminBlogPostEditorPage from "@/features/admin/blog/AdminBlogPostEditorPa
 import AdminBlogModerationQueuePage from "@/features/admin/blog/AdminBlogModerationQueuePage";
 import AdminBlogModerationDetailPage from "@/features/admin/blog/AdminBlogModerationDetailPage";
 import AdminBlogTaxonomyPage from "@/features/admin/blog/AdminBlogTaxonomyPage";
+import { AdminInteractionsLayout } from "@/features/admin/interactions/AdminInteractionsLayout";
+import AdminInteractionReviewsPage from "@/features/admin/interactions/AdminInteractionReviewsPage";
+import AdminInteractionCommentsPage from "@/features/admin/interactions/AdminInteractionCommentsPage";
+import AdminInteractionReportsPage from "@/features/admin/interactions/AdminInteractionReportsPage";
 
 // Dùng chung / trang lỗi
 import NotFound from "@/features/common/NotFound";
@@ -318,6 +330,18 @@ export const router = createBrowserRouter([
         element: <EventDetail />,
       },
       {
+        path: "/organizers/:slug",
+        element: <OrganizerPublicProfilePage />,
+      },
+      {
+        path: PATHS.ARTISTS,
+        element: <main className="mx-auto max-w-[1280px] px-4 py-6 md:px-8"><FeaturedStars directory /></main>,
+      },
+      {
+        path: "/artists/:slug",
+        element: <OrganizerPublicProfilePage />,
+      },
+      {
         path: PATHS.BLOG,
         element: <BlogListPage />,
       },
@@ -374,6 +398,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <Profile />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: PATHS.MY_REVIEWS,
+        element: (
+          <ProtectedRoute>
+            <MyReviewsPage />
           </ProtectedRoute>
         ),
       },
@@ -438,6 +470,16 @@ export const router = createBrowserRouter([
       {
         path: PATHS.MY_EVENTS,
         element: <MyEvents />,
+      },
+      {
+        path: PATHS.ORGANIZER_ORGANIZATIONS,
+        element: <MyOrganizationsPage />,
+      },
+      { path: "/organizer/organizations/:organizerId/members", element: <OrganizationMembersPage /> },
+      { path: "/organizer/organizations/:organizerId/invitations/:inviteId", element: <OrganizationInvitationPage /> },
+      {
+        path: PATHS.ORGANIZER_REVIEWS,
+        element: <OrganizerReviewsPage />,
       },
       {
         path: PATHS.ORGANIZER_NOTIFICATIONS,
@@ -599,6 +641,22 @@ export const router = createBrowserRouter([
           </EventManageRoleGate>
         ),
       },
+      {
+        path: "questions",
+        element: (
+          <EventManageRoleGate allow={VIEW_ACCESS_ROLES}>
+            <EventManageQuestionsPage />
+          </EventManageRoleGate>
+        ),
+      },
+      {
+        path: "reviews",
+        element: (
+          <EventManageRoleGate allow={VIEW_ACCESS_ROLES}>
+            <EventManageReviewsPage />
+          </EventManageRoleGate>
+        ),
+      },
     ],
   },
 
@@ -641,6 +699,15 @@ export const router = createBrowserRouter([
       { path: PATHS.ADMIN_BLOG_POST_NEW, element: <AdminBlogPostEditorPage /> },
       { path: "/admin/blog/posts/:postId/edit", element: <AdminBlogPostEditorPage /> },
       { path: "/admin/blog/moderation/:revisionId", element: <AdminBlogModerationDetailPage /> },
+      { path: PATHS.ADMIN_INTERACTIONS, element: <Navigate to={PATHS.ADMIN_INTERACTIONS_REVIEWS} replace /> },
+      {
+        element: <AdminInteractionsLayout />,
+        children: [
+          { path: PATHS.ADMIN_INTERACTIONS_REVIEWS, element: <AdminInteractionReviewsPage /> },
+          { path: PATHS.ADMIN_INTERACTIONS_COMMENTS, element: <AdminInteractionCommentsPage /> },
+          { path: PATHS.ADMIN_INTERACTIONS_REPORTS, element: <AdminInteractionReportsPage /> },
+        ],
+      },
       { path: PATHS.ADMIN_AI_ANALYTICS, element: <AdminAiAnalytics /> },
       { path: PATHS.ADMIN_SYSTEM_MONITORING, element: <SystemHealth /> },
       { path: PATHS.ADMIN_SYSTEM_SETTINGS, element: <AdminSettings /> },

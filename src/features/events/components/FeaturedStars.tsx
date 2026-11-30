@@ -1,74 +1,76 @@
 import { useTranslation } from "react-i18next";
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { FiStar, FiCheck, FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { eventApi } from "@/services/eventApi";
 import type { EventApiData } from "@/services/eventApi";
+import { organizerProfileApi } from "@/services/organizerProfileApi";
+import { PATHS } from "@/routes/paths";
+import type { CreatorDirectoryItem } from "@/types/interaction";
+
+type ListedOrganizer = { id?: string; slug?: string; name?: string; avatar?: string; coverImage?: string; verificationStatus?: string };
+
+function eventProfiles(events: EventApiData[]) {
+  const profiles = new Map<string, CreatorDirectoryItem>();
+  for (const event of events) {
+    const organizer = event.organizer as ListedOrganizer | undefined;
+    if (!organizer?.id || !organizer.name || profiles.has(organizer.id)) continue;
+    const avatar = organizer.avatar?.includes("photo-1507003211169-0a1dd7228f2d") ? null : organizer.avatar;
+    profiles.set(organizer.id, {
+      id: organizer.id, slug: organizer.slug, name: organizer.name,
+      logo: avatar, coverImage: organizer.coverImage, verificationStatus: organizer.verificationStatus,
+    });
+  }
+  return [...profiles.values()];
+}
 
 /** Props của khu vực ngôi sao nổi bật: tiêu đề, số lượng tối đa và danh sách sự kiện (nếu không truyền thì tự tải từ API). */
 interface FeaturedStarsProps {
   title?: string;
   limit?: number;
   events?: EventApiData[];
+  directory?: boolean;
 }
 
 /** Khu vực ban tổ chức nổi bật: gom sự kiện theo ban tổ chức, xếp theo điểm phổ biến (lượt xem) và số sự kiện, hiển thị dưới dạng dải thẻ cuộn ngang. */
-export const FeaturedStars: React.FC<FeaturedStarsProps> = ({ title, limit = 10, events }) => {
+export const FeaturedStars: React.FC<FeaturedStarsProps> = ({ title, limit = 10, events, directory = false }) => {
   const { t: translate } = useTranslation();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showLeft, setShowLeft] = useState(false);
   const [showRight, setShowRight] = useState(true);
-  const [stars, setStars] = useState<{id: string, name: string, avatar: string, verified: boolean}[]>([]);
+  const [profiles, setProfiles] = useState<CreatorDirectoryItem[] | null>(null);
+  const [fallbackEvents, setFallbackEvents] = useState<EventApiData[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    /** Gom sự kiện theo ban tổ chức, tính điểm phổ biến rồi lưu danh sách đã sắp xếp tối đa {@code limit} ban tổ chức. */
-    const processData = (data: EventApiData[]) => {
-      if (!data || data.length === 0) return;
-      const organizerMap = new Map<string, any>();
-      
-      data.forEach(e => {
-        const eAny = e as any;
-        // lấy ban tổ chức thật từ sự kiện, nếu không có thì dùng tác giả
-        const orgId = eAny.organizer?.id || eAny.organizer?.userId || e.author || eAny.organizerName || "unknown";
-        if (orgId === "unknown") return;
-        
-        const orgName = eAny.organizer?.name || e.author || eAny.organizerName || orgId;
-        const orgAvatar = eAny.organizer?.avatar || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400&q=80";
-        
-        if (!organizerMap.has(orgId)) {
-          organizerMap.set(orgId, {
-            id: orgId.toString().toLowerCase().replace(/\s+/g, '-'),
-            name: orgName,
-            avatar: orgAvatar,
-            verified: true,
-            eventCount: 1,
-            // điểm phổ biến ước lượng vì dữ liệu allEvents không có số liệu bán vé
-            popularityScore: (e.pageViews as number || 0) + 10
-          });
-        } else {
-          const org = organizerMap.get(orgId);
-          org.eventCount += 1;
-          org.popularityScore += (e.pageViews as number || 0) + 10;
-        }
-      });
-      
-      // sắp xếp theo độ phổ biến rồi đến số sự kiện
-      const computedStars = Array.from(organizerMap.values()).sort((a, b) => {
-        if (b.popularityScore !== a.popularityScore) return b.popularityScore - a.popularityScore;
-        return b.eventCount - a.eventCount;
-      });
-      
-      setStars(computedStars.slice(0, limit));
-    };
+    let active = true;
+    organizerProfileApi.getDirectory()
+      .then((items) => { if (active) setProfiles(items); })
+      .catch(() => {})
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
 
-    if (events && events.length > 0) {
-      processData(events);
-    } else {
-      eventApi.getAllEvents().then(data => {
-        if (data) processData(data);
-      });
+  useEffect(() => {
+    if (loading || profiles !== null || events) return;
+    let active = true;
+    void eventApi.getAllEvents().then((items) => { if (active) setFallbackEvents(items); });
+    return () => { active = false; };
+  }, [loading, profiles, events]);
+
+  const stars = useMemo(() => {
+    const scores = new Map<string, number>();
+    for (const event of events ?? fallbackEvents) {
+      const organizer = event.organizer as ListedOrganizer | undefined;
+      if (!organizer?.id) continue;
+      const views = Number(event.pageViews) || 0;
+      scores.set(organizer.id, (scores.get(organizer.id) ?? 0) + views + 10);
     }
-  }, [events, limit]);
+    const items = profiles ?? eventProfiles(events ?? fallbackEvents);
+    return directory ? items : [...items]
+      .sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0))
+      .slice(0, limit);
+  }, [directory, events, fallbackEvents, limit, profiles]);
 
   /** Cập nhật việc hiện hay ẩn nút cuộn trái và phải theo vị trí cuộn hiện tại. */
   const checkScroll = () => {
@@ -80,8 +82,13 @@ export const FeaturedStars: React.FC<FeaturedStarsProps> = ({ title, limit = 10,
   };
 
   useEffect(() => {
+    const region = scrollContainerRef.current;
     checkScroll();
-  }, []);
+    if (!region || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(checkScroll);
+    observer.observe(region);
+    return () => observer.disconnect();
+  }, [stars]);
 
   /** Cuộn dải thẻ sang trái 300 điểm ảnh. */
   const scrollLeft = () => {
@@ -96,6 +103,8 @@ export const FeaturedStars: React.FC<FeaturedStarsProps> = ({ title, limit = 10,
       scrollContainerRef.current.scrollBy({ left: 300, behavior: "smooth" });
     }
   };
+
+  if (!directory && stars.length === 0) return null;
 
   return (
     <div className="relative mb-12 py-7 px-4 md:px-6 rounded-3xl bg-[#121418] border border-slate-800/90 overflow-hidden shadow-2xl">
@@ -177,21 +186,24 @@ export const FeaturedStars: React.FC<FeaturedStarsProps> = ({ title, limit = 10,
       <div className="relative z-10 flex items-center justify-between mb-5 px-1">
         <h2 className="text-xl md:text-2xl font-extrabold text-white flex items-center gap-2 tracking-tight">
           <FiStar className="w-5 h-5 text-amber-400 fill-amber-400" />
-          <span>{translate(title || "Nghệ sĩ nổi bật")}</span>
+          <span>{translate(title || (directory ? "Nghệ sĩ và Ban tổ chức" : "Nghệ sĩ nổi bật"))}</span>
         </h2>
-        <Link
-          to="/artists"
+        {!directory && <Link
+          to={PATHS.ARTISTS}
           className="text-xs md:text-sm font-semibold text-slate-300 hover:text-cyan-400 flex items-center gap-1 transition-colors cursor-pointer"
         >
           <span>{translate("Xem thêm")}</span>
           <FiChevronRight className="w-4 h-4" />
-        </Link>
+        </Link>}
       </div>
 
-      {/* Dải thẻ kính tối kiểu Ticketbox */}
+      {directory && stars.length === 0 && (
+        <p className="relative px-1 py-5 text-sm text-slate-300">{loading ? "Đang tải hồ sơ…" : "Chưa có hồ sơ hiển thị."}</p>
+      )}
+      {/* Danh sách hồ sơ */}
       <div className="relative z-10 group">
         {/* Nút mũi tên trái (chỉ hiện khi đã cuộn sang phải) */}
-        {showLeft && (
+        {!directory && showLeft && (
           <button
             type="button"
             onClick={scrollLeft}
@@ -206,22 +218,27 @@ export const FeaturedStars: React.FC<FeaturedStarsProps> = ({ title, limit = 10,
         <div
           ref={scrollContainerRef}
           onScroll={checkScroll}
-          className="flex items-center gap-3.5 md:gap-4 overflow-x-auto pb-3 pt-1 no-scrollbar scroll-smooth"
+          className={directory
+            ? "grid grid-cols-2 justify-items-center gap-3.5 pb-3 pt-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+            : "flex items-center gap-3.5 md:gap-4 overflow-x-auto pb-3 pt-1 no-scrollbar scroll-smooth"}
         >
           {stars.map((star) => (
             <Link
               key={star.id}
-              to={`/artists/${star.id}`}
-              className="group/card flex flex-col items-center justify-between shrink-0 w-36 md:w-40 h-48 md:h-52 bg-slate-900/80 border border-emerald-500/40 hover:border-cyan-400 rounded-2xl p-3.5 transition-all duration-300 hover:scale-105 hover:shadow-xl hover:shadow-cyan-500/20 cursor-pointer backdrop-blur-md"
+              to={star.profileKind === "ARTIST" ? PATHS.ARTIST_PROFILE(star.slug || star.id) : PATHS.ORGANIZER_PROFILE(star.slug || star.id)}
+              title={star.name}
+              className="group/card flex flex-col items-center justify-between shrink-0 w-36 max-w-full md:w-40 h-48 md:h-52 bg-slate-900/80 border border-emerald-500/40 hover:border-cyan-400 rounded-2xl p-3.5 transition-all duration-300 hover:scale-105 hover:shadow-xl hover:shadow-cyan-500/20 cursor-pointer backdrop-blur-md"
             >
               <div className="relative my-auto">
                 <div className="w-24 h-24 md:w-28 md:h-28 rounded-full overflow-hidden p-0.5 border-2 border-emerald-400 group-hover/card:border-cyan-300 shadow-lg shadow-emerald-500/25 group-hover/card:shadow-cyan-400/40 transition-all duration-300 bg-slate-950">
-                  <img
-                    src={star.avatar}
-                    alt={star.name}
-                    className="w-full h-full object-cover rounded-full group-hover/card:scale-110 transition-transform duration-500"
-                    loading="lazy"
-                  />
+                  <div className="relative grid h-full w-full place-items-center overflow-hidden rounded-full text-2xl font-black text-cyan-100">
+                    {star.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}
+                    {(star.logo || star.coverImage) && (
+                      <img key={star.logo || star.coverImage} src={star.logo || star.coverImage || undefined} alt="" loading="lazy"
+                        onError={(e) => { e.currentTarget.hidden = true; }}
+                        className="absolute inset-0 h-full w-full bg-slate-900 object-cover" />
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -229,18 +246,21 @@ export const FeaturedStars: React.FC<FeaturedStarsProps> = ({ title, limit = 10,
                 <span className="text-xs md:text-sm font-extrabold text-white group-hover/card:text-cyan-300 transition-colors truncate text-center">
                   {translate(star.name)}
                 </span>
-                {star.verified && (
+                {star.verificationStatus === "VERIFIED" && (
                   <span className="w-4 h-4 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center text-[10px] shrink-0 font-black shadow-xs">
                     <FiCheck className="w-3 h-3 stroke-[3]" />
                   </span>
                 )}
               </div>
+              <span className="text-[11px] font-medium text-slate-300">
+                {star.profileKind === "ARTIST" ? "Nghệ sĩ" : "Ban tổ chức"}
+              </span>
             </Link>
           ))}
         </div>
 
         {/* Nút mũi tên phải (chỉ hiện khi còn mục bên phải) */}
-        {showRight && (
+        {!directory && showRight && (
           <button
             type="button"
             onClick={scrollRight}

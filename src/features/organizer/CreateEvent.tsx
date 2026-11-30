@@ -8,13 +8,17 @@ import Step2TicketsAndTime from "./components/create-event/Step2TicketsAndTime";
 import Step3Settings from "./components/create-event/Step3Settings";
 import Step4CustomQuestions from "./components/create-event/Step4CustomQuestions";
 import Step5PaymentInfo from "./components/create-event/Step5PaymentInfo";
+import ConfirmModal from "@/components/common/ConfirmModal";
 import NoticeModal from "./components/create-event/NoticeModal";
 import AddTicketModal from "./components/create-event/AddTicketModal";
 import SuccessSubmittedModal from "./components/create-event/SuccessSubmittedModal";
 import EkycRequiredModal from "./components/create-event/EkycRequiredModal";
 import { eventApi, type EventApiData } from "@/services/eventApi";
 import { organizerApi } from "@/services/organizerApi";
+import { organizerProfileApi } from "@/services/organizerProfileApi";
+import type { MyOrganizationItem } from "@/types/interaction";
 import { mediaApi } from "@/services/mediaApi";
+import { clearEventDraftKey, getEventDraftKey } from "@/services/eventDraftKey";
 import { getCachedUserProfile } from "@/services/userApi";
 import { ekycApi } from "@/services/ekycApi";
 import { formatDatetimeLocal } from "@/utils/formatters";
@@ -67,6 +71,8 @@ interface DraftEventItem extends Partial<EventApiData> {
   organizerName?: string;
   organizerInfo?: string;
   organizerLogo?: string;
+  organizerContact?: string;
+  registerNewOrganizer?: boolean;
   organizer?: { name?: string; description?: string; avatar?: string; id?: string };
   accountHolder?: string;
   accountNumber?: string;
@@ -126,35 +132,13 @@ export const CreateEvent: React.FC = () => {
   const navigate = useNavigate();
 
   // trạng thái các hộp thoại
-  const [showNoticeModal, setShowNoticeModal] = useState(false);
+  const [showNoticeModal, setShowNoticeModal] = useState(true);
   const [showEkycModal, setShowEkycModal] = useState(false);
   const [showAddTicketModal, setShowAddTicketModal] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [savedEventIdForSync, setSavedEventIdForSync] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // kiểm tra điều kiện eKYC khi vào trang
-  useEffect(() => {
-    let active = true;
-    ekycApi.getOrganizerEligibility()
-      .then((res) => {
-        if (active) {
-          if (!res.eligible) {
-            setShowEkycModal(true);
-          } else {
-            setShowNoticeModal(true);
-          }
-        }
-      })
-      .catch(() => {
-        // dịch vụ không phản hồi, lỗi hoặc bị từ chối 403
-        if (active) {
-          setShowEkycModal(true);
-        }
-      });
-    return () => { active = false; };
-  }, []);
 
   // bước hiện tại của thanh các bước (1 đến 5)
   const [currentStep, setCurrentStep] = useState(1);
@@ -163,7 +147,6 @@ export const CreateEvent: React.FC = () => {
   const [step1Errors, setStep1Errors] = useState<Step1Errors>({});
   const [step2Errors, setStep2Errors] = useState<Step2Errors>({});
   const [step5Errors, setStep5Errors] = useState<Step5Errors>({});
-  const [isOrganizerPreFilled, setIsOrganizerPreFilled] = useState(false);
   const [draftSavedToast, setDraftSavedToast] = useState<string | null>(null);
 
   // DỮ LIỆU FORM
@@ -181,7 +164,11 @@ export const CreateEvent: React.FC = () => {
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [organizerName, setOrganizerName] = useState("");
   const [organizerInfo, setOrganizerInfo] = useState("");
+  // Giữ thông tin liên hệ đã lưu khi cập nhật các bản nháp cũ.
+  const [organizerContact, setOrganizerContact] = useState("");
   const [organizerLogo, setOrganizerLogo] = useState<string | null>(null);
+  const [myOrganizations, setMyOrganizations] = useState<MyOrganizationItem[]>([]);
+  const [selectedOrganizerId, setSelectedOrganizerId] = useState<string>("");
 
   // bước 2: thời gian và vé
   const [startDate, setStartDate] = useState("");
@@ -296,6 +283,11 @@ export const CreateEvent: React.FC = () => {
   const [taxCode, setTaxCode] = useState("");
 
   const [, setCurrentEventId] = useState<string | null>(null);
+  const [clientDraftKey, setClientDraftKey] = useState(getEventDraftKey);
+  const currentDraftKeyRef = useRef(clientDraftKey);
+  const initialDraftKey = useRef(clientDraftKey);
+  const [confirmDeleteDraft, setConfirmDeleteDraft] = useState(false);
+  const [deletingDraft, setDeletingDraft] = useState(false);
   const currentEventIdRef = useRef<string | null>(null);
   // khóa chống hai lần lưu chạy chồng nhau (khi chưa có id sự kiện, hai lần tạo cùng lúc sẽ ra hai bản nháp)
   const saveInFlightRef = useRef<boolean>(false);
@@ -303,6 +295,7 @@ export const CreateEvent: React.FC = () => {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [autoSaveTick, setAutoSaveTick] = useState<number>(0);
   const isInitialLoadingRef = useRef<boolean>(true);
+  const [draftLoadFailed, setDraftLoadFailed] = useState(false);
 
   /** Cập nhật id sự kiện hiện tại: ghi vào ref (để các hàm bất đồng bộ đọc được giá trị mới nhất) và vào state. */
   const updateCurrentEventId = (id: string | null) => {
@@ -325,20 +318,13 @@ export const CreateEvent: React.FC = () => {
         const cachedUser = getCachedUserProfile();
         const currentUserId = cachedUser?.id || cachedUser?.keycloakId;
 
-        // lấy hồ sơ ban tổ chức
-        if (currentUserId) {
-          try {
-            const orgProfile = await organizerApi.getOrganizerProfile(currentUserId);
-            if (isMounted && orgProfile && orgProfile.name) {
-              setOrganizerName(orgProfile.name);
-              if (orgProfile.description) setOrganizerInfo(orgProfile.description);
-              if (orgProfile.avatar) setOrganizerLogo(orgProfile.avatar);
-              setIsOrganizerPreFilled(true);
-            }
-          } catch {
-            // dự kiến lỗi 403 nếu người dùng chưa xác thực eKYC
-            console.log("Organizer profile not found or forbidden, falling back to empty.");
+        try {
+          const orgs = await organizerProfileApi.getMyOrganizations();
+          if (isMounted && Array.isArray(orgs)) {
+            setMyOrganizations(orgs.filter((org) => org.permissions?.includes("ORGANIZER_EVENT_CREATE")));
           }
+        } catch {
+          if (isMounted) setMyOrganizations([]);
         }
 
         // lấy id sự kiện từ URL hoặc tìm bản nháp trong DB
@@ -349,22 +335,14 @@ export const CreateEvent: React.FC = () => {
         }
 
         let draftEventData: DraftEventItem | null = null;
-        if (draftIdParam) {
-          draftEventData = (await eventApi.getEventById(draftIdParam)) as unknown as DraftEventItem;
-        } else {
-          // tìm sự kiện đang ở trạng thái DRAFT
-          // danh sách công khai không còn có bản nháp; bản nháp của mình nằm trong danh sách "sự kiện của tôi"
-          const allEvents = await eventApi.getMyEvents();
-          if (Array.isArray(allEvents)) {
-            draftEventData = (allEvents.find(
-              (ev: EventApiData & { eventApprovalStatus?: string; organizer?: { id?: string } }) =>
-                (ev.eventApprovalStatus === "DRAFT" || ev.eventStatus === "DRAFT") &&
-                (!ev.organizer?.id || ev.organizer?.id === currentUserId)
-            ) as unknown as DraftEventItem) || null;
-          }
+        const draftId = draftIdParam ?? (await eventApi.getMyEvents())
+          .find((event) => event.clientDraftKey === initialDraftKey.current)?.id;
+        if (draftId) {
+          draftEventData = (await eventApi.getEventById(draftId)) as DraftEventItem | null;
         }
 
         if (isMounted && draftEventData) {
+          currentDraftKeyRef.current = draftEventData.clientDraftKey || "";
           updateCurrentEventId(draftEventData.id);
           const rawStatus = (draftEventData.eventApprovalStatus || draftEventData.eventStatus || "").toUpperCase();
           if (rawStatus === "PENDING") {
@@ -486,6 +464,12 @@ export const CreateEvent: React.FC = () => {
             if (Array.isArray(parsedQList)) setQuestions(parsedQList as CustomQuestionItem[]);
           }
 
+          const draftOrgId =
+            (draftEventData as { primaryOrganizerId?: string }).primaryOrganizerId ||
+            draftEventData.organizer?.id;
+          setSelectedOrganizerId(draftEventData.registerNewOrganizer ? "" : draftOrgId || "");
+          setOrganizerContact(draftEventData.organizerContact || "");
+
           const orgName = draftEventData.organizerName || draftEventData.organizer?.name;
           if (orgName) setOrganizerName(orgName);
           const orgInfo = draftEventData.organizerInfo || draftEventData.organizer?.description;
@@ -493,7 +477,7 @@ export const CreateEvent: React.FC = () => {
           const orgLogo = draftEventData.organizerLogo || draftEventData.organizer?.avatar;
           if (orgLogo) setOrganizerLogo(orgLogo);
 
-          if (currentUserId) {
+          if (currentUserId && !draftEventData.accountHolder && !draftEventData.accountNumber && !draftEventData.bankName) {
             try {
               const payoutInfo = await organizerApi.getPayoutAccount(currentUserId);
               if (payoutInfo) {
@@ -527,6 +511,7 @@ export const CreateEvent: React.FC = () => {
           );
         }
       } catch (e) {
+        if (isMounted) setDraftLoadFailed(true);
         console.error("Failed to load draft from database", e);
       } finally {
         isInitialLoadingRef.current = false;
@@ -541,8 +526,22 @@ export const CreateEvent: React.FC = () => {
   }, []);
 
   // xóa nháp và đặt lại form
-  /** Xóa trạng thái nháp trong form (không xóa bản ghi trên server), quay về bước 1 và hiện thông báo trong 3 giây. */
-  const handleClearDraft = () => {
+  const handleClearDraft = async () => {
+    const id = currentEventIdRef.current;
+    setDeletingDraft(true);
+    try {
+      if (id) await eventApi.deleteDraft(id);
+    } catch {
+      setSaveError(translate("Không thể xóa bản nháp."));
+      return;
+    } finally {
+      setDeletingDraft(false);
+      setConfirmDeleteDraft(false);
+    }
+    clearEventDraftKey(currentDraftKeyRef.current);
+    const draftKey = getEventDraftKey();
+    currentDraftKeyRef.current = draftKey;
+    setClientDraftKey(draftKey);
     updateCurrentEventId(null);
     setEventStatus("DRAFT");
     setTitle("");
@@ -556,6 +555,11 @@ export const CreateEvent: React.FC = () => {
     setBannerImage(null);
     setDescription("");
     setGalleryImages([]);
+    setSelectedOrganizerId("");
+    setOrganizerName("");
+    setOrganizerInfo("");
+    setOrganizerLogo(null);
+    setOrganizerContact("");
     setStartDate("");
     setEndDate("");
     setTickets([]);
@@ -623,7 +627,7 @@ export const CreateEvent: React.FC = () => {
 
   // tự động lưu theo thời gian thực
   useEffect(() => {
-    if (isSubmitted || isSubmitting || isInitialLoadingRef.current) return;
+    if (isSubmitted || isSubmitting || isInitialLoadingRef.current || draftLoadFailed) return;
 
     const hasContent = Boolean(
       title.trim() || locationName.trim() || description.trim() || posterImage || bannerImage || startDate || tickets.length > 0
@@ -656,6 +660,10 @@ export const CreateEvent: React.FC = () => {
         const draftPayload = {
           eventId: activeEventId,
           userId: currentUserId,
+          clientDraftKey,
+          organizerId: selectedOrganizerId || undefined,
+          registerNewOrganizer: !selectedOrganizerId,
+          organizerContact: selectedOrganizerId ? undefined : organizerContact || undefined,
           title,
           categoryName: category,
           locationType,
@@ -732,7 +740,11 @@ export const CreateEvent: React.FC = () => {
     galleryImages,
     organizerName,
     organizerInfo,
+    organizerContact,
     organizerLogo,
+    selectedOrganizerId,
+    clientDraftKey,
+    draftLoadFailed,
     startDate,
     endDate,
     tickets,
@@ -758,6 +770,7 @@ export const CreateEvent: React.FC = () => {
   // lưu nháp thủ công
   /** Lưu nháp ngay theo yêu cầu của người dùng: tải ảnh lên, gửi dữ liệu form với trạng thái DRAFT (hoặc PENDING nếu đang chờ duyệt) và hiện thông báo. */
   const handleSaveDraft = async () => {
+    if (isInitialLoadingRef.current || draftLoadFailed) return;
     if (saveInFlightRef.current) {
       setSaveError(translate("Đang lưu, vui lòng đợi trong giây lát."));
       return;
@@ -776,6 +789,10 @@ export const CreateEvent: React.FC = () => {
       const draftPayload = {
         eventId: activeEventId,
         userId: currentUserId,
+        clientDraftKey,
+        organizerId: selectedOrganizerId || undefined,
+          registerNewOrganizer: !selectedOrganizerId,
+          organizerContact: selectedOrganizerId ? undefined : organizerContact || undefined,
         title,
         categoryName: category,
         locationType,
@@ -865,7 +882,8 @@ export const CreateEvent: React.FC = () => {
       if (!address.trim()) errs.address = translate("Vui lòng nhập địa điểm (số nhà, tên đường)!");
     }
     if (!description.trim()) errs.description = translate("Vui lòng nhập mô tả chi tiết sự kiện!");
-    if (!organizerName.trim()) errs.organizerName = translate("Vui lòng nhập tên ban tổ chức!");
+    if (!selectedOrganizerId && !organizerName.trim()) errs.organizerName = translate("Vui lòng nhập tên ban tổ chức!");
+    if (!selectedOrganizerId && !organizerInfo.trim()) errs.organizerInfo = translate("Vui lòng nhập mô tả Ban tổ chức.");
 
     setStep1Errors(errs);
     if (Object.keys(errs).length === 0) {
@@ -935,6 +953,7 @@ export const CreateEvent: React.FC = () => {
   // gửi yêu cầu duyệt sự kiện ở bước cuối
   /** Kiểm tra thông tin thanh toán bắt buộc, tải ảnh lên rồi gửi yêu cầu duyệt (trạng thái PENDING). Khi lỗi thì hiện thông báo và giữ nguyên dữ liệu form. */
   const handleSubmitApprovalRequest = async () => {
+    if (isInitialLoadingRef.current || draftLoadFailed) return;
     const errs: Step5Errors = {};
     if (!accountHolder.trim()) errs.accountHolder = translate("Vui lòng nhập tên chủ tài khoản!");
     if (!accountNumber.trim()) errs.accountNumber = translate("Vui lòng nhập số tài khoản ngân hàng!");
@@ -957,6 +976,11 @@ export const CreateEvent: React.FC = () => {
     setIsSubmitting(true);
 
     try {
+      const eligibility = await ekycApi.getOrganizerEligibility();
+      if (!eligibility.eligible) {
+        setShowEkycModal(true);
+        return;
+      }
       const { uploadedPoster, uploadedBanner, uploadedLogo, uploadedGallery } =
         await processAllImagesToS3(posterImage, bannerImage, organizerLogo, galleryImages);
 
@@ -974,6 +998,10 @@ export const CreateEvent: React.FC = () => {
       const payload = {
         eventId: activeEventId,
         userId: currentUserId,
+        clientDraftKey,
+        organizerId: selectedOrganizerId || undefined,
+          registerNewOrganizer: !selectedOrganizerId,
+          organizerContact: selectedOrganizerId ? undefined : organizerContact || undefined,
         status: "PENDING",
         title,
         categoryName: category,
@@ -1028,6 +1056,7 @@ export const CreateEvent: React.FC = () => {
       // xóa bản nháp cục bộ sau khi gửi thành công
       localStorage.removeItem("halo_draft_event");
 
+      clearEventDraftKey(currentDraftKeyRef.current);
       setIsSubmitted(true);
     } catch (error) {
       console.error("Failed to submit event approval request", error);
@@ -1046,6 +1075,17 @@ export const CreateEvent: React.FC = () => {
       setIsSubmitting(false);
     }
   };
+
+  if (draftLoadFailed) {
+    return (
+      <div role="alert" className="m-4 rounded-xl border app-border app-bg-card p-5 md:m-8">
+        <p className="text-sm app-text-main">{translate("Không thể tải bản nháp từ máy chủ.")}</p>
+        <button type="button" onClick={() => window.location.reload()} className="mt-3 text-sm font-semibold text-blue-600 dark:text-blue-400">
+          {translate("Thử lại")}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full min-h-screen app-bg-page transition-colors duration-300 pb-20">
@@ -1097,10 +1137,10 @@ export const CreateEvent: React.FC = () => {
             )}
           </div>
 
-          {lastSavedAt && (
+          {lastSavedAt && eventStatus === "DRAFT" && (
             <button
               type="button"
-              onClick={handleClearDraft}
+              onClick={() => setConfirmDeleteDraft(true)}
               className="text-[11px] font-extrabold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
             >
               {translate("Xóa nháp & Làm mới từ đầu")}
@@ -1146,8 +1186,16 @@ export const CreateEvent: React.FC = () => {
             setOrganizerInfo={setOrganizerInfo}
             organizerLogo={organizerLogo}
             setOrganizerLogo={setOrganizerLogo}
+            myOrganizations={myOrganizations}
+            selectedOrganizerId={selectedOrganizerId}
+            onSelectOrganization={(org) => {
+              setSelectedOrganizerId(org?.id || "");
+              setOrganizerName(org?.name || "");
+              setOrganizerInfo(org?.description || "");
+              setOrganizerLogo(org?.logo || null);
+              setOrganizerContact("");
+            }}
             errors={step1Errors}
-            isOrganizerPreFilled={isOrganizerPreFilled}
             onSaveDraft={handleSaveDraft}
             onNext={handleStep1Next}
           />
@@ -1262,6 +1310,9 @@ export const CreateEvent: React.FC = () => {
       )}
 
       {/* Hộp thoại 3: đã gửi thành công */}
+      <ConfirmModal isOpen={confirmDeleteDraft} title={translate("Xóa bản nháp")}
+        message={translate("Xác nhận xóa bản nháp sự kiện?")} confirmText={translate("Xóa")} cancelText={translate("Đóng")}
+        type="danger" isLoading={deletingDraft} onConfirm={() => void handleClearDraft()} onCancel={() => setConfirmDeleteDraft(false)} />
       {isSubmitted && <SuccessSubmittedModal title={title} />}
     </div>
   );

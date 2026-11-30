@@ -16,7 +16,7 @@ export interface AdminPaginationProps {
   loading?: boolean;
   itemLabel?: string;
   onPageChange: (page: number) => void;
-  onPageSizeChange: (size: number) => void;
+  onPageSizeChange?: (size: number) => void;
   pageSizeOptions?: number[];
 }
 
@@ -71,14 +71,14 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
 
   /** Báo cho cha biết số dòng mỗi trang mới. */
   const handleSizeChange = (newSize: number) => {
-    onPageSizeChange(newSize);
+    onPageSizeChange?.(newSize);
   };
 
   return (
-    <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs select-none app-bg-card">
+    <div className={`border-t app-border flex items-center justify-between text-xs select-none app-bg-card ${onPageSizeChange ? "flex-col gap-4 p-4 sm:flex-row" : "flex-wrap gap-2 px-3 py-3"}`}>
       {/* Thông tin dải mục đang hiển thị */}
       <div className="app-text-muted font-medium">
-        {t("Hiển thị")}{" "}
+        {t("paginationShowing", { defaultValue: "Hiển thị" })}{" "}
         <span className="font-bold app-text-main">{startItem}-{endItem}</span>
         {" "}{t("trên tổng số")}{" "}
         <span className="font-bold app-text-main">{itemCount}</span> {itemLabel || t("mục")}
@@ -87,7 +87,7 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
       {/* Cụm điều khiển trang */}
       <div className="flex flex-wrap items-center gap-4">
         {/* Chọn số dòng mỗi trang */}
-        <div className="flex items-center gap-2">
+        {onPageSizeChange && <div className="flex items-center gap-2">
           <span className="app-text-muted">{t("Số dòng:")}</span>
           <div className="w-16">
             <CustomSelect
@@ -96,10 +96,10 @@ export const AdminPagination: React.FC<AdminPaginationProps> = ({
               options={pageSizeOptions.map(opt => ({ value: String(opt), label: String(opt) }))}
             />
           </div>
-        </div>
+        </div>}
 
         {/* Điều hướng theo số trang */}
-        <nav aria-label={t("Phân trang")} className="flex items-center gap-1.5 sm:gap-2">
+        <nav aria-label={t("Phân trang")} className={`flex items-center ${onPageSizeChange ? "gap-1.5 sm:gap-2" : "flex-wrap gap-1"}`}>
           {/* Chỉ báo cho trình đọc màn hình và kiểm thử */}
           <span className="sr-only">{activePage} / {pageCount}</span>
 

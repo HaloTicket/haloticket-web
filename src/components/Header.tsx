@@ -4,7 +4,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { PATHS } from "@/routes/paths";
-import { notificationTarget } from "@/utils/notificationTarget";
+import { openNotificationFromChrome } from "@/utils/navigateNotificationTarget";
+import { useLabel } from "@/components/notifications/useLabel";
 import { useTheme } from "@/hooks/useTheme";
 import SearchOverlayModal from "./SearchOverlayModal";
 import { addSearchHistory } from "@/utils/searchHistory";
@@ -18,6 +19,7 @@ import { NotificationToast } from "@/components/notifications/NotificationToast"
 import type { NotificationItem } from "@/types";
 import { VietnamFlag, UKFlag } from "./common/FlagIcons";
 import { LoginRequiredModal } from "./common/LoginRequiredModal";
+import { AccountDropdownMenu, AccountAvatar, AccountGreetingLabel } from "./common/AccountDropdownMenu";
 import {
   FiSearch,
   FiPlusCircle,
@@ -29,12 +31,12 @@ import {
 } from "react-icons/fi";
 import {
   LuTicket,
-  LuGem,
   LuCalendarDays,
   LuChartColumn,
   LuBuilding2,
   LuLogOut,
   LuUser,
+  LuStar,
 } from "react-icons/lu";
 
 /**
@@ -56,7 +58,6 @@ export const Header: React.FC = () => {
   const [isLangOpen, setIsLangOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
-  const [failedAvatar, setFailedAvatar] = useState<string>();
   const lang = i18n.resolvedLanguage;
   const [isAuthenticated, setIsAuthenticated] = useState(() =>
     getKeycloakSession().isAuthenticated()
@@ -341,12 +342,10 @@ export const Header: React.FC = () => {
                 aria-expanded={isAccountOpen}
                 aria-haspopup="menu"
               >
-                <span className="w-5 h-5 rounded-full bg-white/20 text-white flex items-center justify-center font-bold text-[10px]">
-                  {userProfile?.avatarUrl?.startsWith("https://") && failedAvatar !== userProfile.avatarUrl ? (
-                    <img src={userProfile.avatarUrl} alt="" className="w-full h-full rounded-full object-cover" onError={() => setFailedAvatar(userProfile.avatarUrl)} />
-                  ) : userInitial}
+                <AccountAvatar avatarUrl={userProfile?.avatarUrl} initial={userInitial} />
+                <span className="hidden sm:inline whitespace-nowrap">
+                  <AccountGreetingLabel fullName={userProfile?.fullName} />
                 </span>
-                <span className="hidden sm:inline whitespace-nowrap">{translate("Tài khoản")}</span>
                 <FiChevronDown
                   className={`hidden sm:block w-3.5 h-3.5 opacity-80 transition-transform duration-200 ${isAccountOpen ? "rotate-180" : "group-hover:rotate-180"
                     }`}
@@ -354,90 +353,11 @@ export const Header: React.FC = () => {
               </button>
 
               {/* Account Hover Dropdown Menu (Ảnh 1) */}
-              <div
-                className={`absolute right-0 top-full pt-2 w-56 transition-all duration-200 z-50 origin-top-right ${isAccountOpen
-                  ? "opacity-100 pointer-events-auto translate-y-0 scale-100"
-                  : "opacity-0 pointer-events-none -translate-y-1 scale-95 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:scale-100"
-                  }`}
-                role="menu"
-              >
-                <div data-dashboard-surface="elevated" className="app-bg-card border app-border rounded-2xl p-2 shadow-2xl space-y-1 app-text-main animate-in zoom-in-95">
-                  {/* Customer section */}
-                  <div className="px-3 py-1.5 text-[10px] font-bold app-text-muted uppercase tracking-wider">
-                    {translate("Cá nhân")}</div>
-
-                  <Link
-                    to={PATHS.MY_TICKETS}
-                    onClick={() => setIsAccountOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition-colors"
-                  >
-                    <LuTicket className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{translate("Vé của tôi")}</span>
-                  </Link>
-
-                  <Link
-                    to={PATHS.PROFILE}
-                    onClick={() => setIsAccountOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition-colors"
-                  >
-                    <LuUser className="w-4 h-4 text-blue-500 shrink-0" />
-                    <span>{translate("Thông tin cá nhân")}</span>
-                  </Link>
-
-                  <Link
-                    to="/profile?tab=membership"
-                    onClick={() => setIsAccountOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition-colors w-full text-left cursor-pointer"
-                  >
-                    <LuGem className="w-4 h-4 text-amber-500 shrink-0" />
-                    <span>{translate("Thẻ thành viên")}</span>
-                  </Link>
-
-                  <div className="my-1 border-t app-border" />
-
-                  {/* Organizer section */}
-                  <div className="px-3 py-1.5 text-[10px] font-bold app-text-muted uppercase tracking-wider">
-                    {translate("Ban Tổ Chức")}</div>
-
-                  <Link
-                    to={PATHS.MY_EVENTS}
-                    onClick={() => setIsAccountOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition-colors"
-                  >
-                    <LuCalendarDays className="w-4 h-4 text-blue-500 shrink-0" />
-                    <span>{translate("Quản lý sự kiện")}</span>
-                  </Link>
-
-                  <Link
-                    to={PATHS.REPORTS}
-                    onClick={() => setIsAccountOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition-colors"
-                  >
-                    <LuChartColumn className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <span>{translate("Doanh thu & Đối soát")}</span>
-                  </Link>
-
-                  <Link
-                    to={PATHS.TERMS}
-                    onClick={() => setIsAccountOpen(false)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition-colors"
-                  >
-                    <LuBuilding2 className="w-4 h-4 text-purple-500 shrink-0" />
-                    <span>{translate("Hồ sơ Ban tổ chức")}</span>
-                  </Link>
-
-                  <div className="my-1 border-t app-border" />
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-rose-500/10 text-rose-600 text-xs font-medium transition-colors w-full text-left cursor-pointer"
-                  >
-                    <LuLogOut className="w-4 h-4 shrink-0" />
-                    <span>{translate("Đăng xuất")}</span>
-                  </button>
-                </div>
-              </div>
+              <AccountDropdownMenu
+                isOpen={isAccountOpen}
+                onClose={() => setIsAccountOpen(false)}
+                onLogout={handleLogout}
+              />
             </div>
           ) : (
             <div className="hidden sm:flex items-center text-sm font-bold whitespace-nowrap">
@@ -620,11 +540,11 @@ export const Header: React.FC = () => {
                     >
                       <LuUser className="h-4 w-4 text-blue-500" /> {translate("Thông tin cá nhân")}</Link>
                     <Link
-                      to="/profile?tab=membership"
+                      to={PATHS.MY_REVIEWS}
                       onClick={() => setIsMobileMenuOpen(false)}
                       className="flex items-center gap-3 text-xs font-semibold py-2 px-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors app-text-main"
                     >
-                      <LuGem className="h-4 w-4 text-amber-500" /> {translate("Thẻ thành viên")}</Link>
+                      <LuStar className="h-4 w-4 text-amber-500" /> {translate("Đánh giá của tôi")}</Link>
                     <Link
                       to={PATHS.MY_EVENTS}
                       onClick={() => setIsMobileMenuOpen(false)}
@@ -638,7 +558,7 @@ export const Header: React.FC = () => {
                     >
                       <LuChartColumn className="h-4 w-4 text-indigo-500" /> {translate("Doanh thu & Đối soát")}</Link>
                     <Link
-                      to={PATHS.TERMS}
+                      to={PATHS.ORGANIZER_ORGANIZATIONS}
                       onClick={() => setIsMobileMenuOpen(false)}
                       className="flex items-center gap-3 text-xs font-semibold py-2 px-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors app-text-main"
                     >
@@ -760,14 +680,14 @@ export default Header;
 /** Chuông thông báo realtime của khách hàng: danh sách dropdown và toast cho thông báo mới nhất. */
 function UnifiedNotificationBell({ userIds }: { userIds: string[] }) {
   const { t } = useTranslation();
+  const { label } = useLabel();
   const navigate = useNavigate();
   const { notifications, unreadCount, markAsRead, markAsUnread, markAllAsRead, latestToast, clearToast, removeNotification, pendingIds, markingAll, loading, error, reload } = useNotificationSocket(userIds);
 
   /** Tắt toast rồi chuyển tới trang đích của thông báo (nếu có). */
   const onClick = (item: NotificationItem) => {
     clearToast();
-    const target = notificationTarget(item, "customer");
-    if (target) navigate(target);
+    void openNotificationFromChrome(item, "customer", navigate, label);
   };
 
   return (

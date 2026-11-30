@@ -65,4 +65,83 @@ describe("notificationApi", () => {
     get.mockResolvedValue([]);
     await expect(notificationApi.listModeration()).rejects.toThrow("INVALID_ANNOUNCEMENT_RESPONSE");
   });
+
+  it("fetches server-paginated notifications and unread count", async () => {
+    const signal = new AbortController().signal;
+    get.mockResolvedValueOnce({
+      items: [{ id: "n1" }],
+      page: 1,
+      size: 20,
+      total: 25,
+      totalPages: 2,
+      unreadCount: 4,
+      countsByCategory: { BLOG: 2, INTERACTION: 2 },
+    });
+    const pageRes = await notificationApi.getUserNotificationsPage(
+      "user-1",
+      { channel: "ALL", status: "UNREAD", category: "BLOG", organizerId: "org-1", q: "  hello ", page: 1, size: 20 },
+      signal,
+    );
+    expect(get).toHaveBeenLastCalledWith("/notifications/users/user-1/page", {
+      params: {
+        channel: "ALL",
+        status: "UNREAD",
+        category: "BLOG",
+        organizerId: "org-1",
+        q: "hello",
+        page: 1,
+        size: 20,
+      },
+      signal,
+    });
+    expect(pageRes.unreadCount).toBe(4);
+    expect(pageRes.countsByCategory).toEqual({ BLOG: 2, INTERACTION: 2 });
+
+    get.mockResolvedValueOnce({ unreadCount: 7 });
+    const countRes = await notificationApi.getUnreadCount("user-1", "PUBLIC", signal);
+    expect(get).toHaveBeenLastCalledWith("/notifications/users/user-1/unread-count", {
+      params: { channel: "PUBLIC" },
+      signal,
+    });
+    expect(countRes).toEqual({ unreadCount: 7 });
+
+    get.mockResolvedValueOnce({
+      items: [],
+      page: 0,
+      size: 20,
+      total: 0,
+      totalPages: 0,
+      unreadCount: 0,
+      countsByCategory: {},
+    });
+    await notificationApi.getUserNotificationsPage("admin-1", { includeAdmin: true }, signal);
+    expect(get).toHaveBeenLastCalledWith("/notifications/users/admin-1/page", {
+      params: {
+        channel: "PUBLIC",
+        status: "ALL",
+        category: "",
+        organizerId: "",
+        q: "",
+        page: 0,
+        size: 20,
+        includeAdmin: true,
+      },
+      signal,
+    });
+
+    get.mockResolvedValueOnce({ unreadCount: 9 });
+    await notificationApi.getUnreadCount("admin-1", "PUBLIC", signal, true);
+    expect(get).toHaveBeenLastCalledWith("/notifications/users/admin-1/unread-count", {
+      params: { channel: "PUBLIC", includeAdmin: true },
+      signal,
+    });
+  });
+
+  it("rejects malformed page and unread-count responses", async () => {
+    get.mockResolvedValueOnce({ items: "bad" });
+    await expect(notificationApi.getUserNotificationsPage("user-1")).rejects.toThrow("INVALID_NOTIFICATION_PAGE_RESPONSE");
+
+    get.mockResolvedValueOnce({ unreadCount: -1 });
+    await expect(notificationApi.getUnreadCount("user-1")).rejects.toThrow("INVALID_UNREAD_COUNT_RESPONSE");
+  });
 });

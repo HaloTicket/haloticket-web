@@ -29,6 +29,7 @@ import {
   FiCalendar
 } from "react-icons/fi";
 import type { Step1Errors } from "@/types/organizer";
+import type { MyOrganizationItem } from "@/types/interaction";
 import { eventApi, type EventApiData } from "@/services/eventApi";
 import { mediaApi } from "@/services/mediaApi";
 import { adminConfigApi } from "@/services/adminConfigApi";
@@ -73,8 +74,10 @@ interface Step1EventInfoProps {
   setOrganizerInfo: (v: string) => void;
   organizerLogo: string | null;
   setOrganizerLogo: (v: string | null) => void;
+  myOrganizations?: MyOrganizationItem[];
+  selectedOrganizerId?: string;
+  onSelectOrganization?: (org: MyOrganizationItem | null) => void;
   errors: Step1Errors;
-  isOrganizerPreFilled?: boolean;
   onSaveDraft?: () => void;
   onNext: () => void;
 }
@@ -112,8 +115,10 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
   setOrganizerInfo,
   organizerLogo,
   setOrganizerLogo,
+  myOrganizations = [],
+  selectedOrganizerId = "",
+  onSelectOrganization,
   errors,
-  isOrganizerPreFilled = false,
   onSaveDraft,
   onNext
 }) => {
@@ -1557,15 +1562,36 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
           <h3 className="text-lg font-extrabold app-text-main">
             {t("Thông tin Ban Tổ Chức (BTC)")}
           </h3>
-          {isOrganizerPreFilled && (
-            <span className="px-3 py-1 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 font-bold text-xs rounded-full border border-blue-200 dark:border-blue-800 flex items-center gap-1.5">
-              <FiCheckCircle className="w-3.5 h-3.5" />
-              <span>{t("Đã tự động tải từ hồ sơ Ban tổ chức của bạn")}</span>
-            </span>
-          )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+        {myOrganizations.length > 0 && onSelectOrganization && (
+          <div className="space-y-1.5">
+            <label htmlFor="select-event-organizer" className="text-xs font-bold app-text-main block">
+              {t("Ban tổ chức phụ trách sự kiện")}
+            </label>
+            <select
+              id="select-event-organizer"
+              value={selectedOrganizerId}
+              onChange={(e) => {
+                const chosen = myOrganizations.find((o) => o.id === e.target.value);
+                onSelectOrganization(chosen || null);
+              }}
+              className="w-full app-bg-subnav app-text-main text-sm font-semibold rounded-xl px-4 py-2.5 border app-border"
+            >
+              <option value="">{t("Đăng ký Ban tổ chức mới")}</option>
+              {myOrganizations.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.name} ({org.role})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {!selectedOrganizerId && <p className="text-sm app-text-muted">
+          {t("Ban tổ chức sẽ được chính thức tạo sau khi hồ sơ sự kiện và thông tin Ban tổ chức được phê duyệt.")}
+        </p>}
+        <fieldset disabled={Boolean(selectedOrganizerId)} className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start min-w-0">
           {/* Tải logo */}
           <div className="md:col-span-4 space-y-2">
             <label className="text-xs font-bold app-text-main">{t("Logo Ban Tổ Chức (275 x 275 px)")}</label>
@@ -1577,7 +1603,7 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
               onChange={(e) => handleFileChange(e, setOrganizerLogo)}
             />
             <div
-              onClick={() => logoInputRef.current?.click()}
+              onClick={() => !selectedOrganizerId && logoInputRef.current?.click()}
               className="relative w-36 h-36 rounded-2xl border-2 border-dashed app-border hover:border-blue-500 app-bg-subnav flex flex-col items-center justify-center p-3 text-center cursor-pointer overflow-hidden group"
             >
               {organizerLogo ? (
@@ -1663,7 +1689,7 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </fieldset>
       </div>
 
       {/* Hộp thoại 1: khai báo địa điểm mới */}

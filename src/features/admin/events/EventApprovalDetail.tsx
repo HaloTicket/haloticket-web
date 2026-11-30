@@ -300,6 +300,15 @@ export function EventApprovalDetail() {
             <h2 className="text-lg font-bold app-text-main">{t("Thông tin sự kiện")}</h2>
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
               <div><dt className="app-text-muted">{t("Ban Tổ Chức")}</dt><dd className="font-semibold app-text-main">{event.organizerName || t("Chưa cập nhật")}</dd></div>
+              {event.registerNewOrganizer && (
+                <>
+                  <div><dt className="app-text-muted">{t("Hồ sơ Ban tổ chức")}</dt><dd className="font-semibold app-text-main">{t("Đăng ký Ban tổ chức mới")}</dd></div>
+                  <div><dt className="app-text-muted">{t("Mã người đăng ký")}</dt><dd className="font-semibold app-text-main break-all">{event.organizerApplicantId || "—"}</dd></div>
+                  <div><dt className="app-text-muted">{t("Thông tin liên hệ")}</dt><dd className="font-semibold app-text-main break-words">{event.organizerContact || "—"}</dd></div>
+                  <div><dt className="app-text-muted">{t("Mô tả Ban tổ chức")}</dt><dd className="font-semibold app-text-main whitespace-pre-wrap break-words">{event.organizerInfo || "—"}</dd></div>
+                  {event.organizerLogo && <div><dt className="app-text-muted">{t("Logo Ban tổ chức")}</dt><dd><img className="mt-1 size-12 rounded-md object-cover" alt={event.organizerName || t("Ban Tổ Chức")} src={event.organizerLogo} /></dd></div>}
+                </>
+              )}
               <div><dt className="app-text-muted">{t("Thể loại")}</dt><dd className="font-semibold app-text-main">{event.categoryName || t("Chưa cập nhật")}</dd></div>
               <div><dt className="flex items-center gap-1 app-text-muted"><FiMapPin aria-hidden="true" />{t("Địa điểm diễn ra")}</dt><dd className="font-semibold app-text-main">{event.locationName || event.address || t("Chưa cập nhật")}</dd>{event.address && event.address !== event.locationName && <dd className="app-text-muted">{event.address}</dd>}</div>
               <div><dt className="flex items-center gap-1 app-text-muted"><FiCalendar aria-hidden="true" />{t("Thời gian diễn ra sự kiện")}</dt><dd className="font-semibold app-text-main">{event.datesSummary || event.startTime || t("Chưa cập nhật")}</dd></div>

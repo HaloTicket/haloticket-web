@@ -7,10 +7,10 @@ import {
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
-  Link2,
   RefreshCw,
   Search,
   Tag,
+  Ticket,
   X,
 } from "lucide-react";
 import { blogApi } from "@/services/blogApi";
@@ -87,6 +87,25 @@ export const BlogListPage: React.FC = () => {
 
   // Theo dõi xem lần chuyển trang tiếp theo có phải từ nút "Xem thêm" để nối danh sách thay vì thay thế
   const appendNextLoadRef = useRef(false);
+
+  const categoryDragRef = useRef({
+    active: false,
+    pointerId: null as number | null,
+    startX: 0,
+    startScrollLeft: 0,
+    moved: false,
+  });
+  const suppressCategoryClickRef = useRef(false);
+  const suppressCategoryTimerRef = useRef<number | null>(null);
+  const [isDraggingCategories, setIsDraggingCategories] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (suppressCategoryTimerRef.current !== null) {
+        window.clearTimeout(suppressCategoryTimerRef.current);
+      }
+    };
+  }, []);
 
   const seoConfig = useMemo(() => {
     const activeCatName = categories.find((c) => c.slug === activeCategory)?.name;
@@ -230,6 +249,67 @@ export const BlogListPage: React.FC = () => {
     updateParams({ q: searchInput.trim() || null }, true);
   };
 
+  const handleCategoryPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    categoryDragRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startScrollLeft: e.currentTarget.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const handleCategoryPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = categoryDragRef.current;
+    if (!drag.active) return;
+    const deltaX = e.clientX - drag.startX;
+    if (!drag.moved && Math.abs(deltaX) > 4) {
+      drag.moved = true;
+      suppressCategoryClickRef.current = true;
+      setIsDraggingCategories(true);
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Bỏ qua nếu môi trường test không hỗ trợ pointer capture
+      }
+    }
+    if (drag.moved) {
+      e.currentTarget.scrollLeft = drag.startScrollLeft - deltaX;
+      e.preventDefault();
+    }
+  };
+
+  const handleCategoryPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = categoryDragRef.current;
+    if (!drag.active) return;
+    if (drag.moved) {
+      try {
+        if (drag.pointerId !== null && e.currentTarget.hasPointerCapture?.(drag.pointerId)) {
+          e.currentTarget.releasePointerCapture?.(drag.pointerId);
+        }
+      } catch {
+        // Bỏ qua nếu không thể nhả pointer capture
+      }
+      if (suppressCategoryTimerRef.current !== null) {
+        window.clearTimeout(suppressCategoryTimerRef.current);
+      }
+      suppressCategoryTimerRef.current = window.setTimeout(() => {
+        suppressCategoryClickRef.current = false;
+      }, 0);
+    }
+    categoryDragRef.current = { active: false, pointerId: null, startX: 0, startScrollLeft: 0, moved: false };
+    setIsDraggingCategories(false);
+  };
+
+  const handleCategoryClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressCategoryClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressCategoryClickRef.current = false;
+    }
+  };
+
   return (
     <div className="app-bg-page min-h-screen overflow-x-clip pb-16 transition-colors duration-300">
       <div className="mx-auto w-full max-w-[1340px] px-6 md:px-12 lg:px-16">
@@ -241,7 +321,15 @@ export const BlogListPage: React.FC = () => {
           <div
             role="tablist"
             aria-label="Blog categories"
-            className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+            onPointerDown={handleCategoryPointerDown}
+            onPointerMove={handleCategoryPointerMove}
+            onPointerUp={handleCategoryPointerEnd}
+            onPointerCancel={handleCategoryPointerEnd}
+            onClickCapture={handleCategoryClickCapture}
+            onDragStart={(e) => e.preventDefault()}
+            className={`min-w-0 flex-1 flex items-center gap-2 overflow-x-auto py-0.5 no-scrollbar select-none touch-pan-x ${
+              isDraggingCategories ? "cursor-grabbing" : "cursor-grab"
+            }`}
           >
             <button
               type="button"
@@ -249,6 +337,8 @@ export const BlogListPage: React.FC = () => {
               aria-selected={!activeCategory}
               onClick={() => updateParams({ category: null }, true)}
               className={`shrink-0 rounded-full px-4 py-2 text-xs sm:text-sm font-semibold transition-all ${
+                isDraggingCategories ? "cursor-grabbing" : "cursor-pointer"
+              } ${
                 !activeCategory
                   ? "bg-brand-primary text-white shadow-xs"
                   : "border border-slate-200 dark:border-zinc-700 app-bg-card app-text-main hover:border-brand-primary/60"
@@ -267,6 +357,8 @@ export const BlogListPage: React.FC = () => {
                   aria-selected={isSelected}
                   onClick={() => updateParams({ category: cat.slug }, true)}
                   className={`shrink-0 rounded-full px-4 py-2 text-xs sm:text-sm font-semibold transition-all ${
+                    isDraggingCategories ? "cursor-grabbing" : "cursor-pointer"
+                  } ${
                     isSelected
                       ? "bg-brand-primary text-white shadow-xs"
                       : "border border-slate-200 dark:border-zinc-700 app-bg-card app-text-main hover:border-brand-primary/60"
@@ -540,7 +632,7 @@ export const BlogListPage: React.FC = () => {
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-primary/15 text-brand-primary">
-                    <Link2 className="h-4 w-4" aria-hidden="true" />
+                    <Ticket className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <h2
                     id="blog-events-heading"

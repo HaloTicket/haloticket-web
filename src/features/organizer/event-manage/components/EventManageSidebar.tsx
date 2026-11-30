@@ -18,7 +18,9 @@ import {
   FiChevronLeft,
   FiChevronRight,
   FiClock,
-  FiRepeat
+  FiRepeat,
+  FiMessageCircle,
+  FiStar,
 } from "react-icons/fi";
 import { FaTicketAlt } from "react-icons/fa";
 import { LuMegaphone } from "react-icons/lu";
@@ -142,6 +144,23 @@ export const EventManageSidebar: React.FC<EventManageSidebarProps> = ({
           path: `/organizer/events/${eventId}/manage/vouchers`,
           icon: <FiTag className="w-4.5 h-4.5 shrink-0" />,
           visible: isFullAccess,
+        },
+      ],
+    },
+    {
+      groupTitle: t("TƯƠNG TÁC"),
+      items: [
+        {
+          label: t("Bình luận & hỏi đáp"),
+          path: PATHS.EVENT_MANAGE_QUESTIONS(eventId!),
+          icon: <FiMessageCircle className="w-4.5 h-4.5 shrink-0" />,
+          visible: isFullAccess || isManager,
+        },
+        {
+          label: t("Đánh giá & phản hồi"),
+          path: PATHS.EVENT_MANAGE_REVIEWS(eventId!),
+          icon: <FiStar className="w-4.5 h-4.5 shrink-0" />,
+          visible: isFullAccess || isManager,
         },
       ],
     },
