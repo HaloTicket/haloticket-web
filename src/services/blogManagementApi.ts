@@ -103,6 +103,22 @@ export interface BlogApiErrorInfo {
   isNotFound: boolean;
 }
 
+function readErrorFields(data: Record<string, unknown>): { code: string | null; message: string | null } {
+  const nested = data.data && typeof data.data === "object"
+    ? (data.data as Record<string, unknown>)
+    : null;
+  let code: string | null = null;
+  if (typeof data.code === "string") code = data.code;
+  else if (nested && typeof nested.code === "string") code = nested.code;
+  else if (typeof data.error === "string") code = data.error;
+
+  let message: string | null = null;
+  if (typeof data.message === "string" && data.message.trim()) message = data.message.trim();
+  else if (typeof data.detail === "string" && data.detail.trim()) message = data.detail.trim();
+  else if (nested && typeof nested.detail === "string" && nested.detail.trim()) message = nested.detail.trim();
+  return { code, message };
+}
+
 /** Trích xuất mã lỗi nghiệp vụ và HTTP status chuẩn từ lỗi Axios/API Blog. */
 export function extractBlogApiError(err: unknown): BlogApiErrorInfo {
   let status: number | null = null;
@@ -113,13 +129,9 @@ export function extractBlogApiError(err: unknown): BlogApiErrorInfo {
     status = err.response?.status ?? null;
     const data = err.response?.data as Record<string, unknown> | undefined;
     if (data && typeof data === "object") {
-      if (typeof data.code === "string") code = data.code;
-      else if (typeof data.error === "string") code = data.error;
-      if (typeof data.message === "string" && data.message.trim()) {
-        message = data.message.trim();
-      } else if (typeof data.detail === "string" && data.detail.trim()) {
-        message = data.detail.trim();
-      }
+      const parsed = readErrorFields(data);
+      code = parsed.code;
+      if (parsed.message) message = parsed.message;
     } else if (err.message) {
       message = err.message;
     }
@@ -133,8 +145,9 @@ export function extractBlogApiError(err: unknown): BlogApiErrorInfo {
     status = rec.response?.status ?? rec.status ?? null;
     const data = rec.response?.data;
     if (data && typeof data === "object") {
-      if (typeof data.code === "string") code = data.code;
-      if (typeof data.message === "string" && data.message.trim()) message = data.message.trim();
+      const parsed = readErrorFields(data);
+      code = parsed.code;
+      if (parsed.message) message = parsed.message;
     } else {
       if (typeof rec.code === "string") code = rec.code;
       if (typeof rec.message === "string" && rec.message.trim()) message = rec.message.trim();

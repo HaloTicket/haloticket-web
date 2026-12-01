@@ -298,6 +298,10 @@ export function mapBlogErrorMessage(code: string | null, fallback: string): stri
       return fallback && fallback !== code
         ? `Nội dung bài viết không hợp lệ (${fallback}).`
         : "Nội dung bài viết chứa định dạng hoặc thuộc tính chưa được hỗ trợ.";
+    case "BLOG_FIELD_INVALID":
+      return fallback && fallback !== code
+        ? `Dữ liệu không hợp lệ (${fallback}).`
+        : "Một hoặc nhiều trường thông tin không hợp lệ.";
     default:
       return fallback;
   }
