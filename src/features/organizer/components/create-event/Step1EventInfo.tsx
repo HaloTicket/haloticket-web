@@ -1,6 +1,8 @@
 import React, { useRef, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
+import { EditorContent, useEditorState } from "@tiptap/react";
+import { Redo2, Undo2 } from "lucide-react";
 import {
   FiUploadCloud,
   FiMapPin,
@@ -37,12 +39,12 @@ import type { Category } from "@/types/adminConfig";
 import { getAiErrorMessage } from "@/utils/aiErrors";
 import { buildGeneratedDescription } from "./generatedContent";
 import { type SystemVenue } from "@/utils/venueUtils";
+import { DEFAULT_DESCRIPTION_TEMPLATE } from "@/utils/editorUtils";
 import {
-  DEFAULT_DESCRIPTION_TEMPLATE,
-  buildImageMarkup,
-  buildMediaEmbedMarkup,
-  applyTextFormatToTextarea
-} from "@/utils/editorUtils";
+  insertDescriptionImage,
+  insertDescriptionVideo,
+  useEventDescriptionEditor,
+} from "./useEventDescriptionEditor";
 
 /** Props của bước 1 (thông tin sự kiện): giá trị và hàm cập nhật từng trường của form, lỗi kiểm tra, cờ đã điền sẵn thông tin ban tổ chức, hàm lưu nháp và hàm sang bước tiếp. */
 interface Step1EventInfoProps {
@@ -129,10 +131,23 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const modalUploadInputRef = useRef<HTMLInputElement>(null);
   const modalVideoInputRef = useRef<HTMLInputElement>(null);
-  const cursorPositionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
-
-  const [selectedFormat, setSelectedFormat] = useState<string>("Paragraph");
-  const [selectedColor, setSelectedColor] = useState<string>("#ffffff");
+  const initializedDescription = useRef(false);
+  const descriptionLabel = t("Mô tả chi tiết nội dung sự kiện");
+  const editor = useEventDescriptionEditor(description, setDescription, descriptionLabel);
+  const editorState = useEditorState({
+    editor,
+    selector: ({ editor }) => editor && ({
+      heading: Number(editor.getAttributes("heading").level) || 0,
+      bold: editor.isActive("bold"),
+      italic: editor.isActive("italic"),
+      underline: editor.isActive("underline"),
+      bulletList: editor.isActive("bulletList"),
+      orderedList: editor.isActive("orderedList"),
+      alignment: editor.getAttributes("paragraph").textAlign ?? editor.getAttributes("heading").textAlign,
+      canUndo: editor.can().undo(),
+      canRedo: editor.can().redo(),
+    }),
+  });
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   // trạng thái hộp thoại chèn hoặc sửa ảnh
@@ -274,9 +289,9 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
 
   // điền sẵn mẫu mô tả nếu mô tả đang trống khi vào màn hình
   useEffect(() => {
-    if (!description || !description.trim()) {
-      setDescription(DEFAULT_DESCRIPTION_TEMPLATE);
-    }
+    if (initializedDescription.current) return;
+    initializedDescription.current = true;
+    if (!description.trim()) setDescription(DEFAULT_DESCRIPTION_TEMPLATE);
   }, [description, setDescription]);
 
   const filteredVenues = systemVenues.filter(
@@ -441,25 +456,6 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
     }
   };
 
-  // chèn markdown hoặc HTML đúng vị trí con trỏ trong ô mô tả
-  /** Chèn đoạn markup vào ô mô tả tại vị trí con trỏ (hoặc vùng đang chọn) rồi đặt lại con trỏ sau đoạn vừa chèn. */
-  const insertAtCursor = (markup: string) => {
-    const textarea = document.getElementById("event-description-textarea") as HTMLTextAreaElement | null;
-    const start = textarea?.selectionStart ?? cursorPositionRef.current.start ?? description.length;
-    const end = textarea?.selectionEnd ?? cursorPositionRef.current.end ?? description.length;
-    const before = description.substring(0, start);
-    const after = description.substring(end);
-    const newContent = `${before}${markup}${after}`;
-    setDescription(newContent);
-    cursorPositionRef.current = { start: start + markup.length, end: start + markup.length };
-    setTimeout(() => {
-      if (textarea) {
-        textarea.focus();
-        textarea.setSelectionRange(start + markup.length, start + markup.length);
-      }
-    }, 50);
-  };
-
   // tải lên và thêm nhiều ảnh trực tiếp vào thư viện ảnh, có xem trước ngay
   /** Xử lý chọn nhiều ảnh cho thư viện: thêm bản xem trước ngay rồi thay từng ảnh bằng địa chỉ S3 khi tải xong. */
   const handleInsertGalleryImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -502,13 +498,13 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
       setShowImageModal(false);
       return;
     }
-    const markup = buildImageMarkup({
-      source: imageSource,
-      alt: imageAlt,
-      width: imageWidth,
-      height: imageHeight
+    const inserted = insertDescriptionImage(editor, {
+      source: imageSource, alt: imageAlt, width: imageWidth, height: imageHeight,
     });
-    insertAtCursor(markup);
+    if (!inserted) {
+      showToast(t("Liên kết hình ảnh không hợp lệ hoặc ảnh chưa tải xong."), "error");
+      return;
+    }
     if (setGalleryImages) {
       setGalleryImages((prev) => (prev.includes(imageSource.trim()) ? prev : [...prev, imageSource.trim()]));
     }
@@ -540,22 +536,15 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
       setShowMediaModal(false);
       return;
     }
-    const markup = buildMediaEmbedMarkup({
-      source: mediaSource,
-      width: mediaWidth,
-      height: mediaHeight,
-      altSource: mediaAltSource,
-      poster: mediaPoster
+    const inserted = insertDescriptionVideo(editor, {
+      source: mediaSource, width: mediaWidth, height: mediaHeight,
+      altSource: mediaAltSource, poster: mediaPoster,
     });
-    insertAtCursor(markup);
+    if (!inserted) {
+      showToast(t("Liên kết video không hợp lệ hoặc video chưa tải xong."), "error");
+      return;
+    }
     setShowMediaModal(false);
-  };
-
-  // hàm hỗ trợ định dạng văn bản trong ô mô tả
-  /** Bọc phần văn bản đang chọn trong ô mô tả bằng tiền tố và hậu tố (mặc định hai bên giống nhau). */
-  const applyTextFormat = (prefix: string, suffix: string = prefix) => {
-    const updated = applyTextFormatToTextarea("event-description-textarea", description, prefix, suffix);
-    setDescription(updated);
   };
 
   /** Gọi dịch vụ AI sinh nội dung mô tả từ tên sự kiện và các ý chính; thành công thì thay mô tả và đóng hộp thoại, thất bại thì hiện lỗi. */
@@ -1238,223 +1227,134 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
           </div>
         </div>
 
-        {/* Thanh công cụ định dạng văn bản */}
-        <div className="flex flex-wrap items-center gap-2 p-2 app-bg-subnav border app-border rounded-xl">
-          {/* Chọn kiểu đoạn văn */}
-          <select
-            value={selectedFormat}
-            onChange={(e) => {
-              setSelectedFormat(e.target.value);
-              const val = e.target.value;
-              if (val === "Heading 1") applyTextFormat("# ", "");
-              else if (val === "Heading 2") applyTextFormat("## ", "");
-              else if (val === "Heading 3") applyTextFormat("### ", "");
-            }}
-            className="app-bg-card app-text-main text-xs font-bold px-3 py-1.5 rounded-lg border app-border focus:outline-none cursor-pointer"
-          >
-            <option value="Paragraph">Paragraph</option>
-            <option value="Heading 1">Heading 1</option>
-            <option value="Heading 2">Heading 2</option>
-            <option value="Heading 3">Heading 3</option>
-          </select>
-
-          {/* Bảng màu */}
-          <div className="flex items-center gap-1.5 px-2 border-r app-border">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedColor("#ffffff");
-                applyTextFormat('<span style="color: #ffffff">', '</span>');
+        <div className={`overflow-hidden rounded-2xl border app-bg-card ${errors.description ? "border-rose-500" : "app-border"}`}>
+          <div role="toolbar" aria-label={descriptionLabel} className="flex flex-wrap items-center gap-1 border-b app-border app-bg-subnav p-2">
+            <select
+              aria-label={t("Kiểu văn bản")}
+              value={editorState?.heading ?? 0}
+              disabled={!editor}
+              onChange={(e) => {
+                const level = Number(e.target.value);
+                if (level === 1 || level === 2 || level === 3) {
+                  editor?.chain().focus().setHeading({ level }).run();
+                } else {
+                  editor?.chain().focus().setParagraph().run();
+                }
               }}
-              className={`w-5 h-5 rounded-md bg-white border border-slate-400 hover:scale-110 transition-transform ${selectedColor === "#ffffff" ? "ring-2 ring-blue-500" : ""}`}
-              title={t("Màu Trắng")}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedColor("#22c55e");
-                applyTextFormat('<span style="color: #22c55e">', '</span>');
-              }}
-              className={`w-5 h-5 rounded-md bg-emerald-500 hover:scale-110 transition-transform ${selectedColor === "#22c55e" ? "ring-2 ring-blue-500" : ""}`}
-              title={t("Màu Xanh Lá")}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedColor("#ef4444");
-                applyTextFormat('<span style="color: #ef4444">', '</span>');
-              }}
-              className={`w-5 h-5 rounded-md bg-rose-500 hover:scale-110 transition-transform ${selectedColor === "#ef4444" ? "ring-2 ring-blue-500" : ""}`}
-              title={t("Màu Đỏ")}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedColor("#eab308");
-                applyTextFormat('<span style="color: #eab308">', '</span>');
-              }}
-              className={`w-5 h-5 rounded-md bg-amber-400 hover:scale-110 transition-transform ${selectedColor === "#eab308" ? "ring-2 ring-blue-500" : ""}`}
-              title={t("Màu Vàng")}
-            />
-          </div>
-
-          {/* Định dạng: đậm, nghiêng, gạch chân */}
-          <div className="flex items-center gap-1 px-2 border-r app-border">
-            <button
-              type="button"
-              onClick={() => applyTextFormat("**", "**")}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-black app-text-main cursor-pointer"
-              title={t("In đậm (Bold)")}
+              className="rounded-lg border app-border app-bg-card px-2.5 py-1.5 text-xs font-semibold app-text-main"
             >
-              <FiBold className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyTextFormat("*", "*")}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-black app-text-main cursor-pointer"
-              title={t("In nghiêng (Italic)")}
-            >
-              <FiItalic className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyTextFormat("<u>", "</u>")}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-black app-text-main cursor-pointer"
-              title={t("Gạch chân (Underline)")}
-            >
-              <FiUnderline className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Căn lề */}
-          <div className="flex items-center gap-1 px-2 border-r app-border">
-            <button
-              type="button"
-              onClick={() => applyTextFormat('<div align="left">\n', '\n</div>')}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-bold app-text-main cursor-pointer"
-              title={t("Căn trái")}
-            >
-              <FiAlignLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyTextFormat('<div align="center">\n', '\n</div>')}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-bold app-text-main cursor-pointer"
-              title={t("Căn giữa")}
-            >
-              <FiAlignCenter className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyTextFormat('<div align="right">\n', '\n</div>')}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-bold app-text-main cursor-pointer"
-              title={t("Căn phải")}
-            >
-              <FiAlignRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyTextFormat('<div align="justify">\n', '\n</div>')}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-bold app-text-main cursor-pointer"
-              title={t("Căn đều")}
-            >
-              <FiAlignJustify className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Danh sách */}
-          <div className="flex items-center gap-1 px-2 border-r app-border">
-            <button
-              type="button"
-              onClick={() => applyTextFormat("\n• ", "")}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-bold app-text-main cursor-pointer"
-              title={t("Danh sách dấu đầu dòng")}
-            >
-              <FiList className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyTextFormat("\n1. ", "")}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-extrabold app-text-main cursor-pointer"
-              title={t("Danh sách có đánh số")}
-            >
-              <span className="text-xs font-bold font-mono">1.</span>
-            </button>
-          </div>
-
-          {/* Đính kèm media: ảnh và video */}
-          <div className="flex items-center gap-1.5 pl-1">
-            {/* Nút chèn ảnh kèm tooltip */}
-            <div className="relative group">
+              <option value={0}>Paragraph</option>
+              <option value={1}>Heading 1</option>
+              <option value={2}>Heading 2</option>
+              <option value={3}>Heading 3</option>
+            </select>
+            <div className="mx-1 flex items-center gap-1 border-r app-border pr-2">
+              {[
+                [t("Màu mặc định"), ""], [t("Màu Trắng"), "#ffffff"],
+                [t("Màu Xanh Lá"), "#22c55e"], [t("Màu Đỏ"), "#ef4444"], [t("Màu Vàng"), "#eab308"],
+              ].map(([label, color]) => (
+                <button
+                  key={color}
+                  type="button"
+                  title={label}
+                  aria-label={label}
+                  disabled={!editor}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    const chain = editor?.chain().focus();
+                    if (color) chain?.setMark("textColor", { color }).run();
+                    else chain?.unsetMark("textColor").run();
+                  }}
+                  style={{ backgroundColor: color || undefined }}
+                  className="grid h-5 w-5 place-items-center rounded border app-border text-[10px] app-text-main"
+                >
+                  {!color && "A"}
+                </button>
+              ))}
+            </div>
+            {[
+              { label: t("In đậm"), icon: <FiBold />, active: editorState?.bold, action: () => editor?.chain().focus().toggleBold().run() },
+              { label: t("In nghiêng"), icon: <FiItalic />, active: editorState?.italic, action: () => editor?.chain().focus().toggleItalic().run() },
+              { label: t("Gạch chân"), icon: <FiUnderline />, active: editorState?.underline, action: () => editor?.chain().focus().toggleUnderline().run() },
+              { label: t("Căn trái"), icon: <FiAlignLeft />, active: editorState?.alignment === "left", action: () => editor?.chain().focus().setTextAlign("left").run() },
+              { label: t("Căn giữa"), icon: <FiAlignCenter />, active: editorState?.alignment === "center", action: () => editor?.chain().focus().setTextAlign("center").run() },
+              { label: t("Căn phải"), icon: <FiAlignRight />, active: editorState?.alignment === "right", action: () => editor?.chain().focus().setTextAlign("right").run() },
+              { label: t("Căn đều"), icon: <FiAlignJustify />, active: editorState?.alignment === "justify", action: () => editor?.chain().focus().setTextAlign("justify").run() },
+              { label: t("Danh sách chấm đầu dòng"), icon: <FiList />, active: editorState?.bulletList, action: () => editor?.chain().focus().toggleBulletList().run() },
+              { label: t("Danh sách đánh số"), icon: <span className="font-mono text-xs font-bold">1.</span>, active: editorState?.orderedList, action: () => editor?.chain().focus().toggleOrderedList().run() },
+              { label: t("Hoàn tác"), icon: <Undo2 size={16} />, disabled: !editorState?.canUndo, action: () => editor?.chain().focus().undo().run() },
+              { label: t("Làm lại"), icon: <Redo2 size={16} />, disabled: !editorState?.canRedo, action: () => editor?.chain().focus().redo().run() },
+            ].map(({ label, icon, disabled, active, action }) => (
               <button
+                key={label}
                 type="button"
-                onClick={() => {
-                  setImageSource("");
-                  setImageAlt("");
-                  setImageWidth("");
-                  setImageHeight("");
-                  setImageTab("general");
-                  setShowImageModal(true);
-                }}
-                className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
-                aria-label="Insert/edit image"
+                title={label}
+                aria-label={label}
+                aria-pressed={active}
+                disabled={!editor || disabled}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={action}
+                className="grid h-8 w-8 place-items-center rounded-lg app-text-main hover:bg-slate-200 dark:hover:bg-zinc-700 aria-pressed:bg-brand-primary aria-pressed:text-white disabled:opacity-40"
               >
-                <FiImage className="w-4 h-4" />
+                {icon}
               </button>
-              <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 hidden group-hover:flex flex-col items-center z-30 pointer-events-none">
-                <div className="bg-[#1e293b] text-white text-[11px] font-medium px-2.5 py-1 rounded-md shadow-xl border border-slate-700 whitespace-nowrap">
-                  Insert/edit image
+            ))}
+
+            {/* Đính kèm media: ảnh và video */}
+            <div className="flex items-center gap-1.5 pl-1">
+              {/* Nút chèn ảnh kèm tooltip */}
+              <div className="relative group">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImageSource("");
+                    setImageAlt("");
+                    setImageWidth("");
+                    setImageHeight("");
+                    setImageTab("general");
+                    setShowImageModal(true);
+                  }}
+                  className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+                  aria-label="Insert/edit image"
+                >
+                  <FiImage className="w-4 h-4" />
+                </button>
+                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 hidden group-hover:flex flex-col items-center z-30 pointer-events-none">
+                  <div className="bg-[#1e293b] text-white text-[11px] font-medium px-2.5 py-1 rounded-md shadow-xl border border-slate-700 whitespace-nowrap">
+                    Insert/edit image
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Nút chèn media/video kèm tooltip */}
-            <div className="relative group">
-              <button
-                type="button"
-                onClick={() => {
-                  setMediaSource("");
-                  setMediaWidth("");
-                  setMediaHeight("");
-                  setMediaAltSource("");
-                  setMediaPoster("");
-                  setMediaTab("general");
-                  setShowMediaModal(true);
-                }}
-                className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
-                aria-label="Insert/edit media"
-              >
-                <FiVideo className="w-4 h-4" />
-              </button>
-              <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 hidden group-hover:flex flex-col items-center z-30 pointer-events-none">
-                <div className="bg-[#1e293b] text-white text-[11px] font-medium px-2.5 py-1 rounded-md shadow-xl border border-slate-700 whitespace-nowrap">
-                  Insert/edit media
+              {/* Nút chèn media/video kèm tooltip */}
+              <div className="relative group">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMediaSource("");
+                    setMediaWidth("");
+                    setMediaHeight("");
+                    setMediaAltSource("");
+                    setMediaPoster("");
+                    setMediaTab("general");
+                    setShowMediaModal(true);
+                  }}
+                  className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+                  aria-label="Insert/edit media"
+                >
+                  <FiVideo className="w-4 h-4" />
+                </button>
+                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 hidden group-hover:flex flex-col items-center z-30 pointer-events-none">
+                  <div className="bg-[#1e293b] text-white text-[11px] font-medium px-2.5 py-1 rounded-md shadow-xl border border-slate-700 whitespace-nowrap">
+                    Insert/edit media
+                  </div>
                 </div>
               </div>
             </div>
           </div>
+
+          <EditorContent editor={editor} className="max-h-[480px] overflow-y-auto app-bg-card" />
         </div>
-
-        <textarea
-          id="event-description-textarea"
-          rows={12}
-          value={description}
-          onChange={(e) => {
-            setDescription(e.target.value);
-            cursorPositionRef.current = { start: e.target.selectionStart, end: e.target.selectionEnd };
-          }}
-          onSelect={(e) => {
-            cursorPositionRef.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd };
-          }}
-          onClick={(e) => {
-            cursorPositionRef.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd };
-          }}
-          onKeyUp={(e) => {
-            cursorPositionRef.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd };
-          }}
-          className={`w-full app-bg-subnav app-text-main text-sm rounded-xl p-4 border ${errors.description ? "border-rose-500 ring-1 ring-rose-500" : "app-border"
-            } focus:outline-none focus:ring-1 focus:ring-blue-500 font-sans leading-relaxed`}
-        />
         {errors.description && (
           <p className="text-xs text-rose-500 font-bold mt-1 flex items-center gap-1">
             <FiAlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -1508,8 +1408,11 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        insertAtCursor(buildImageMarkup({ source: imgUrl, alt: `Gallery image ${idx + 1}` }));
-                        showToast(t("Đã chèn ảnh vào vị trí con trỏ trong mô tả!"));
+                        if (insertDescriptionImage(editor, { source: imgUrl, alt: `Gallery image ${idx + 1}` })) {
+                          showToast(t("Đã chèn ảnh vào vị trí con trỏ trong mô tả!"));
+                        } else {
+                          showToast(t("Liên kết hình ảnh không hợp lệ hoặc ảnh chưa tải xong."), "error");
+                        }
                       }}
                       className="p-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-md text-xs"
                       title={t("Chèn ảnh này vào mô tả sự kiện")}
@@ -2038,7 +1941,7 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
               <button
                 type="button"
                 onClick={handleSaveImageModal}
-                disabled={!imageSource.trim()}
+                disabled={isUploadingImage || !imageSource.trim()}
                 className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-all active:scale-95"
               >
                 {t("Chèn hình ảnh")}
@@ -2201,7 +2104,7 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
               <button
                 type="button"
                 onClick={handleSaveMediaModal}
-                disabled={!mediaSource.trim()}
+                disabled={isUploadingImage || !mediaSource.trim()}
                 className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer transition-all active:scale-95"
               >
                 {t("Chèn Media")}
