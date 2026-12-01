@@ -144,7 +144,9 @@ export const EventApproval: React.FC = () => {
           return translate("Thời gian dự kiến");
         };
 
-        const formattedList: ApprovalEventItem[] = (data as ApprovalEventRaw[]).map((item) => ({
+        const formattedList: ApprovalEventItem[] = (data as ApprovalEventRaw[])
+          .filter((item) => String(item.eventApprovalStatus || "").toUpperCase() !== "DRAFT")
+          .map((item) => ({
           ...item,
           id: item.id || `EV_${Date.now()}`,
           title: item.title || translate("Sự kiện chưa đặt tên"),
@@ -524,6 +526,10 @@ export const EventApproval: React.FC = () => {
                         ) : status === "REJECTED" ? (
                           <span className="px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold border border-rose-200 dark:border-rose-800 inline-flex items-center gap-1">
                             <FiXCircle className="w-3 h-3" /> {translate("Bị từ chối")}
+                          </span>
+                        ) : status === "DRAFT" ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-extrabold border border-slate-200 dark:border-slate-700 inline-flex items-center gap-1">
+                            {translate("Bản nháp")}
                           </span>
                         ) : (
                           <span className="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 text-[11px] font-extrabold border border-amber-200 dark:border-amber-800 inline-flex items-center gap-1 animate-pulse">
