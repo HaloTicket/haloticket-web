@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import publicEnglish from './locales/public.en.json';
 import managementEnglish from './locales/management.en.json';
+import adminOrganizersEnglish from './locales/admin-organizers.en.json';
 import invitationEnglish from './locales/invitation.en.json';
 import invitationVietnamese from './locales/invitation.vi.json';
 import ticketsEnglish from './locales/tickets.en.json';
@@ -10,6 +11,7 @@ import aiEnglish from './locales/ai.en.json';
 import aiVietnamese from './locales/ai.vi.json';
 import financeEnglish from './locales/finance.en.json';
 import blogEnglish from './locales/blog.en.json';
+import blogVietnamese from './locales/blog.vi.json';
 import interactionEnglish from './locales/interaction.en.json';
 
 /** Ngôn ngữ giao diện được hỗ trợ. */
@@ -20,13 +22,15 @@ export function getInitialLanguage(): Language {
   catch { return 'vi'; }
 }
 
-const english = { ...publicEnglish, ...managementEnglish, ...invitationEnglish, ...ticketsEnglish, ...aiEnglish, ...financeEnglish, ...blogEnglish, ...interactionEnglish };
+const english = { ...publicEnglish, ...managementEnglish, ...invitationEnglish, ...ticketsEnglish, ...aiEnglish, ...financeEnglish, ...blogEnglish, ...interactionEnglish, ...adminOrganizersEnglish };
 const vietnamese = {
   ...Object.fromEntries(Object.keys(english).map(key => [key, key])),
   ...invitationVietnamese,
   ...ticketsVietnamese,
   ...aiVietnamese,
+  ...blogVietnamese,
   paginationShowing: "Hiển thị",
+  "venue.format": "Loại hình",
 };
 void i18n.use(initReactI18next).init({
   resources: { vi: { translation: vietnamese }, en: { translation: english } },

@@ -13,6 +13,7 @@ export interface AdminConfirmModalProps {
   onConfirm: () => void;
   children?: ReactNode;
   pending?: boolean;
+  confirmDisabled?: boolean;
   dismissible?: boolean;
   maxWidth?: string;
 }
@@ -21,7 +22,7 @@ export interface AdminConfirmModalProps {
  * Hộp thoại xác nhận (AlertDialog) cho thao tác của admin. Không cho đóng bằng Esc hay nút Hủy khi đang `pending`
  * hoặc `dismissible` là false; trả focus về phần tử trước đó khi đóng.
  */
-export function AdminConfirmModal({ title, subtitle, confirmText = "Xác nhận", cancelText = "Hủy bỏ", isDanger = true, onClose, onConfirm, children, pending = false, dismissible = true, maxWidth = "max-w-lg" }: AdminConfirmModalProps) {
+export function AdminConfirmModal({ title, subtitle, confirmText = "Xác nhận", cancelText = "Hủy bỏ", isDanger = true, onClose, onConfirm, children, pending = false, confirmDisabled = false, dismissible = true, maxWidth = "max-w-lg" }: AdminConfirmModalProps) {
   const canClose = dismissible && !pending;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -56,7 +57,7 @@ export function AdminConfirmModal({ title, subtitle, confirmText = "Xác nhận"
           {children}
           <div className="mt-6 flex flex-wrap justify-end gap-3">
             <AlertDialog.Cancel asChild><button ref={cancelRef} type="button" disabled={!canClose} className="min-h-11 rounded-lg border app-border app-bg-subnav px-4 text-sm font-semibold app-text-main disabled:opacity-50">{cancelText}</button></AlertDialog.Cancel>
-            <button type="button" disabled={pending} onClick={onConfirm} className={`min-h-11 rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50 ${isDanger ? "bg-red-600 hover:bg-red-700" : "app-bg-brand"}`}>{confirmText}</button>
+            <button type="button" disabled={pending || confirmDisabled} onClick={onConfirm} className={`min-h-11 rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50 ${isDanger ? "bg-red-600 hover:bg-red-700" : "app-bg-brand"}`}>{confirmText}</button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Portal>

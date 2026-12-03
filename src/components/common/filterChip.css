@@ -72,6 +72,7 @@
 .filter-chip-dot[data-semantic-dot="failure"] { background: var(--color-red-500, #ef4444); }
 .filter-chip-dot[data-semantic-dot="draft"] { background: var(--color-slate-400, #94a3b8); }
 .filter-chip-dot[data-semantic-dot="inactive"] { background: var(--color-slate-500, #64748b); }
+.filter-chip-dot[data-semantic-dot="update"] { background: var(--color-violet-500, #8b5cf6); }
 
 .filter-chip-label {
   display: grid;

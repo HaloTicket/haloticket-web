@@ -102,9 +102,9 @@ Dùng giao diện **Quản lý bài viết** của Admin làm mẫu cho **Bài v
 | Token | Giá trị và cách dùng |
 |---|---|
 | `--blog-resize-header-padding` | `1rem` bên phải tiêu đề có vạch kéo |
-| `--blog-resize-hit-width`, `--blog-resize-edge-offset` | Vùng kéo rộng `9px`, đặt lệch `-1px` ở mép phải |
-| `--blog-resize-line-width`, `--blog-resize-line-height`, `--blog-resize-line-tint` | Vạch mặc định dày `1.5px`, cao `54%` của ô tiêu đề, pha `3%` màu `--text-muted` |
-| `--blog-resize-active-line-width`, `--blog-resize-active-line-height` | Khi hover, focus bằng bàn phím hoặc đang kéo, vạch dày `2px`, cao `75%` và dùng `--color-brand-primary` |
+| `--blog-resize-hit-width`, `--blog-resize-edge-offset` | Vùng kéo rộng `12px`, đặt lệch `-1px` ở mép phải |
+| `--blog-resize-line-width`, `--blog-resize-line-height`, `--blog-resize-line-tint` | Vạch luôn hiển thị, dày `1px`, cao `64%` của ô tiêu đề, pha `82%` màu `--text-muted` |
+| `--blog-resize-active-line-width`, `--blog-resize-active-line-height` | Khi hover, focus bằng bàn phím hoặc đang kéo, vạch dày `3px`, cao `75%` và dùng `--color-brand-primary` |
 
 1. Gắn `tableRef`, `tableStyle` và `tableClassName` từ [useResizableColumns.ts](../src/components/blog/management/useResizableColumns.ts) vào bảng. Đặt `BlogColGroup` ngay trước `thead` và truyền `widths`. Bảng dùng bố cục tự động ban đầu và chuyển sang độ rộng cố định theo từng cột khi chỉnh.
 2. Đặt `BlogResizeHandle` sau nội dung ô `th` và truyền `resizeHandleProps(index, label)`. Tiêu đề giữ trên một dòng. Giới hạn co là giá trị lớn hơn giữa chiều rộng tối thiểu của cột và chiều rộng nội dung tiêu đề đo được, gồm biểu tượng sắp xếp và khoảng đệm.

@@ -47,13 +47,13 @@
     & :is(a, button).bg-blue-600:hover { background-color: var(--color-brand-hover); }
   }
 
-  & :is([data-dashboard-surface="sidebar"], [data-dashboard-surface="brand-sidebar"]) nav a[aria-current="page"] {
+  & :is([data-dashboard-surface="sidebar"]:not(.admin-shell-sidebar), [data-dashboard-surface="brand-sidebar"]) nav a[aria-current="page"] {
     background-color: var(--color-brand-button);
     color: var(--color-brand-on-button);
     box-shadow: none;
   }
 
-  & [data-dashboard-surface="sidebar"] {
+  & [data-dashboard-surface="sidebar"]:not(.admin-shell-sidebar) {
     & h4 { color: var(--text-muted); }
     & nav a:not([aria-current="page"]) > span:first-child { color: var(--text-secondary); }
     & nav a:not([aria-current="page"]):hover { background-color: var(--bg-card-hover); }
@@ -289,11 +289,13 @@
   }
 
   & [data-blog-page-tab]:hover,
-  & [data-blog-page-tab][aria-current="page"] {
+  & [data-blog-page-tab][aria-current="page"],
+  & [data-blog-page-tab][aria-selected="true"] {
     color: var(--color-brand-text);
   }
 
-  & [data-blog-page-tab][aria-current="page"] { border-bottom-color: var(--color-brand-text); }
+  & [data-blog-page-tab][aria-current="page"],
+  & [data-blog-page-tab][aria-selected="true"] { border-bottom-color: var(--color-brand-text); }
   & [data-blog-page-tab]:focus:not(:focus-visible) { outline: none; }
   & [data-blog-page-tab]:focus-visible { outline-offset: -3px; }
 
