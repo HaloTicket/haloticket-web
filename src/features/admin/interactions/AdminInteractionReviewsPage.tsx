@@ -4,17 +4,20 @@ import { useOutletContext } from "react-router-dom";
 import { FiFlag, FiShield } from "react-icons/fi";
 import { FilterChip, FilterChipGroup } from "@/components/common/FilterChip";
 import { BlogFilterPanel, BlogFilterSearch, BlogFilterSelect } from "@/components/blog/management/BlogManagementTable";
-import { InteractionTable, type InteractionSortColumn } from "@/components/interaction/InteractionTable";
+import { InteractionTable } from "@/components/interaction/InteractionTable";
 import { StarRating, formatInteractionDate } from "@/components/interaction";
 import { getInteractionErrorMessage, interactionApi } from "@/services/interactionApi";
 import type { AdminReviewItem } from "@/types/interaction";
 import { AdminModerationDrawer } from "./AdminModerationDrawer";
+import { RiskBadge } from "@/features/admin/components/RiskBadge";
+import { InteractionRiskSelect, type RiskFilterSelection } from "./InteractionRiskSelect";
 import {
   INTERACTION_STATUS_BADGE,
   type AdminInteractionsOutletContext,
 } from "./adminInteractionHelpers";
 
 type StatusFilter = "ALL" | "PUBLISHED" | "HIDDEN" | "DELETED";
+type SortColumn = "createdAt" | "rating" | "riskScore";
 
 export const AdminInteractionReviewsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -24,10 +27,11 @@ export const AdminInteractionReviewsPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [reportedOnly, setReportedOnly] = useState(false);
   const [ratingFilter, setRatingFilter] = useState("");
+  const [riskFilter, setRiskFilter] = useState<RiskFilterSelection>("ALL");
   const [appliedKeyword, setAppliedKeyword] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [sortBy, setSortBy] = useState<InteractionSortColumn>("createdAt");
+  const [sortBy, setSortBy] = useState<SortColumn>("createdAt");
   const [sortDirection, setSortDirection] = useState<"ASC" | "DESC">("DESC");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
@@ -51,6 +55,7 @@ export const AdminInteractionReviewsPage: React.FC = () => {
         reportedOnly: reportedOnly || undefined,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
+        risk: riskFilter === "ALL" ? undefined : riskFilter,
         sortBy,
         sortDirection,
         page,
@@ -71,7 +76,7 @@ export const AdminInteractionReviewsPage: React.FC = () => {
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [t, appliedKeyword, dateFrom, dateTo, page, pageSize, sortBy, sortDirection, ratingFilter, reportedOnly, statusFilter]);
+  }, [t, appliedKeyword, dateFrom, dateTo, page, pageSize, sortBy, sortDirection, ratingFilter, riskFilter, reportedOnly, statusFilter]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadReviews());
@@ -80,6 +85,7 @@ export const AdminInteractionReviewsPage: React.FC = () => {
   const resetFilters = () => {
     setAppliedKeyword("");
     setRatingFilter("");
+    setRiskFilter("ALL");
     setDateFrom("");
     setDateTo("");
     setStatusFilter("ALL");
@@ -120,6 +126,7 @@ export const AdminInteractionReviewsPage: React.FC = () => {
         onApply={(filters) => {
           setAppliedKeyword(String(filters.get("keyword") ?? "").trim());
           setRatingFilter(String(filters.get("rating") ?? ""));
+          setRiskFilter(filters.get("risk") as RiskFilterSelection);
           setDateFrom(String(filters.get("fromDate") ?? ""));
           setDateTo(String(filters.get("toDate") ?? ""));
           setPage(0);
@@ -145,11 +152,12 @@ export const AdminInteractionReviewsPage: React.FC = () => {
           <option value="">{t("Tất cả")}</option>
           {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{t("{{count}} sao", { count: rating })}</option>)}
         </BlogFilterSelect>
+        <InteractionRiskSelect />
       </BlogFilterPanel>
 
-      <InteractionTable
+      <InteractionTable<SortColumn>
         label={t("Đánh giá sự kiện")}
-        columns={[t("Người đánh giá"), t("Sự kiện / BTC"), t("Đánh giá"), t("Nội dung"), t("Trạng thái"), t("Ngày gửi"), t("Kiểm duyệt")]}
+        columns={[t("Người đánh giá"), t("Sự kiện / BTC"), t("Đánh giá"), t("Nội dung"), t("Rủi ro"), t("Trạng thái"), t("Ngày gửi"), t("Kiểm duyệt")]}
         loading={loading}
         error={error}
         empty={t("Không có đánh giá nào khớp bộ lọc.")}
@@ -159,7 +167,7 @@ export const AdminInteractionReviewsPage: React.FC = () => {
           void loadReviews();
         }}
         sort={{
-          columns: { [t("Ngày gửi")]: "createdAt", [t("Đánh giá")]: "rating" },
+          columns: { [t("Ngày gửi")]: "createdAt", [t("Đánh giá")]: "rating", [t("Rủi ro")]: "riskScore" },
           active: sortBy,
           direction: sortDirection,
           onSort: (column) => {
@@ -208,6 +216,7 @@ export const AdminInteractionReviewsPage: React.FC = () => {
                   {item.content || t("Không có bình luận văn bản")}
                 </p>
               </td>
+              <td><RiskBadge assessment={item.risk} compact showScore preserveIncompleteColor /></td>
               <td className="whitespace-nowrap space-y-1">
                 <span
                   className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badge.className}`}

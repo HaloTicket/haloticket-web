@@ -73,4 +73,30 @@ describe("Google authentication entry points", () => {
 
     expect(onGoogleLogin).toHaveBeenCalledOnce();
   });
+
+  it("prompts for MFA OTP when login responds with OTP_REQUIRED and submits the code", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error("Authenticator verification code is required"), { status: 401, code: "OTP_REQUIRED" }))
+      .mockResolvedValueOnce(undefined);
+
+    render(
+      <MemoryRouter>
+        <Login onGoogleLogin={vi.fn()} onSubmit={onSubmit} />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText("Email"), "admin@haloticket.vn");
+    await user.type(screen.getByLabelText("Mật khẩu", { exact: true }), "HaloAdmin@2026");
+    await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
+
+    const otpInput = await screen.findByLabelText("Mã xác thực 2 bước (MFA)");
+    expect(screen.getByRole("alert")).toHaveTextContent("Tài khoản này đã bật xác thực 2 bước (MFA)");
+
+    await user.type(otpInput, "654321");
+    await user.click(screen.getByRole("button", { name: "Đăng nhập" }));
+
+    expect(onSubmit).toHaveBeenNthCalledWith(1, { email: "admin@haloticket.vn", password: "HaloAdmin@2026" }, expect.any(Function));
+    expect(onSubmit).toHaveBeenNthCalledWith(2, { email: "admin@haloticket.vn", password: "HaloAdmin@2026", otp: "654321" }, expect.any(Function));
+  });
 });

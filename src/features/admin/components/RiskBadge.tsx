@@ -17,6 +17,7 @@ interface RiskBadgeProps {
   scoreSuffix?: string;
   className?: string;
   compact?: boolean;
+  preserveIncompleteColor?: boolean;
 }
 
 const LEVEL_CLASS: Record<string, string> = {
@@ -26,8 +27,8 @@ const LEVEL_CLASS: Record<string, string> = {
 };
 const NEUTRAL_CLASS = "border-slate-300 bg-slate-50 text-slate-600 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-300";
 
-/**\n * Huy hiệu mức rủi ro dùng chung cho hàng đợi duyệt và trang chi tiết.\n * Mức LOW của đánh giá chưa đầy đủ không bao giờ tô xanh: hiện kiểu trung tính nét đứt "Thấp (chưa đầy đủ)".\n */
-export function RiskBadge({ assessment, label, warning = false, showScore = false, scoreSuffix, className = "", compact = false }: RiskBadgeProps) {
+/** Huy hiệu rủi ro dùng chung. Mặc định điểm thấp chưa đủ lớp dùng màu trung tính. */
+export function RiskBadge({ assessment, label, warning = false, showScore = false, scoreSuffix, className = "", compact = false, preserveIncompleteColor = false }: RiskBadgeProps) {
   const { t } = useTranslation();
   const level = String(assessment?.risk_level).toUpperCase();
   const score = assessment?.risk_score;
@@ -35,7 +36,7 @@ export function RiskBadge({ assessment, label, warning = false, showScore = fals
     return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold ${compact ? "whitespace-nowrap " : ""}${warning ? LEVEL_CLASS.MEDIUM : `border-dashed ${NEUTRAL_CLASS}`} ${className}`}>{label ?? t("ai.risk.unscored")}</span>;
   }
   const incomplete = assessment.complete === false;
-  const incompleteLow = level === "LOW" && incomplete;
+  const incompleteLow = level === "LOW" && incomplete && !preserveIncompleteColor;
   const aiMissing = assessment.coverage ? assessment.coverage.ai !== "ran" : false;
   const base = incompleteLow ? `${NEUTRAL_CLASS} border-dashed` : LEVEL_CLASS[level];
   const text = incompleteLow && !compact

@@ -221,8 +221,8 @@ function AuthHandlers() {
   };
 
     /** Đăng nhập bằng email và mật khẩu, lưu token vào `localStorage`, gọi `onSuccess` rồi chờ một lúc trước khi điều hướng. */
-  const login = async ({ email, password }: LoginCredentials, onSuccess?: () => void) => {
-    const result = await authApi.login(email, password);
+  const login = async ({ email, password, otp }: LoginCredentials, onSuccess?: () => void) => {
+    const result = await authApi.login(email, password, otp);
     localStorage.setItem("access_token", result.accessToken);
     if (result.refreshToken) localStorage.setItem("refresh_token", result.refreshToken);
     if (result.idToken) localStorage.setItem("id_token", result.idToken);

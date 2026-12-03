@@ -21,7 +21,11 @@ it("does not expose transfer management to check-in staff", () => {
   expect(screen.queryByRole("link", { name: "Chuyển nhượng vé" })).toBeNull();
 });
 
-it("removes system-wide resale and price policies from admin navigation", () => {
-  expect(adminNavGroups.some(group => group.items.some(item => item.path.startsWith("/admin/market")))).toBe(false);
+it("exposes admin ticket transfers under events without standalone market or price-policy nav items", () => {
+  const eventsGroup = adminNavGroups.find(group => group.id === "events");
+  expect(eventsGroup?.items.some(item => item.path === "/admin/market/resale")).toBe(true);
+  expect(resolveAdminNavigation("/admin/market/resale")?.item.path).toBe("/admin/market/resale");
+  expect(adminNavGroups.some(group => group.items.some(item => item.path === "/admin/market" || item.path === "/admin/market/price-policy"))).toBe(false);
   expect(resolveAdminNavigation("/admin/market")).toBeNull();
+  expect(resolveAdminNavigation("/admin/market/price-policy")).toBeNull();
 });

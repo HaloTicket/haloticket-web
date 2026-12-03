@@ -2,15 +2,16 @@ import { useTranslation } from "react-i18next";
 import { t as translate } from "@/i18n";
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { FiMail, FiAlertCircle, FiCheck, FiLoader } from "react-icons/fi";
+import { FiMail, FiAlertCircle, FiCheck, FiLoader, FiShield } from "react-icons/fi";
 import { GoogleAuthButton, PasswordField } from "@/features/auth/components";
 import { PATHS } from "@/routes/paths";
-import { getAuthErrorMessage, type LocalizedError } from "@/services/authApi";
+import { getAuthErrorMessage, type ApiError, type LocalizedError } from "@/services/authApi";
 
-/** Thông tin đăng nhập: email và mật khẩu. */
+/** Thông tin đăng nhập: email, mật khẩu và mã OTP 2FA/MFA (tùy chọn). */
 export interface LoginCredentials {
   email: string;
   password: string;
+  otp?: string;
 }
 
 /** Props của trang đăng nhập: hàm đăng nhập bằng mật khẩu và hàm đăng nhập bằng Google. */
@@ -29,6 +30,8 @@ export default function Login({ onSubmit, onGoogleLogin, onAdminLogin }: LoginPr
   const isEnglish = i18n.resolvedLanguage === "en";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpRequired, setOtpRequired] = useState(false);
   const [error, setError] = useState<LocalizedError>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -37,12 +40,23 @@ export default function Login({ onSubmit, onGoogleLogin, onAdminLogin }: LoginPr
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(undefined);
+    const trimmedOtp = otp.trim();
+    if (otpRequired && !/^\d{6,8}$/.test(trimmedOtp)) {
+      setError({ key: "Mã xác thực 2 bước gồm 6 đến 8 chữ số." });
+      return;
+    }
     setIsSuccess(false);
     setIsSubmitting(true);
     try {
-      await onSubmit({ email: email.trim(), password }, () => setIsSuccess(true));
+      await onSubmit(
+        { email: email.trim(), password, ...(otpRequired && trimmedOtp ? { otp: trimmedOtp } : {}) },
+        () => setIsSuccess(true),
+      );
     } catch (submitError) {
       setIsSuccess(false);
+      if ((submitError as Partial<ApiError>)?.code === "OTP_REQUIRED") {
+        setOtpRequired(true);
+      }
       setError(getAuthErrorMessage(submitError, t("Không thể đăng nhập. Vui lòng thử lại.")));
     } finally {
       setIsSubmitting(false);
@@ -83,7 +97,13 @@ export default function Login({ onSubmit, onGoogleLogin, onAdminLogin }: LoginPr
               autoComplete="email"
               className="auth-input auth-input--icon"
               id="login-email"
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (otpRequired) {
+                  setOtpRequired(false);
+                  setOtp("");
+                }
+              }}
               placeholder={translate("Nhập email của bạn")}
               required
               type="email"
@@ -101,6 +121,32 @@ export default function Login({ onSubmit, onGoogleLogin, onAdminLogin }: LoginPr
           placeholder={translate("Nhập mật khẩu của bạn")}
           value={password}
         />
+
+        {otpRequired && (
+          <div>
+            <label className="auth-label" htmlFor="login-otp">
+              {translate("Mã xác thực 2 bước (MFA)")}
+            </label>
+            <div className="auth-input-shell">
+              <div className="auth-input-icon">
+                <FiShield aria-hidden="true" />
+              </div>
+              <input
+                autoComplete="one-time-code"
+                autoFocus
+                className="auth-input auth-input--icon"
+                id="login-otp"
+                inputMode="numeric"
+                maxLength={8}
+                onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))}
+                placeholder={translate("Nhập mã 6 chữ số từ ứng dụng xác thực")}
+                required
+                type="text"
+                value={otp}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Thông báo lỗi */}
         {error && (

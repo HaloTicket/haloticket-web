@@ -248,6 +248,7 @@ export interface RiskCoverage {
   rules: boolean;
   signals: { assessed: number; total: number; missing: string[] };
   ai: 'ran' | 'failed' | 'skipped';
+  evaluated_checks?: RiskEvaluatedCheck[];
   /** Các cờ của mô hình bị bỏ vì một luật đã chấm điểm cùng các từ đó. */
   ai_overlap_dropped?: number;
   ai_meta?: {

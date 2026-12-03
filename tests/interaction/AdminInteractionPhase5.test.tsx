@@ -51,6 +51,8 @@ vi.mock("@/services/interactionApi", async () => {
       adminRestoreInteraction: vi.fn(),
       adminResolveReport: vi.fn(),
       adminGetAuditLogs: vi.fn(),
+      adminRescanInteractionRisk: vi.fn(),
+      adminReviewRiskAlert: vi.fn(),
     },
   };
 });
@@ -216,6 +218,79 @@ describe("Phase 5 Admin Interaction & Moderation Console UI", () => {
     fireEvent.doubleClick(resizeHandle);
     expect(table).not.toHaveClass("blog-management-table-resizable");
     expect(screen.getByRole("button", { name: "Làm mới" })).toBeEnabled();
+  });
+
+  it("keeps zero and incomplete risk distinct from unscored and sends review risk filters and sorting to the server", async () => {
+    vi.mocked(interactionApi.adminListReviews).mockResolvedValue({
+      items: [
+        { ...reviewRow, risk: { id: "scan-zero", status: "COMPLETE", risk_score: 0, risk_level: "LOW", complete: false } },
+        { ...reviewRow, id: "rev-2", reviewerName: "Đánh giá cũ", risk: null },
+      ], page: 0, pageSize: 10, totalItems: 2, totalPages: 1,
+    });
+    render(<MemoryRouter><AdminInteractionReviewsPage /></MemoryRouter>);
+    const zeroRow = await screen.findByRole("row", { name: /Phạm Khánh Linh/ });
+    const badge = within(zeroRow).getByTestId("risk-badge");
+    expect(badge).toHaveTextContent("0");
+    expect(badge).toHaveClass("text-emerald-700");
+    expect(badge).not.toHaveTextContent("/100");
+    expect(within(zeroRow).getByText("Chưa đủ lớp")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: /Đánh giá cũ/ })).getByText("Chưa chấm")).toBeInTheDocument();
+
+    const table = screen.getByRole("table", { name: "Đánh giá sự kiện" });
+    const riskHeader = within(table).getByRole("columnheader", { name: "Rủi ro" });
+    expect(riskHeader.nextElementSibling).toHaveTextContent("Trạng thái");
+    fireEvent.change(screen.getByRole("combobox", { name: "Rủi ro" }), { target: { value: "INCOMPLETE" } });
+    fireEvent.click(within(riskHeader).getByRole("button", { name: "Rủi ro" }));
+    await waitFor(() => expect(interactionApi.adminListReviews).toHaveBeenLastCalledWith(
+      expect.objectContaining({ risk: "INCOMPLETE", sortBy: "riskScore", sortDirection: "DESC", page: 0 }),
+    ));
+  });
+
+  it("rescans the organizer reply independently, refreshes a queued result and opens reply moderation", async () => {
+    const reply = {
+      id: "reply-1", reviewId: "rev-1", organizerId: "org-1", organizerName: "BTC",
+      organizerVerified: true, content: "Cảm ơn bạn đã góp ý", status: "PUBLISHED", createdAt: reviewRow.createdAt,
+    };
+    vi.mocked(interactionApi.adminListReviews).mockResolvedValue({ items: [reviewRow], page: 0, pageSize: 10, totalItems: 1, totalPages: 1 });
+    vi.mocked(interactionApi.adminGetInteractionDetail)
+      .mockResolvedValueOnce({ ...detailPayload, reply })
+      .mockResolvedValueOnce({
+        ...detailPayload, reply,
+        replyRisk: { id: "reply-scan", status: "COMPLETE", complete: true, risk_score: 74, risk_level: "HIGH", reasons: ["Phát hiện từ dữ liệu thật"] },
+      })
+      .mockResolvedValueOnce({ ...detailPayload, targetType: "REVIEW_REPLY", targetId: reply.id, content: reply.content });
+    vi.mocked(interactionApi.adminRescanInteractionRisk).mockResolvedValue({ id: "reply-scan", status: "QUEUED" });
+
+    render(<MemoryRouter><AdminInteractionReviewsPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Kiểm duyệt" }));
+    const card = await screen.findByRole("region", { name: /SesiScan.*phản hồi/ });
+    const rescan = within(card).getByRole("button", { name: "Quét lại" });
+    fireEvent.click(rescan);
+    expect(rescan).toBeDisabled();
+    await waitFor(() => expect(interactionApi.adminRescanInteractionRisk).toHaveBeenCalledWith("REVIEW_REPLY", reply.id));
+    expect(await within(card).findByText("Phát hiện từ dữ liệu thật", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(rescan).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm duyệt phản hồi" }));
+    await waitFor(() => expect(interactionApi.adminGetInteractionDetail).toHaveBeenLastCalledWith("REVIEW_REPLY", reply.id));
+  });
+
+  it("shows supplied findings and coverage even when SesiScan cannot return a total", async () => {
+    vi.mocked(interactionApi.adminListReviews).mockResolvedValue({ items: [reviewRow], page: 0, pageSize: 10, totalItems: 1, totalPages: 1 });
+    vi.mocked(interactionApi.adminGetInteractionDetail).mockResolvedValue({
+      ...detailPayload,
+      risk: {
+        id: "partial", status: "COMPLETE", risk_score: null, risk_level: null, complete: false,
+        coverage: { rules: true, signals: { assessed: 0, total: 2, missing: [] }, ai: "failed" },
+        reason_items: [{ layer: "RULE", code: "RULE_TEXT", message: "Quy tắc tìm thấy dấu hiệu", weight: 15 }],
+      },
+    });
+    render(<MemoryRouter><AdminInteractionReviewsPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Kiểm duyệt" }));
+    const card = await screen.findByRole("region", { name: "Kết quả phân tích SesiScan" });
+    expect(within(card).getByText("Chưa chấm")).toBeInTheDocument();
+    expect(within(card).getByText("Đã đánh giá 0/2 tín hiệu")).toBeInTheDocument();
+    expect(within(card).getByText("Quy tắc tìm thấy dấu hiệu")).toBeInTheDocument();
+    expect(within(card).queryByText("/100")).not.toBeInTheDocument();
   });
 
   it("requests server-side sorting and changes page size using the design system control", async () => {
@@ -395,9 +470,14 @@ describe("Phase 5 Admin Interaction & Moderation Console UI", () => {
     await waitFor(() => expect(interactionApi.adminListComments).toHaveBeenLastCalledWith(
       expect.objectContaining({ targetType: "BLOG_POST", dateFrom: "2026-02-01" }),
     ));
+    fireEvent.change(screen.getByRole("combobox", { name: "Rủi ro" }), { target: { value: "UNSCORED" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rủi ro" }));
+    await waitFor(() => expect(interactionApi.adminListComments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targetType: "BLOG_POST", dateFrom: "2026-02-01", risk: "UNSCORED", sortBy: "riskScore" }),
+    ));
     fireEvent.click(screen.getByRole("button", { name: "Đặt lại" }));
     await waitFor(() => expect(interactionApi.adminListComments).toHaveBeenLastCalledWith(
-      expect.objectContaining({ targetType: undefined, dateFrom: undefined, page: 0 }),
+      expect.objectContaining({ targetType: undefined, dateFrom: undefined, risk: undefined, page: 0 }),
     ));
   });
 
@@ -444,6 +524,7 @@ describe("Phase 5 Admin Interaction & Moderation Console UI", () => {
     await waitFor(() => expect(interactionApi.adminListReports).toHaveBeenLastCalledWith(
       expect.objectContaining({ targetType: "REVIEW", status: undefined }),
     ));
+    expect(screen.queryByRole("button", { name: /Báo cáo người dùng|Cảnh báo SesiScan/ })).not.toBeInTheDocument();
     const status = screen.getByRole("combobox", { name: "Lọc trạng thái báo cáo" });
     fireEvent.click(screen.getByRole("button", { name: "Chờ xử lý" }));
     expect(status).toHaveValue("PENDING");
@@ -461,6 +542,11 @@ describe("Phase 5 Admin Interaction & Moderation Console UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
     await waitFor(() => expect(interactionApi.adminListReports).toHaveBeenLastCalledWith(
       expect.objectContaining({ keyword: "âm thanh", dateFrom: "2026-02-01", page: 0 }),
+    ));
+    fireEvent.change(screen.getByRole("combobox", { name: "Rủi ro" }), { target: { value: "HIGH" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rủi ro" }));
+    await waitFor(() => expect(interactionApi.adminListReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targetType: "REVIEW", status: "RESOLVED", risk: "HIGH", sortBy: "riskScore", grouped: true }),
     ));
     fireEvent.click(screen.getByRole("button", { name: "Đặt lại" }));
     expect(screen.getByLabelText("Từ ngày")).not.toBeVisible();

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -66,7 +67,7 @@ describe("AdminAnnouncementForm", () => {
     expect(within(dialog).getByText("Hộp thư HaloTicket & Email")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Xác nhận gửi" }));
 
-    await screen.findByText("Đã gửi thông báo");
+    await screen.findByText("Hoàn tất với lỗi gửi email");
     expect(createAnnouncement.mock.calls[0][0]).toMatchObject({
       title: "Thông báo quan trọng",
       message: "Vui lòng kiểm tra lịch sự kiện.",
@@ -75,6 +76,42 @@ describe("AdminAnnouncementForm", () => {
     expect(screen.getByText(/Số email đã gửi/)).toBeTruthy();
     expect(screen.getByText("3 / 4")).toBeTruthy();
     expect(screen.getByText(/1 không gửi được/)).toBeTruthy();
+  });
+
+  it("allows a second send while the first job runs and preserves the next draft when either job finishes", async () => {
+    vi.useFakeTimers();
+    createAnnouncement
+      .mockResolvedValueOnce({ id: "first", status: "QUEUED", recipientCount: 0, deliveredCount: 0, sendEmail: true })
+      .mockResolvedValueOnce({ id: "second", status: "QUEUED", recipientCount: 0, deliveredCount: 0 });
+    getAnnouncement.mockImplementation(async (id: string) => id === "first"
+      ? { id, status: "COMPLETED", recipientCount: 4, deliveredCount: 4, sendEmail: true, emailDeliveredCount: 3, emailFailedCount: 1 }
+      : { id, status: "FAILED", recipientCount: 0, deliveredCount: 0, errorCode: "NO_ELIGIBLE_RECIPIENTS" });
+    render(<AdminAnnouncementForm />);
+    const title = screen.getByLabelText("Tiêu đề");
+    const message = screen.getByLabelText("Nội dung");
+    fireEvent.change(title, { target: { value: "Thông báo đầu" } });
+    fireEvent.change(message, { target: { value: "Nội dung đầu" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Gửi kèm qua email/ }));
+    confirmSend();
+    await act(async () => {});
+    expect(title).toBeEnabled();
+    expect(title).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Gửi thông báo" })).toBeEnabled();
+
+    fireEvent.change(title, { target: { value: "Thông báo tiếp theo" } });
+    fireEvent.change(message, { target: { value: "Nội dung tiếp theo" } });
+    confirmSend();
+    await act(async () => {});
+    fireEvent.change(title, { target: { value: "Bản nháp mới" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+
+    expect(getAnnouncement.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining(["first", "second"]));
+    const first = screen.getByRole("status", { name: "Thông báo đầu" });
+    const second = screen.getByRole("status", { name: "Thông báo tiếp theo" });
+    expect(within(first).getByText("Hoàn tất với lỗi gửi email")).toBeVisible();
+    expect(within(first).getByText(/1 không gửi được/)).toBeVisible();
+    expect(within(second).getByText("Gửi thông báo thất bại")).toBeVisible();
+    expect(title).toHaveValue("Bản nháp mới");
   });
 
   it("polls a queued announcement and aborts the active poll on unmount", async () => {

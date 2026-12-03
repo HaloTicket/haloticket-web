@@ -23,6 +23,11 @@ describe("real eKYC API", () => {
     render(<MemoryRouter initialEntries={["/admin/identity-verification?returnUrl=%2Fadmin%2Fsettings%2Faccount-security"]}><EkycVerification /></MemoryRouter>);
     expect(await screen.findByRole("link", { name: "Quay lại Tài khoản" })).toHaveAttribute("href", "/admin/settings/account-security");
   });
+  it("sends verified administrators to the dashboard from the direct verification route", async () => {
+    get.mockResolvedValue({ status: "APPROVED" });
+    render(<MemoryRouter initialEntries={["/admin/identity-verification"]}><EkycVerification /></MemoryRouter>);
+    expect(await screen.findByRole("link", { name: "Vào bảng điều khiển" })).toHaveAttribute("href", "/admin/dashboard");
+  });
   it("uses the configured API base once and accepts legacy empty status", async () => {
     get.mockResolvedValue({ status: null });
     expect(await ekycApi.getStatus()).toEqual({ status: "NOT_STARTED" });
@@ -119,6 +124,26 @@ describe("verification UI", () => {
     render(<MemoryRouter><EkycVerification /></MemoryRouter>);
     expect(await screen.findByText("Đang chờ xét duyệt")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+  it.each(["saved", "submitted"])("explains an identity conflict from a %s result", async (source) => {
+    const rejected = { status: "REJECTED", reasonCode: "DUPLICATE_IDENTITY" };
+    get.mockResolvedValue(source === "saved" ? rejected : { status: "NOT_STARTED" });
+    post.mockResolvedValueOnce(session("duplicate")).mockResolvedValueOnce(rejected);
+    render(<MemoryRouter><EkycVerification /></MemoryRouter>);
+
+    if (source === "submitted") {
+      const submit = await screen.findByRole("button", { name: "Gửi xác minh" });
+      await userEvent.click(screen.getByRole("checkbox"));
+      for (const label of ["Ảnh mặt trước căn cước", "Ảnh mặt sau căn cước", "Chụp ảnh khuôn mặt"]) {
+        await userEvent.upload(screen.getByLabelText(label), file());
+      }
+      fireEvent.submit(submit.closest("form")!);
+    }
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("CCCD đã được liên kết với tài khoản khác");
+    expect(alert).toHaveTextContent("Đăng nhập bằng tài khoản đã xác minh");
+    expect(alert).not.toHaveTextContent("DUPLICATE_IDENTITY");
   });
   it("does not allow already approved users to repeat initial verification", async () => {
     get.mockResolvedValue({ status: "APPROVED", legalName: "ORIGINAL NAME", documentNumber: "079*******99" });

@@ -12,6 +12,8 @@ import type {
   CreateReviewRequest,
   EligibleEventItem,
   HelpfulStatusResponse,
+  InteractionRiskAssessment,
+  InteractionRiskFilter,
   ModerationLogItem,
   MyReviewItem,
   OrganizerReviewItem,
@@ -327,7 +329,8 @@ export const interactionApi = {
     reportedOnly?: boolean;
     dateFrom?: string;
     dateTo?: string;
-    sortBy?: "createdAt" | "rating";
+    risk?: InteractionRiskFilter;
+    sortBy?: "createdAt" | "rating" | "riskScore";
     sortDirection?: "ASC" | "DESC";
     page?: number;
     pageSize?: number;
@@ -341,6 +344,7 @@ export const interactionApi = {
     if (params.reportedOnly) query.set("reportedOnly", "true");
     if (params.dateFrom) query.set("dateFrom", params.dateFrom);
     if (params.dateTo) query.set("dateTo", params.dateTo);
+    if (params.risk) query.set("risk", params.risk);
     if (params.sortBy) query.set("sortBy", params.sortBy);
     if (params.sortDirection) query.set("sortDirection", params.sortDirection);
     query.set("page", String(params.page ?? 0));
@@ -356,6 +360,8 @@ export const interactionApi = {
     reportedOnly?: boolean;
     dateFrom?: string;
     dateTo?: string;
+    risk?: InteractionRiskFilter;
+    sortBy?: "createdAt" | "riskScore";
     sortDirection?: "ASC" | "DESC";
     page?: number;
     pageSize?: number;
@@ -367,6 +373,8 @@ export const interactionApi = {
     if (params.reportedOnly) query.set("reportedOnly", "true");
     if (params.dateFrom) query.set("dateFrom", params.dateFrom);
     if (params.dateTo) query.set("dateTo", params.dateTo);
+    if (params.risk) query.set("risk", params.risk);
+    if (params.sortBy) query.set("sortBy", params.sortBy);
     if (params.sortDirection) query.set("sortDirection", params.sortDirection);
     query.set("page", String(params.page ?? 0));
     query.set("pageSize", String(params.pageSize ?? 10));
@@ -381,6 +389,8 @@ export const interactionApi = {
     dateFrom?: string;
     dateTo?: string;
     grouped?: boolean;
+    risk?: InteractionRiskFilter;
+    sortBy?: "createdAt" | "riskScore";
     sortDirection?: "ASC" | "DESC";
     page?: number;
     pageSize?: number;
@@ -392,11 +402,27 @@ export const interactionApi = {
     if (params.dateFrom) query.set("dateFrom", params.dateFrom);
     if (params.dateTo) query.set("dateTo", params.dateTo);
     query.set("grouped", String(params.grouped ?? true));
+    if (params.risk) query.set("risk", params.risk);
+    if (params.sortBy) query.set("sortBy", params.sortBy);
     if (params.sortDirection) query.set("sortDirection", params.sortDirection);
     query.set("page", String(params.page ?? 0));
     query.set("pageSize", String(params.pageSize ?? 10));
     const response = await axiosClient.get(`/admin/interactions/reports?${query.toString()}`);
     return response as unknown as PageResult<ReportItem>;
+  },
+
+  adminRescanInteractionRisk: async (type: string, id: string): Promise<InteractionRiskAssessment> => {
+    const response = await axiosClient.post(
+      `/admin/interactions/${encodeURIComponent(type)}/${encodeURIComponent(id)}/risk/rescan`,
+    );
+    return response as unknown as InteractionRiskAssessment;
+  },
+
+  adminReviewRiskAlert: async (type: string, id: string, assessmentId: string): Promise<InteractionRiskAssessment> => {
+    const response = await axiosClient.patch(
+      `/admin/interactions/${encodeURIComponent(type)}/${encodeURIComponent(id)}/risk/${encodeURIComponent(assessmentId)}/review`,
+    );
+    return response as unknown as InteractionRiskAssessment;
   },
 
   adminGetInteractionSummary: async (): Promise<AdminInteractionSummaryDto> => {

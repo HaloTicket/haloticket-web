@@ -283,9 +283,15 @@
 .admin-shell-profile { display: flex; align-items: flex-start; gap: 10px; padding: 9px 8px 12px; }
 .admin-shell-profile > span:first-child { width: 42px; height: 42px; font-size: 1.15rem; background: var(--admin-shell-brand); }
 .admin-shell-profile > div { min-width: 0; flex: 1; }
-.admin-shell-profile strong, .admin-shell-profile-email { display: block; overflow-wrap: anywhere; }
-.admin-shell-profile strong { font-size: .875rem; }
-.admin-shell-profile-email { color: var(--text-secondary); font-size: .75rem; }
+.admin-shell-profile strong { display: block; overflow-wrap: anywhere; font-size: .875rem; }
+.admin-shell-profile-email {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: .75rem;
+}
 .admin-shell-profile-badge, .admin-shell-profile-role { background: var(--admin-shell-hover); color: var(--admin-shell-brand-ink); }
 .admin-shell-profile-role { display: inline-flex; align-items: center; gap: 4px; border-radius: 99px; margin-top: 5px; padding: 3px 7px; font-size: .68rem; }
 .admin-shell-account-panel nav, .admin-shell-account-logout { border-top: 1px solid var(--border-color); padding-block: 5px; }
