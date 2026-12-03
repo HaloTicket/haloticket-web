@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { payoutApi } from "@/services/payoutApi";
-import { eventApi } from "@/services/eventApi";
+import { setLanguage } from "@/i18n";
 import PaymentMonitoring from "@/features/admin/PaymentMonitoring";
 import type { AdminPayoutDetail, AdminPayoutRow } from "@/types";
 
@@ -11,6 +11,7 @@ vi.mock("@/services/payoutApi", () => ({
   payoutApi: {
     getAdminPayoutQueue: vi.fn(),
     getAdminPayout: vi.fn(),
+    getAdminFinanceSummary: vi.fn(),
     approvePayout: vi.fn(),
     disputePayout: vi.fn(),
     rejectAdminPayout: vi.fn(),
@@ -27,10 +28,6 @@ vi.mock("@/services/payoutApi", () => ({
     getAdminReconciliationQueue: vi.fn(),
     confirmAdminReconciliation: vi.fn(),
   },
-}));
-
-vi.mock("@/services/eventApi", () => ({
-  eventApi: { getAllEvents: vi.fn() },
 }));
 
 const initialPayout: AdminPayoutRow = {
@@ -59,9 +56,13 @@ const detail = (): AdminPayoutDetail => ({
   allowedActions: activePayout.allowedActions || [],
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetAllMocks();
-  vi.mocked(eventApi.getAllEvents).mockResolvedValue([{ id: "event-1", title: "Summer show", bannerUrl: "https://events.example/summer.jpg" }]);
+  await setLanguage("vi");
+  vi.mocked(payoutApi.getAdminFinanceSummary).mockResolvedValue({
+    collectedRevenue: "1000000", platformFees: "0", heldAmount: "0", processingAmount: "500000",
+    paidAmount: "0", countsByStatus: { PENDING: 1 },
+  });
   activePayout = { ...initialPayout };
   vi.mocked(payoutApi.getAdminPayoutQueue).mockImplementation(async () => [{ ...activePayout }]);
   vi.mocked(payoutApi.getAdminPayout).mockImplementation(async () => detail());
@@ -88,7 +89,7 @@ afterEach(() => cleanup());
 const renderPage = () => render(<MemoryRouter><PaymentMonitoring /></MemoryRouter>);
 
 describe("admin finance controls", () => {
-  it("groups processing statuses consistently across tabs and the status filter", async () => {
+  it("keeps exact statuses in the default filter row and groups processing separately", async () => {
     vi.mocked(payoutApi.getAdminPayoutQueue).mockResolvedValue([
       { ...initialPayout, id: "approved", status: "APPROVED", eventName: "Approved event" },
       { ...initialPayout, id: "failed", status: "FAILED", eventName: "Failed event" },
@@ -96,26 +97,23 @@ describe("admin finance controls", () => {
     ]);
     render(<MemoryRouter><PaymentMonitoring /></MemoryRouter>);
     await screen.findByText("Approved event");
-    const select = screen.getByRole("combobox", { name: "Lọc trạng thái yêu cầu" });
-    expect(select.querySelectorAll("option")).toHaveLength(7);
-    fireEvent.click(screen.getByRole("tab", { name: /Đang xử lý/ }));
+    const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Trạng thái xử lý" });
+    expect(select.closest(".blog-filter-fields")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Đang xử lý 2" }));
     expect(screen.getByText("Approved event")).toBeTruthy();
-    expect(screen.getByText("Failed event")).toBeTruthy();
-    expect(screen.queryByText("Verify event")).toBeNull();
-    expect((select as HTMLSelectElement).value).toBe("PROCESSING");
-    fireEvent.change(select, { target: { value: "NEEDS_VERIFICATION" } });
     expect(screen.getByText("Verify event")).toBeTruthy();
     expect(screen.queryByText("Failed event")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    fireEvent.change(select, { target: { value: "FAILED" } });
     expect(screen.getByText("Failed event")).toBeTruthy();
-    expect((select as HTMLSelectElement).value).toBe("ALL");
+    expect(screen.queryByText("Verify event")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Đặt lại" }));
+    expect(screen.getByText("Approved event")).toBeTruthy();
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Trạng thái xử lý" }).value).toBe("");
   });
 
   it("requires bank evidence to confirm transfer directly after approval", async () => {
-    const { container } = renderPage();
-    await waitFor(() => expect(eventApi.getAllEvents).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(container.querySelector('img[src="https://events.example/summer.jpg"]')).not.toBeNull());
-    fireEvent.click(await screen.findByRole("button", { name: /^Xem$/ }));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Xem pay-1" }));
     fireEvent.click(await screen.findByRole("button", { name: "Phê duyệt yêu cầu" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận phê duyệt" }));
     await waitFor(() => expect(payoutApi.approvePayout).toHaveBeenCalledWith("pay-1"));
@@ -128,6 +126,7 @@ describe("admin finance controls", () => {
     fireEvent.click(recordButton);
     await waitFor(() => expect(payoutApi.recordAdminDisbursement).toHaveBeenCalledWith("pay-1", expect.objectContaining({
       reference: "BANK-REF-99",
+      transferredAt: expect.stringMatching(/\+07:00$/),
       receiptUrl: "https://bank.example/receipt/99",
     })));
   });

@@ -91,6 +91,7 @@ export interface RefreshedTokens {
 /** Giao diện phiên đăng nhập: khởi tạo, đăng nhập Google, lấy và làm mới token, kiểm tra trạng thái xác thực và đăng xuất. */
 export interface KeycloakSession {
   init(options?: Partial<KeycloakInitOptions>): Promise<boolean>;
+  loginWithKeycloak(redirectPath: string, action?: "CONFIGURE_TOTP" | "UPDATE_PASSWORD"): Promise<void>;
   loginWithGoogle(): Promise<void>;
   getAccessToken(): Promise<string | null>;
   forceRefreshAccessToken(): Promise<string | null>;
@@ -244,6 +245,9 @@ export function createKeycloakSession(
     },
 
         /** Đăng nhập Google qua popup Keycloak và chờ kết quả (từ `postMessage` hoặc `BroadcastChannel`); lưu token và tài khoản Google gần nhất. Ném lỗi nếu popup bị chặn hoặc người dùng hủy. Không có `window` thì chuyển hướng cả trang. */
+    loginWithKeycloak: async (redirectPath, action) => {
+      await keycloak.login({ redirectUri: location.origin + redirectPath, prompt: "login", ...(action ? { action } : {}) });
+    },
     loginWithGoogle: async () => {
       const googleLoginOptions = {
         idpHint: "google",

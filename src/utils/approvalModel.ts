@@ -1,4 +1,4 @@
-import type { ApprovalEventItem } from "@/types";
+import type { ApprovalEventItem, EventModerationHistoryEntry } from "@/types";
 
 /** Một suất diễn của sự kiện trong dữ liệu chờ duyệt (thời gian diễn ra và thời gian mở bán). */
 export interface ApprovalShowtime {
@@ -147,6 +147,57 @@ export function filterApprovalEvents<T extends ApprovalEventItem>(events: T[], f
   });
 }
 
+/** Chuẩn hóa lịch sử kiểm duyệt thô từ API: giữ lại các bản ghi có `action` hợp lệ. */
+function normalizeModerationHistory(raw: unknown): EventModerationHistoryEntry[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.flatMap((item): EventModerationHistoryEntry[] => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const entry = item as Record<string, unknown>;
+    const action = optionalString(entry.action);
+    if (!action) return [];
+    return [{
+      action,
+      fromStatus: optionalString(entry.fromStatus) ?? null,
+      actor: optionalString(entry.actor) ?? null,
+      decidedAt: optionalString(entry.decidedAt) ?? null,
+      reason: optionalString(entry.reason) ?? null,
+      notes: optionalString(entry.notes) ?? null,
+    }];
+  });
+}
+
+function normalizeSingleApprovalEvent(value: Record<string, unknown>): ApprovalEventRecord | null {
+  const id = optionalString(value.id);
+  if (!id) return null;
+  const organizer = value.organizer && typeof value.organizer === "object"
+    ? value.organizer as { name?: unknown }
+    : undefined;
+  const tickets = Array.isArray(value.tickets)
+    ? value.tickets.filter((ticket): ticket is Record<string, unknown> =>
+      Boolean(ticket && typeof ticket === "object" && !Array.isArray(ticket)
+        && ticket.ticketTypeStatus !== "HIDDEN" && ticket.status !== "HIDDEN"))
+    : [];
+  const showtimes = Array.isArray(value.showtimes)
+    ? value.showtimes.filter((showtime): showtime is ApprovalShowtime => Boolean(showtime && typeof showtime === "object" && !Array.isArray(showtime)))
+    : [];
+  const moderationHistory = normalizeModerationHistory(value.moderationHistory);
+
+  return {
+    ...value,
+    id,
+    title: optionalString(value.title) ?? "Sự kiện chưa đặt tên",
+    organizerName: optionalString(value.organizerName) ?? optionalString(organizer?.name) ?? optionalString(value.author),
+    posterImage: optionalString(value.posterImage) ?? optionalString(value.bannerUrl) ?? optionalString(value.thumbnailUrl),
+    bannerUrl: optionalString(value.bannerUrl) ?? optionalString(value.posterImage),
+    descriptionText: optionalString(value.descriptionText) ?? optionalString(value.description),
+    tickets,
+    showtimes,
+    ...(moderationHistory !== undefined ? { moderationHistory } : {}),
+    galleryImages: Array.isArray(value.galleryImages) ? value.galleryImages.filter((image): image is string => typeof image === "string") : [],
+    customQuestions: Array.isArray(value.customQuestions) ? value.customQuestions : [],
+  } as ApprovalEventRecord;
+}
+
 /**
  * Chuẩn hóa dữ liệu thô của API thành bản ghi duyệt: bỏ phần tử không có `id`, điền giá trị mặc định cho tên, nhà tổ chức, ảnh, mô tả,
  * bỏ vé bị ẩn, rồi sắp xếp theo thời gian tạo mới nhất trước.
@@ -155,34 +206,12 @@ export function filterApprovalEvents<T extends ApprovalEventItem>(events: T[], f
  * @returns Danh sách `ApprovalEventRecord` đã chuẩn hóa.
  */
 export function normalizeApprovalEvents(raw: Record<string, unknown>[]): ApprovalEventRecord[] {
-  return raw.flatMap((value) => {
-    const id = optionalString(value.id);
-    if (!id) return [];
-    const organizer = value.organizer && typeof value.organizer === "object"
-      ? value.organizer as { name?: unknown }
-      : undefined;
-    const tickets = Array.isArray(value.tickets)
-      ? value.tickets.filter((ticket): ticket is Record<string, unknown> =>
-        Boolean(ticket && typeof ticket === "object" && !Array.isArray(ticket)
-          && ticket.ticketTypeStatus !== "HIDDEN" && ticket.status !== "HIDDEN"))
-      : [];
-    const showtimes = Array.isArray(value.showtimes)
-      ? value.showtimes.filter((showtime): showtime is ApprovalShowtime => Boolean(showtime && typeof showtime === "object" && !Array.isArray(showtime)))
-      : [];
-    return [{
-      ...value,
-      id,
-      title: optionalString(value.title) ?? "Sự kiện chưa đặt tên",
-      organizerName: optionalString(value.organizerName) ?? optionalString(organizer?.name) ?? optionalString(value.author),
-      posterImage: optionalString(value.posterImage) ?? optionalString(value.bannerUrl) ?? optionalString(value.thumbnailUrl),
-      bannerUrl: optionalString(value.bannerUrl) ?? optionalString(value.posterImage),
-      descriptionText: optionalString(value.descriptionText) ?? optionalString(value.description),
-      tickets,
-      showtimes,
-      galleryImages: Array.isArray(value.galleryImages) ? value.galleryImages.filter((image): image is string => typeof image === "string") : [],
-      customQuestions: Array.isArray(value.customQuestions) ? value.customQuestions : [],
-    } as ApprovalEventRecord];
-  }).sort((a, b) => timestamp(b.createdAt ?? b.submittedAt) - timestamp(a.createdAt ?? a.submittedAt));
+  return raw
+    .flatMap((value) => {
+      const normalized = normalizeSingleApprovalEvent(value);
+      return normalized ? [normalized] : [];
+    })
+    .sort((a, b) => timestamp(b.createdAt ?? b.submittedAt) - timestamp(a.createdAt ?? a.submittedAt));
 }
 
 /**

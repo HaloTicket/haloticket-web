@@ -35,6 +35,13 @@ function makeWindow() {
 }
 
 describe("createKeycloakSession", () => {
+  it("starts a native Keycloak login for the Admin route so the realm can prompt for OTP", async () => {
+    const keycloak = makeKeycloak();
+    const session = createKeycloakSession({ keycloak, location: { origin: "http://localhost:5173" } });
+    await session.loginWithKeycloak("/admin/dashboard");
+    expect(keycloak.login).toHaveBeenCalledWith({ redirectUri: "http://localhost:5173/admin/dashboard", prompt: "login" });
+  });
+
   it("creates the browser client for the HaloTicket realm by default", () => {
     // Gỡ biến môi trường VITE_KEYCLOAK_* (ví dụ từ file .env cục bộ) để kiểm tra đúng giá trị mặc định.
     vi.stubEnv("VITE_KEYCLOAK_URL", undefined);
@@ -193,7 +200,7 @@ describe("createKeycloakSession", () => {
     const expiredJwt = `${header}.${payload}.signature`;
 
     const storage = {
-      getItem: vi.fn().mockReturnValue(expiredJwt),
+      getItem: vi.fn((key: string) => key === "access_token" ? expiredJwt : null),
       removeItem: vi.fn(),
     };
     const session = createKeycloakSession({ keycloak, storage });
