@@ -110,7 +110,7 @@ export async function resolveNotificationTarget(
   let checkingBlogPost = false;
 
   try {
-    // 0. Review eligible reminder
+    // 0. Nhắc nhở đủ điều kiện đánh giá sự kiện
     if (type === "REVIEW_ELIGIBLE_REMINDER" && eventId) {
       const eligibility = await interactionApi.getEventReviewEligibility(eventId);
       if (eligibility?.eligible === true) {
@@ -134,7 +134,7 @@ export async function resolveNotificationTarget(
       };
     }
 
-    // 1. Public Blog post / comment / reply targets
+    // 1. Đích bài viết / bình luận / phản hồi Blog công khai
     if (url.startsWith("/blog/") && postSlug) {
       checkingBlogPost = true;
       const post = await blogApi.getPostBySlug(postSlug);
@@ -153,14 +153,14 @@ export async function resolveNotificationTarget(
       return { status: "ok", url };
     }
 
-    // 2. Organizer Blog editor targets
+    // 2. Đích trình soạn thảo Blog của Ban tổ chức
     if (role === "organizer" && url.startsWith("/organizer/my-posts/") && postId) {
       await blogManagementApi.organizerGetPost(postId);
       return { status: "ok", url };
     }
 
-    // 3. Admin Blog moderation / post targets
-    if (role === "admin" && type === "BLOG_SUBMITTED" && revisionId) {
+    // 3. Đích kiểm duyệt / bài viết Blog của Admin
+    if (role === "admin" && (type === "BLOG_SUBMITTED" || type === "BLOG_RISK_HIGH") && revisionId) {
       await blogManagementApi.adminModerationDetail(revisionId);
       return { status: "ok", url };
     }
@@ -169,13 +169,13 @@ export async function resolveNotificationTarget(
       return { status: "ok", url };
     }
 
-    // 4. Admin Interaction report/moderation targets
+    // 4. Đích báo cáo / kiểm duyệt tương tác của Admin
     if (role === "admin" && targetType && targetId && url.startsWith("/admin/interactions")) {
       await interactionApi.adminGetInteractionDetail(targetType, targetId);
       return { status: "ok", url };
     }
 
-    // 5. Organizer Event Q&A / Review / Scoped Review targets
+    // 5. Đích Hỏi đáp / Đánh giá sự kiện của Ban tổ chức
     if (role === "organizer" && eventId && url.includes("/manage/questions")) {
       const focusQuestionId = urlParams.get("questionId") ?? undefined;
       await interactionApi.getOrganizerEventQuestions(eventId, { pageSize: 10, focusId: focusQuestionId });
@@ -196,7 +196,7 @@ export async function resolveNotificationTarget(
         : { status: "ok", url };
     }
 
-    // 6. Customer My Reviews targets
+    // 6. Đích Đánh giá của tôi (khách hàng)
     if (role === "customer" && url.startsWith("/account/reviews") && urlParams.get("tab") === "reviewed") {
       const focusReviewId = urlParams.get("reviewId");
       if (focusReviewId) {
@@ -205,7 +205,7 @@ export async function resolveNotificationTarget(
       return { status: "ok", url };
     }
 
-    // 7. Public Event detail targets (reviews, Q&A, upcoming sale)
+    // 7. Đích chi tiết sự kiện công khai (đánh giá, hỏi đáp, sắp mở bán)
     if (url.startsWith("/events/") && eventId) {
       const tab = urlParams.get("tab");
       if (tab === "reviews") {

@@ -71,10 +71,14 @@ export const EventHero: React.FC<EventHeroProps> = ({ event, onBuyTicketsClick, 
       return { displayPrice: translate("Miễn phí") };
     }
     return { displayPrice: translate("Miễn phí") };
-  }, [event]);
+  }, [event, translate]);
 
   // tính trạng thái nút mua vé theo lịch mở bán và số vé còn lại
   const salesStatus = useMemo(() => {
+    if (event.organizerSalesPaused) {
+      const label = translate("Tạm dừng bán vé");
+      return { isClosed: true, buttonText: label, statusLabel: label, statusColor: "bg-slate-500" };
+    }
     const now = new Date();
     
     /** Chuyển giá trị ngày (mảng số hoặc chuỗi) thành {@code Date}; không hợp lệ thì trả về {@code null}. */
@@ -167,7 +171,7 @@ export const EventHero: React.FC<EventHeroProps> = ({ event, onBuyTicketsClick, 
     }
 
     return { isClosed: true, buttonText: translate("Ngừng bán vé"), statusLabel: translate("Ngừng bán"), statusColor: "bg-slate-500" };
-  }, [event]);
+  }, [event, translate]);
 
   // Định dạng ngày hiển thị
   let displayDate = translate("Sắp diễn ra");

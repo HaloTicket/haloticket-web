@@ -89,7 +89,7 @@ export const PATHS = {
   ADMIN_EVENT_REPORT_DETAIL: (id: string) => `/admin/events/reports/${encodeURIComponent(id)}`,
   ADMIN_USER_MANAGEMENT: "/admin/users",
   ADMIN_CUSTOMERS: "/admin/users/customers",
-  ADMIN_ORGANIZERS: "/admin/users/organizers",
+  ADMIN_ORGANIZERS: "/admin/organizers",
   ADMIN_ADMINISTRATORS: "/admin/users/administrators",
   ADMIN_FINANCE: "/admin/finance",
   ADMIN_RECONCILIATION: "/admin/reconciliation",

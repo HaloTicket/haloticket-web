@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { setLanguage } from "@/i18n";
 import { AdminBlogPostsPage } from "@/features/admin/blog/AdminBlogPostsPage";
 import { AdminBlogModerationQueuePage } from "@/features/admin/blog/AdminBlogModerationQueuePage";
@@ -55,7 +55,7 @@ beforeEach(async () => {
   vi.mocked(blogManagementApi.adminModerationQueue).mockResolvedValue(emptyPage);
 });
 
-it("filters moderation requests and supports versioned quick decisions", async () => {
+it("filters moderation requests and routes the decision through the revision detail", async () => {
   vi.mocked(blogManagementApi.adminModerationQueue).mockResolvedValue({
     ...emptyPage, totalElements: 1, totalPages: 1, numberOfElements: 1, empty: false,
     content: [{
@@ -63,11 +63,15 @@ it("filters moderation requests and supports versioned quick decisions", async (
       title: "Bản cập nhật lễ hội", categoryId: "music", authorId: "private-id", organizerId: "private-id",
       organizerName: "BTC Sao Mai", relatedEventIds: [], submittedAt: "2026-11-28T00:00:00Z",
       requestType: "EDIT", postStatus: "PUBLISHED", featuredRequested: true,
+      risk: { revisionId: "rev-edit", status: "QUEUED" },
     }],
   });
   vi.mocked(blogManagementApi.adminApproveRevision).mockResolvedValue(post);
   vi.mocked(blogManagementApi.adminRejectRevision).mockResolvedValue(post);
-  render(<MemoryRouter><AdminBlogModerationQueuePage /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={["/admin/blog/moderation"]}><Routes>
+    <Route path="/admin/blog/moderation" element={<AdminBlogModerationQueuePage />} />
+    <Route path="/admin/blog/moderation/rev-edit" element={<h1>Chi tiết phiên bản</h1>} />
+  </Routes></MemoryRouter>);
   await screen.findByText("BTC Sao Mai");
   expect(screen.queryByText("private-id")).toBeNull();
   fireEvent.change(screen.getByRole("combobox", { name: "Loại yêu cầu" }), { target: { value: "EDIT" } });
@@ -76,25 +80,19 @@ it("filters moderation requests and supports versioned quick decisions", async (
   ));
 
   await screen.findByText("BTC Sao Mai");
-  fireEvent.click(screen.getByRole("button", { name: "Thao tác khác" }));
-  fireEvent.click(screen.getByText("Duyệt nhanh"));
-  const approveDialog = within(screen.getByRole("alertdialog"));
-  const featured = approveDialog.getByRole<HTMLInputElement>("checkbox", { name: "Đưa bài vào mục nổi bật" });
-  expect(featured.checked).toBe(false);
-  fireEvent.click(featured);
-  fireEvent.click(approveDialog.getByRole("button", { name: "Duyệt và xuất bản" }));
-  await waitFor(() => expect(blogManagementApi.adminApproveRevision).toHaveBeenCalledWith("rev-edit", { expectedVersion: 7, featured: true }));
-
+  expect(within(screen.getByRole("table")).getByText("Đang chờ chấm")).toBeInTheDocument();
+  expect(screen.queryByTestId("risk-badge")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Rủi ro" }));
+  await waitFor(() => expect(blogManagementApi.adminModerationQueue).toHaveBeenLastCalledWith(
+    expect.objectContaining({ sort: "risk", direction: "desc" }),
+  ));
   await screen.findByText("BTC Sao Mai");
   fireEvent.click(screen.getByRole("button", { name: "Thao tác khác" }));
-  fireEvent.click(screen.getByText("Từ chối"));
-  const rejectDialog = screen.getByRole("alertdialog");
-  const reason = within(rejectDialog).getByRole("textbox");
-  fireEvent.change(reason, { target: { value: "Cần kiểm tra thông tin" } });
-  fireEvent.click(within(rejectDialog).getByRole("button", { name: "Xác nhận từ chối" }));
-  await waitFor(() => expect(blogManagementApi.adminRejectRevision).toHaveBeenCalledWith("rev-edit", {
-    expectedVersion: 7, reason: "Cần kiểm tra thông tin",
-  }));
+  expect(screen.getByText("Từ chối").closest("a")).toHaveAttribute("href", "/admin/blog/moderation/rev-edit");
+  fireEvent.click(screen.getByText("Duyệt bài viết"));
+  expect(await screen.findByRole("heading", { name: "Chi tiết phiên bản" })).toBeInTheDocument();
+  expect(blogManagementApi.adminApproveRevision).not.toHaveBeenCalled();
+  expect(blogManagementApi.adminRejectRevision).not.toHaveBeenCalled();
 });
 
 afterEach(cleanup);
@@ -129,6 +127,27 @@ it("sends revision status, sorting and pagination to the list API and resets fil
   await waitFor(() => expect(blogManagementApi.adminListPosts).toHaveBeenLastCalledWith(expect.objectContaining({ size: 10, page: 0 })));
   fireEvent.click(screen.getByRole("button", { name: "Đặt lại" }));
   await waitFor(() => expect(blogManagementApi.adminListPosts).toHaveBeenLastCalledWith(expect.objectContaining({ revisionStatus: undefined })));
+});
+
+it("shows the assessed revision risk and sends both SesiScan filters and risk sorting", async () => {
+  vi.mocked(blogManagementApi.adminListPosts).mockResolvedValue({
+    ...emptyPage, totalElements: 1, totalPages: 1, empty: false,
+    content: [{ ...post, risk: { revisionId: "rev", status: "COMPLETE", risk_level: "HIGH", risk_score: 83, complete: true } }],
+  });
+  render(<MemoryRouter><AdminBlogPostsPage /></MemoryRouter>);
+
+  expect(await screen.findByTestId("risk-badge")).toHaveTextContent("83");
+  expect(screen.queryByRole("combobox", { name: "Mức rủi ro" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Bộ lọc" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Mức rủi ro" }), { target: { value: "HIGH" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Trạng thái chấm điểm" }), { target: { value: "COMPLETE" } });
+  expect(blogManagementApi.adminListPosts).toHaveBeenLastCalledWith(expect.objectContaining({ riskLevel: undefined, riskStatus: undefined }));
+  fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
+  await waitFor(() => expect(blogManagementApi.adminListPosts).toHaveBeenLastCalledWith(expect.objectContaining({ riskLevel: "HIGH", riskStatus: "COMPLETE" })));
+  fireEvent.click(screen.getByRole("button", { name: "Rủi ro" }));
+  await waitFor(() => expect(blogManagementApi.adminListPosts).toHaveBeenLastCalledWith(expect.objectContaining({
+    riskLevel: "HIGH", riskStatus: "COMPLETE", sort: "risk", direction: "desc",
+  })));
 });
 
 it("filters real category counts and reloads the reordered server list", async () => {

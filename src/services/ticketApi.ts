@@ -89,8 +89,11 @@ export const ticketApi = {
     }
   },
 
-  /** Lấy sơ đồ ghế của sự kiện; trả về `null` nếu lỗi. */
-  getSeatLayoutByEventId: async (eventId: string): Promise<SeatLayoutApiResponse | null> => {
+  /** Lấy sơ đồ ghế của sự kiện; trả về `null` nếu chưa có (404). Khi `strict: true`, chỉ nuốt 404 và ném lại lỗi mạng/máy chủ. */
+  getSeatLayoutByEventId: async (
+    eventId: string,
+    options?: { strict?: boolean },
+  ): Promise<SeatLayoutApiResponse | null> => {
     try {
       const response: unknown = await axiosClient.get(`/tickets/seat-layouts/event/${eventId}`);
       if (response && typeof response === "object") {
@@ -98,6 +101,10 @@ export const ticketApi = {
       }
       return null;
     } catch (err) {
+      const status = (err as { response?: { status?: number } } | null)?.response?.status;
+      if (options?.strict && status !== 404) {
+        throw err;
+      }
       console.warn("Failed to fetch seat layout for event:", err);
       return null;
     }

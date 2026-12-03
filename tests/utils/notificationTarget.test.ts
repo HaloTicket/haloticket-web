@@ -62,6 +62,10 @@ describe("notificationTarget (customer and organiser)", () => {
       .toBe(PATHS.BLOG_DETAIL("aurora-2026"));
     expect(notificationTarget(n("BLOG_APPROVED", { variables: { slug: "../evil" } }), "organizer")).toBe(PATHS.ORGANIZER_POSTS);
     expect(notificationTarget(n("BLOG_REJECTED", { variables: { postId: "post-1" } }), "organizer")).toBe(PATHS.ORGANIZER_POST_EDIT("post-1"));
+    expect(notificationTarget(n("BLOG_CHANGES_REQUESTED", { variables: { postId: "post-1", revisionId: "rev-9" } }), "organizer"))
+      .toBe(`${PATHS.ORGANIZER_POST_EDIT("post-1")}?revisionId=rev-9`);
+    expect(notificationTarget(n("BLOG_CHANGES_REQUESTED", { variables: { postId: "post-1", revisionId: "rev-9" } }), "admin"))
+      .toBe(`${PATHS.ADMIN_BLOG_POST_EDIT("post-1")}?revisionId=rev-9`);
     expect(notificationTarget(n("BLOG_UNPUBLISHED", { variables: { postId: "post-2" } }), "organizer")).toBe(PATHS.ORGANIZER_POST_EDIT("post-2"));
     expect(notificationTarget(n("BLOG_REJECTED", { variables: { postId: "a/b" } }), "organizer")).toBe(PATHS.ORGANIZER_POSTS);
   });
@@ -87,6 +91,20 @@ describe("notificationTarget (admin)", () => {
       .toBe(PATHS.ADMIN_BLOG_MODERATION_DETAIL("rev-123"));
     expect(notificationTarget(n("BLOG_SUBMITTED"), "admin")).toBe(PATHS.ADMIN_BLOG_MODERATION);
     expect(notificationTarget(n("BLOG_SUBMITTED", { variables: { revisionId: "../bad" } }), "admin")).toBe(PATHS.ADMIN_BLOG_MODERATION);
+  });
+
+  it("opens a high-risk alert only for admin and refuses an unsafe revision ID", () => {
+    const notice = n("BLOG_RISK_HIGH", { variables: { revisionId: "rev-123", deepLink: "/admin/blog/moderation/rev-other" } });
+    expect(notificationTarget(notice, "admin")).toBe(PATHS.ADMIN_BLOG_MODERATION_DETAIL("rev-123"));
+    expect(notificationTarget(notice, "organizer")).toBeNull();
+    expect(notificationTarget(notice, "customer")).toBeNull();
+    expect(notificationTarget(n("BLOG_RISK_HIGH", { variables: { revisionId: "../bad" } }), "admin"))
+      .toBe(PATHS.ADMIN_BLOG_MODERATION);
+  });
+
+  it("links an organizer's approval notice to the approved revision", () => {
+    const notice = n("BLOG_APPROVED", { variables: { slug: "aurora-2026", postId: "p-1", revisionId: "rev-123" } });
+    expect(notificationTarget(notice, "organizer")).toBe(`${PATHS.ORGANIZER_POST_EDIT("p-1")}?revisionId=rev-123`);
   });
 
   it("opens the approval of an event an older message names, and stays for anything else", () => {
@@ -120,11 +138,12 @@ describe("isSafeInternalPath and Blog/Interaction role-guarded targets", () => {
   });
 
   it("routes reviews, Q&A, and reports by role and never leaks admin/organizer routes", () => {
-    // Customer never resolves /admin/* or /organizer/*
+    // Khách hàng không bao giờ điều hướng vào /admin/* hoặc /organizer/*
     expect(notificationTarget(n("INTERACTION_REPORT_CREATED", { variables: { reportId: "rep-1" } }), "customer")).toBeNull();
     expect(notificationTarget(n("PAYOUT_APPROVED"), "customer")).toBeNull();
     expect(notificationTarget(n("EVENT_APPROVED", { variables: { eventId: "ev-1" } }), "customer")).toBeNull();
     expect(notificationTarget(n("BLOG_REJECTED", { variables: { postId: "p-1" } }), "customer")).toBeNull();
+    expect(notificationTarget(n("BLOG_CHANGES_REQUESTED", { variables: { postId: "p-1" } }), "customer")).toBeNull();
     expect(notificationTarget(n("REVIEW_CREATED", { variables: { eventId: "ev-1", reviewId: "rev-1" } }), "customer"))
       .toBe("/events/ev-1?tab=reviews&reviewId=rev-1");
     expect(notificationTarget(n("REVIEW_REPLIED", { variables: { eventId: "ev-1", reviewId: "rev-1", replyId: "rep-1" } }), "customer"))
@@ -136,14 +155,14 @@ describe("isSafeInternalPath and Blog/Interaction role-guarded targets", () => {
     expect(notificationTarget(n("EVENT_QUESTION_REPLIED", { variables: { eventId: "ev-1", commentId: "q-1", replyId: "r-1" } }), "customer"))
       .toBe("/events/ev-1?tab=qa&questionId=q-1&replyId=r-1#event-qa-section");
 
-    // Organizer never resolves /admin/*
+    // Ban tổ chức không bao giờ điều hướng vào /admin/*
     expect(notificationTarget(n("INTERACTION_REPORT_CREATED", { variables: { reportId: "rep-1" } }), "organizer")).toBeNull();
     expect(notificationTarget(n("REVIEW_CREATED", { variables: { eventId: "ev-1", reviewId: "rev-1" } }), "organizer"))
       .toBe("/organizer/events/ev-1/manage/reviews?reviewId=rev-1");
     expect(notificationTarget(n("EVENT_QUESTION_CREATED", { variables: { eventId: "ev-1", commentId: "q-1" } }), "organizer"))
       .toBe("/organizer/events/ev-1/manage/questions?questionId=q-1");
 
-    // Admin routes reports with query params
+    // Admin điều hướng trang báo cáo kèm đầy đủ tham số truy vấn
     expect(notificationTarget(n("INTERACTION_REPORT_CREATED", { variables: { reportId: "rep-1", targetType: "REVIEW", targetId: "rev-1" } }), "admin"))
       .toBe("/admin/interactions/reports?reportId=rep-1&targetType=REVIEW&targetId=rev-1");
     expect(notificationTarget(n("REPORT_RESOLVED", { variables: { reportId: "rep-2", targetType: "COMMENT", targetId: "c-2" } }), "admin"))

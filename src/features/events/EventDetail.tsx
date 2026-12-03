@@ -135,6 +135,7 @@ export default function EventDetail() {
 
   /** Đi tới trang chọn vé; nếu không chỉ rõ suất diễn thì tự chọn suất đang mở bán duy nhất, hoặc cuộn tới phần lịch để người dùng chọn. Chưa đăng nhập thì lưu đích và chuyển sang trang đăng nhập. */
   const handleGoToSelectTicket = (showtimeId?: string) => {
+    if (eventData?.organizerSalesPaused) return;
     if (typeof showtimeId !== "string") {
       selectTab("schedule");
       setBuyScrollRequest((request) => request + 1);

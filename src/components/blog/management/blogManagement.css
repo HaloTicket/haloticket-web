@@ -211,11 +211,13 @@ main:has(> .blog-management-workspace) {
 }
 
 [data-blog-page-tab]:hover,
-[data-blog-page-tab][aria-current="page"] {
+[data-blog-page-tab][aria-current="page"],
+[data-blog-page-tab][aria-selected="true"] {
   color: var(--color-brand-text);
 }
 
-[data-blog-page-tab][aria-current="page"] {
+[data-blog-page-tab][aria-current="page"],
+[data-blog-page-tab][aria-selected="true"] {
   border-bottom-color: var(--color-brand-primary);
 }
 
@@ -287,7 +289,7 @@ button.blog-management-control:not(:disabled):hover {
   background: color-mix(in srgb, var(--color-brand-primary) 8%, var(--bg-page));
   color: var(--text-main);
   font-weight: 700;
-  padding: 0.8rem 0.55rem;
+  padding: var(--blog-table-header-padding-block) var(--blog-table-cell-padding-inline);
   vertical-align: middle;
   white-space: nowrap;
 }
@@ -297,7 +299,7 @@ button.blog-management-control:not(:disabled):hover {
 }
 
 .blog-management-table td {
-  padding: 0.5rem 0.55rem;
+  padding: var(--blog-table-cell-padding-block) var(--blog-table-cell-padding-inline);
 }
 
 .blog-management-table-resizable {

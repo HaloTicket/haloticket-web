@@ -8,6 +8,7 @@ import MainLayout from "@/layouts/MainLayout";
 import AuthLayout from "@/layouts/AuthLayout";
 import OrganizerLayout from "@/layouts/OrganizerLayout";
 import AdminLayout from "@/layouts/AdminLayout";
+import { AdminAccessBoundary } from "@/features/admin/settings/AdminAccessBoundary";
 import BookingLayout from "@/layouts/BookingLayout";
 
 // Tính năng sự kiện
@@ -102,11 +103,14 @@ import AdminSectionHub from "@/features/admin/AdminSectionHub";
 import AdminUserManagement from "@/features/admin/UserManagement";
 import AdminUserDetail from "@/features/admin/UserDetail";
 import AdminEventReports from "@/features/admin/reports/AdminEventReports";
+import AdminTicketTransfers from "@/features/admin/transfers/AdminTicketTransfers";
 import AdminEventReportDetail from "@/features/admin/reports/AdminEventReportDetail";
 import AdminPaymentMonitoring from "@/features/admin/PaymentMonitoring";
 import AdminOrderReconciliation from "@/features/admin/OrderReconciliation";
 import AdminHomepageConfig from "@/features/admin/HomepageConfig";
 import AdminCategoryConfig from "@/features/admin/CategoryConfig";
+import AdminOrganizerList from "@/features/admin/organizers/AdminOrganizerList";
+import AdminOrganizerDetails from "@/features/admin/organizers/AdminOrganizerDetails";
 import { AdminBlogLayout } from "@/features/admin/blog/AdminBlogLayout";
 import AdminBlogPostsPage from "@/features/admin/blog/AdminBlogPostsPage";
 import AdminBlogPostEditorPage from "@/features/admin/blog/AdminBlogPostEditorPage";
@@ -170,12 +174,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AdminProtectedRoute({ children }: { children: React.ReactNode }) {
   const authed = getKeycloakSession().isAuthenticated();
   if (!authed) {
-    return <Navigate to={PATHS.LOGIN} replace />;
+    return <Navigate to={PATHS.LOGIN + "?admin=true"} replace />;
   }
   if (!checkIsAdmin()) {
     return <Navigate to={PATHS.HOME} replace />;
   }
-  return <>{children}</>;
+  return <AdminAccessBoundary>{children}</AdminAccessBoundary>;
 }
 
 /** Gom các hàm xử lý đăng nhập, đăng ký, quên mật khẩu và đăng nhập Google, kèm bước điều hướng sau khi đăng nhập. */
@@ -251,7 +255,11 @@ function AuthHandlers() {
   return { login, googleLogin, registerStart, registerVerify, registerResend, forgotStart, forgotVerify, forgotResend, resetPassword };
 }
 /** Trang đăng nhập, nối form với các hàm xử lý đăng nhập. */
-function AuthLoginRoute() { const handlers = AuthHandlers(); return <Login onSubmit={handlers.login} onGoogleLogin={handlers.googleLogin} />; }
+function AuthLoginRoute() {
+  const handlers = AuthHandlers();
+  return <Login onSubmit={handlers.login} onGoogleLogin={handlers.googleLogin}
+    onAdminLogin={() => getKeycloakSession().loginWithKeycloak(PATHS.ADMIN_DASHBOARD)} />;
+}
 /** Trang đăng ký, nối form với bước gửi, xác thực và gửi lại OTP. */
 function AuthRegisterRoute() { const handlers = AuthHandlers(); return <Register onSubmit={handlers.registerStart} onVerifyOtp={handlers.registerVerify} onResendOtp={handlers.registerResend} onGoogleLogin={handlers.googleLogin} />; }
 /** Trang quên mật khẩu, nối form với bước gửi, xác thực và gửi lại OTP. */
@@ -678,9 +686,15 @@ export const router = createBrowserRouter([
       },
       ...[PATHS.ADMIN_EVENT_MANAGEMENT, PATHS.ADMIN_CONTENT, PATHS.ADMIN_AI].map((path) => ({ path, element: <AdminSectionHub /> })),
       { path: PATHS.ADMIN_EVENT_REPORTS, element: <AdminEventReports /> },
+      { path: PATHS.ADMIN_RESALE_TICKETS, element: <AdminTicketTransfers /> },
+      { path: PATHS.ADMIN_TICKET_MARKET, element: <Navigate to={PATHS.ADMIN_RESALE_TICKETS} replace /> },
+      { path: PATHS.ADMIN_PRICE_POLICY, element: <Navigate to={`${PATHS.ADMIN_RESALE_TICKETS}?tab=policy`} replace /> },
+      { path: PATHS.ADMIN_TRANSACTION_DISPUTES, element: <Navigate to={`${PATHS.ADMIN_RESALE_TICKETS}?tab=issues`} replace /> },
       { path: `${PATHS.ADMIN_EVENT_REPORTS}/:eventId`, element: <AdminEventReportDetail /> },
       { path: PATHS.ADMIN_NOTIFICATIONS, element: <AdminNotifications /> },
       { path: PATHS.ADMIN_USER_MANAGEMENT, element: <AdminUserManagement /> },
+      { path: PATHS.ADMIN_ORGANIZERS, element: <AdminOrganizerList /> },
+      { path: `${PATHS.ADMIN_ORGANIZERS}/:organizerId`, element: <AdminOrganizerDetails /> },
       { path: `${PATHS.ADMIN_USER_MANAGEMENT}/:userId`, element: <AdminUserDetail /> },
       { path: PATHS.ADMIN_FINANCE, element: <AdminPaymentMonitoring /> },
       { path: PATHS.ADMIN_RECONCILIATION, element: <AdminOrderReconciliation /> },
@@ -737,11 +751,11 @@ export const router = createBrowserRouter([
       },
       {
         path: PATHS.ADMIN_USERS_PERMISSIONS,
-        element: <Navigate to={PATHS.ADMIN_CUSTOMERS} replace />,
+        element: <AdminUserManagement />,
       },
       {
         path: PATHS.ADMIN_CATEGORIES_CONFIG,
-        element: <Navigate to={PATHS.ADMIN_EVENT_CATEGORIES} replace />,
+        element: <AdminCategoryConfig />,
       },
       {
         path: PATHS.ADMIN_PAYMENTS_MONITORING,

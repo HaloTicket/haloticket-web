@@ -4,7 +4,7 @@ import { useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { FiAlertCircle, FiCheck, FiChevronDown, FiDownload, FiGift, FiInfo, FiLock, FiMoreHorizontal, FiRefreshCw, FiRepeat, FiSave, FiSearch } from "react-icons/fi";
 import { eventTransferApi } from "@/services/eventTransferApi";
 import { TablePagination } from "@/components/common/TablePagination";
-import type { GiftPolicyData, OrganizerGiftItem, OrganizerListingItem, PageData, ResalePolicyData, TransferSettingsData } from "@/types/eventTransfer";
+import type { GiftPolicyData, OrganizerGiftItem, OrganizerListingItem, PageData, PlatformTransferPolicyData, ResalePolicyData, TransferSettingsData } from "@/types/eventTransfer";
 import { GiftDetailModal } from "./components/GiftDetailModal";
 import { ResaleListingDetailModal } from "./components/ResaleListingDetailModal";
 import { TransferStatus, transferDate, transferMoney, type TransferEventInfo } from "./components/TransferRecordDetails";
@@ -86,25 +86,29 @@ function SaveActions({ canWrite, dirty, saving, invalid, message, error, onSave,
  * Form cấu hình bán lại vé: khung giá tối thiểu và giá trần theo phần trăm giá gốc, phí dịch vụ, yêu cầu duyệt tin đăng
  * và khung thời gian bán lại. Có kiểm tra hợp lệ, lưu kèm phiên bản kỳ vọng để phát hiện xung đột.
  */
-function ResalePolicy({ eventId, policy, canWrite, onSaved }: { eventId: string; policy: ResalePolicyData | null; canWrite: boolean; onSaved: (value: ResalePolicyData) => void }) {
+function ResalePolicy({ eventId, policy, platform, canWrite, onSaved }: { eventId: string; policy: ResalePolicyData | null; platform: PlatformTransferPolicyData; canWrite: boolean; onSaved: (value: ResalePolicyData) => void }) {
   const { t } = useTranslation();
-  const original = { enabled: policy?.enabled ?? false, min: String(policy?.minPricePercent ?? 80), max: String(policy?.maxPricePercent ?? 120), fee: String(policy?.serviceFeePercent ?? 5), requireApproval: policy?.requireApproval ?? false, start: localDate(policy?.opensAt ?? null), end: localDate(policy?.closesAt ?? null) };
+  const clampPrice = (value: number) => Math.min(platform.maxResalePercent, Math.max(platform.minResalePercent, value));
+  const original = { enabled: policy?.enabled ?? false, min: String(policy?.minPricePercent ?? clampPrice(80)), max: String(policy?.maxPricePercent ?? clampPrice(120)), fee: String(policy ? policy.serviceFeePercent ?? 5 : Math.min(5, platform.maxServiceFeePercent)), requireApproval: policy?.requireApproval ?? false, start: localDate(policy?.opensAt ?? null), end: localDate(policy?.closesAt ?? null) };
   const [draft, setDraft] = useState(original);
   const [advanced, setAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(original);
-  const locked = !canWrite || !draft.enabled || saving;
+  const allowEdit = canWrite && platform.resaleEnabled;
+  const locked = !allowEdit || !draft.enabled || saving;
   const min = Number(draft.min), max = Number(draft.max), fee = Number(draft.fee);
   const invalid = !draft.min || !draft.max || !Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max < min
     ? t("Giá tối thiểu phải từ 0% và không được vượt giá trần.")
-    : !draft.fee || !Number.isFinite(fee) || fee < 0 || fee > 100 ? t("Phí dịch vụ phải từ 0% đến 100%.") : windowError(draft.start, draft.end, t);
+    : !draft.fee || !Number.isFinite(fee) || fee < 0 || fee > 100 ? t("Phí dịch vụ phải từ 0% đến 100%.")
+    : draft.enabled && platform.resaleEnabled && (min < platform.minResalePercent || max > platform.maxResalePercent || fee > platform.maxServiceFeePercent)
+      ? t("Cập nhật giá và phí theo giới hạn của chính sách hệ thống.") : windowError(draft.start, draft.end, t);
   /** Cập nhật các trường của bản nháp và xóa thông báo cũ. */
   const change = (values: Partial<typeof draft>) => { setDraft({ ...draft, ...values }); setError(""); setMessage(""); };
   /** Gửi cấu hình bán lại lên API; thành công thì báo lên trên và lấy lại bản nháp từ kết quả, lỗi thì hiện thông báo. */
   const save = async () => {
-    if (!canWrite || saving || invalid || !dirty) return;
+    if (!allowEdit || saving || invalid || !dirty) return;
     setSaving(true); setError(""); setMessage("");
     try {
       const saved = await eventTransferApi.updateResalePolicy(eventId, { enabled: draft.enabled, minPricePercent: min, maxPricePercent: max, serviceFeePercent: fee, requireApproval: draft.requireApproval,
@@ -114,17 +118,18 @@ function ResalePolicy({ eventId, policy, canWrite, onSaved }: { eventId: string;
     } catch (cause) { setError(saveError(cause, t)); } finally { setSaving(false); }
   };
   return <section className="transfer-panel transfer-policy" aria-label={t("Cấu hình bán lại vé")}>
-    <PolicyHeading enabled={draft.enabled} canWrite={canWrite && !saving} onChange={enabled => change({ enabled })} />
+    <PolicyHeading enabled={draft.enabled && platform.resaleEnabled} canWrite={allowEdit && !saving} onChange={enabled => change({ enabled })} />
+    {!platform.resaleEnabled && <p className="transfer-error"><FiInfo />{t("Bán lại vé đang bị giới hạn bởi chính sách hệ thống.")}</p>}
     <div className="transfer-policy-fields" data-disabled={locked}>
       <div className="transfer-price-fields">
-        <Field id="resale-min" label={t("Giá tối thiểu (% giá gốc)")} hint={t("Ví dụ: 80 = 80% giá gốc")}><div className="transfer-input-unit">
-          <input id="resale-min" type="number" min={0} step="any" disabled={locked} value={draft.min} onChange={e => change({ min: e.target.value })} /><span>%</span>
+        <Field id="resale-min" label={t("Giá tối thiểu (% giá gốc)")} hint={t("Không thấp hơn {{percent}}% theo chính sách hệ thống.", { percent: platform.minResalePercent })}><div className="transfer-input-unit">
+          <input id="resale-min" type="number" min={platform.minResalePercent} max={platform.maxResalePercent} step="any" disabled={locked} value={draft.min} onChange={e => change({ min: e.target.value })} /><span>%</span>
         </div></Field>
-        <Field id="resale-max" label={t("Giá trần (% giá gốc)")} hint={t("Ví dụ: 120 = 120% giá gốc")}><div className="transfer-input-unit">
-          <input id="resale-max" type="number" min={min} step="any" disabled={locked} value={draft.max} onChange={e => change({ max: e.target.value })} /><span>%</span>
+        <Field id="resale-max" label={t("Giá trần (% giá gốc)")} hint={t("Không vượt quá {{percent}}% theo chính sách hệ thống.", { percent: platform.maxResalePercent })}><div className="transfer-input-unit">
+          <input id="resale-max" type="number" min={min} max={platform.maxResalePercent} step="any" disabled={locked} value={draft.max} onChange={e => change({ max: e.target.value })} /><span>%</span>
         </div></Field>
-        <Field id="resale-fee" label={t("Phí dịch vụ (áp dụng cho người bán)")} hint={t("Từ 0% đến 100% giá bán")}><div className="transfer-input-unit">
-          <input id="resale-fee" type="number" min={0} max={100} step="any" value={draft.fee} disabled={locked} onChange={e => change({ fee: e.target.value })} /><span>%</span>
+        <Field id="resale-fee" label={t("Phí dịch vụ (áp dụng cho người bán)")} hint={t("Tối đa {{percent}}% theo chính sách hệ thống.", { percent: platform.maxServiceFeePercent })}><div className="transfer-input-unit">
+          <input id="resale-fee" type="number" min={0} max={platform.maxServiceFeePercent} step="any" value={draft.fee} disabled={locked} onChange={e => change({ fee: e.target.value })} /><span>%</span>
         </div></Field>
       </div>
       <Advanced id="resale-advanced" open={advanced} onChange={() => setAdvanced(!advanced)}>
@@ -134,7 +139,7 @@ function ResalePolicy({ eventId, policy, canWrite, onSaved }: { eventId: string;
       </Advanced>
     </div>
     <div className="transfer-price-preview"><FiInfo /><p><strong>{t("Ví dụ minh họa")}:</strong><br />{t("Giá gốc")} {transferMoney(400000)} → {t("Người dùng có thể đăng bán từ")} <b>{invalid ? "—" : transferMoney(Math.ceil(400000 * min / 100))}</b> {t("đến")} <b>{invalid ? "—" : transferMoney(Math.floor(400000 * max / 100))}</b>.</p></div>
-    <SaveActions canWrite={canWrite} dirty={dirty} saving={saving} invalid={invalid} error={error} message={message} onSave={save} onReset={() => { setDraft(original); setError(""); setMessage(""); }} />
+    <SaveActions canWrite={allowEdit} dirty={dirty} saving={saving} invalid={invalid} error={error} message={message} onSave={save} onReset={() => { setDraft(original); setError(""); setMessage(""); }} />
   </section>;
 }
 
@@ -142,43 +147,53 @@ function ResalePolicy({ eventId, policy, canWrite, onSaved }: { eventId: string;
  * Form cấu hình tặng vé: yêu cầu eKYC người nhận, giới hạn số lần tặng mỗi vé, thời hạn nhận lời mời và khung thời gian nhận.
  * Lưu kèm phiên bản kỳ vọng để phát hiện xung đột.
  */
-function GiftPolicy({ eventId, policy, canWrite, onSaved }: { eventId: string; policy: GiftPolicyData | null; canWrite: boolean; onSaved: (value: GiftPolicyData) => void }) {
+function GiftPolicy({ eventId, policy, platform, canWrite, onSaved }: { eventId: string; policy: GiftPolicyData | null; platform: PlatformTransferPolicyData; canWrite: boolean; onSaved: (value: GiftPolicyData) => void }) {
   const { t } = useTranslation();
-  const original = { enabled: policy?.enabled ?? false, ttl: String(policy?.invitationTtlHours ?? 24), requireEkyc: policy?.requireEkyc ?? true, limitEnabled: (policy?.maxGiftCount ?? 3) > 0, limit: String(policy?.maxGiftCount || 3), start: localDate(policy?.opensAt ?? null), end: localDate(policy?.closesAt ?? null) };
+  const mandatoryLimit = platform.maxGiftCount > 0;
+  const defaultLimit = mandatoryLimit ? Math.min(3, platform.maxGiftCount) : 3;
+  const original = { enabled: policy?.enabled ?? false, ttl: String(policy?.invitationTtlHours ?? 24), requireEkyc: policy?.requireEkyc ?? true, limitEnabled: (policy?.maxGiftCount ?? defaultLimit) > 0, limit: String(policy?.maxGiftCount || defaultLimit), start: localDate(policy?.opensAt ?? null), end: localDate(policy?.closesAt ?? null) };
   const [draft, setDraft] = useState(original);
   const [advanced, setAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const dirty = JSON.stringify(draft) !== JSON.stringify(original);
-  const locked = !canWrite || !draft.enabled || saving;
+  const allowEdit = canWrite && platform.giftEnabled;
+  const requireEkyc = draft.requireEkyc || platform.requireGiftEkyc;
+  const limitEnabled = draft.limitEnabled || mandatoryLimit;
+  const policyNeedsUpdate = draft.enabled && ((!original.requireEkyc && platform.requireGiftEkyc) || (!original.limitEnabled && mandatoryLimit));
+  const dirty = JSON.stringify(draft) !== JSON.stringify(original) || policyNeedsUpdate;
+  const locked = !allowEdit || !draft.enabled || saving;
   const invalid = !draft.ttl || !Number.isInteger(Number(draft.ttl)) || Number(draft.ttl) < 1 || Number(draft.ttl) > 168
     ? t("Thời hạn nhận lời mời phải từ 1 đến 168 giờ.")
-    : draft.limitEnabled && (!draft.limit || !Number.isInteger(Number(draft.limit)) || Number(draft.limit) < 1 || Number(draft.limit) > 100)
-      ? t("Giới hạn số lần tặng phải từ 1 đến 100.") : windowError(draft.start, draft.end, t);
+    : limitEnabled && (!draft.limit || !Number.isInteger(Number(draft.limit)) || Number(draft.limit) < 1 || Number(draft.limit) > 100)
+      ? t("Giới hạn số lần tặng phải từ 1 đến 100.")
+      : draft.enabled && mandatoryLimit && Number(draft.limit) > platform.maxGiftCount
+        ? t("Cập nhật số lần tặng theo giới hạn của chính sách hệ thống.") : windowError(draft.start, draft.end, t);
   /** Cập nhật các trường của bản nháp và xóa thông báo cũ. */
   const change = (values: Partial<typeof draft>) => { setDraft({ ...draft, ...values }); setError(""); setMessage(""); };
   /** Gửi cấu hình tặng vé lên API; thành công thì báo lên trên và lấy lại bản nháp từ kết quả, lỗi thì hiện thông báo. */
   const save = async () => {
-    if (!canWrite || saving || invalid || !dirty) return;
+    if (!allowEdit || saving || invalid || !dirty) return;
     setSaving(true); setError(""); setMessage("");
     try {
-      const saved = await eventTransferApi.updateGiftPolicy(eventId, { enabled: draft.enabled, invitationTtlHours: Number(draft.ttl), requireEkyc: draft.requireEkyc, maxGiftCount: draft.limitEnabled ? Number(draft.limit) : 0,
+      const saved = await eventTransferApi.updateGiftPolicy(eventId, { enabled: draft.enabled, invitationTtlHours: Number(draft.ttl), requireEkyc, maxGiftCount: limitEnabled ? Number(draft.limit) : 0,
         opensAt: instant(draft.start), closesAt: instant(draft.end), ticketTypeScope: policy?.ticketTypeScope ?? "ALL",
         allowedTicketTypeIds: policy?.allowedTicketTypeIds ?? [], expectedVersion: policy?.version ?? null });
-      onSaved(saved); setDraft({ enabled: saved.enabled, ttl: String(saved.invitationTtlHours), requireEkyc: saved.requireEkyc ?? true, limitEnabled: (saved.maxGiftCount ?? 3) > 0, limit: String(saved.maxGiftCount || 3), start: localDate(saved.opensAt), end: localDate(saved.closesAt) }); setMessage(t("Đã lưu cấu hình tặng vé"));
+      onSaved(saved); setDraft({ enabled: saved.enabled, ttl: String(saved.invitationTtlHours), requireEkyc: saved.requireEkyc ?? true, limitEnabled: (saved.maxGiftCount ?? defaultLimit) > 0, limit: String(saved.maxGiftCount || defaultLimit), start: localDate(saved.opensAt), end: localDate(saved.closesAt) }); setMessage(t("Đã lưu cấu hình tặng vé"));
     } catch (cause) { setError(saveError(cause, t)); } finally { setSaving(false); }
   };
   return <section className="transfer-panel transfer-policy" aria-label={t("Cấu hình tặng vé")}>
-    <PolicyHeading gift enabled={draft.enabled} canWrite={canWrite && !saving} onChange={enabled => change({ enabled })} />
+    <PolicyHeading gift enabled={draft.enabled && platform.giftEnabled} canWrite={allowEdit && !saving} onChange={enabled => change({ enabled })} />
+    {!platform.giftEnabled && <p className="transfer-error"><FiInfo />{t("Tặng vé đang bị giới hạn bởi chính sách hệ thống.")}</p>}
+    {policyNeedsUpdate && platform.giftEnabled && <p className="transfer-error"><FiInfo />{t("Lưu cấu hình tặng vé để áp dụng chính sách hệ thống mới.")}</p>}
     <div className="transfer-gift-options">
-      <div className="transfer-gift-option"><Toggle label={t("Yêu cầu xác minh danh tính người nhận (eKYC)")} checked={draft.requireEkyc} disabled={locked} onChange={requireEkyc => change({ requireEkyc })} />
-        <div><h3>{t("Yêu cầu xác minh danh tính người nhận (eKYC)")}</h3><p>{draft.requireEkyc ? t("Người nhận cần hoàn thành eKYC trước khi nhận vé") : t("Không yêu cầu eKYC")}</p></div>
+      <div className="transfer-gift-option"><Toggle label={t("Yêu cầu xác minh danh tính người nhận (eKYC)")} checked={requireEkyc} disabled={locked || platform.requireGiftEkyc} onChange={requireEkyc => change({ requireEkyc })} />
+        <div><h3>{t("Yêu cầu xác minh danh tính người nhận (eKYC)")}</h3><p>{platform.requireGiftEkyc ? t("Bắt buộc theo chính sách hệ thống.") : requireEkyc ? t("Người nhận cần hoàn thành eKYC trước khi nhận vé") : t("Không yêu cầu eKYC")}</p></div>
       </div>
-      <div className="transfer-gift-option"><Toggle label={t("Giới hạn số lần tặng")} checked={draft.limitEnabled} disabled={locked} onChange={limitEnabled => change({ limitEnabled })} />
+      <div className="transfer-gift-option"><Toggle label={t("Giới hạn số lần tặng")} checked={limitEnabled} disabled={locked || mandatoryLimit} onChange={limitEnabled => change({ limitEnabled })} />
         <div className="transfer-field"><label htmlFor="gift-limit">{t("Giới hạn số lần tặng")}</label>
-          <div className="flex items-center gap-2"><input id="gift-limit" className="transfer-limit-input" type="number" min={1} max={100} step={1} value={draft.limit} disabled={locked || !draft.limitEnabled} onChange={e => change({ limit: e.target.value })} /><span className="text-xs app-text-muted">{t("lần/vé")}</span></div>
-          <p>{draft.limitEnabled ? t("Mỗi vé tối đa ") + draft.limit + t(" lần tặng (bao gồm cả lần hiện tại)") : t("Không giới hạn số lần tặng")}</p>
+          <div className="flex items-center gap-2"><input id="gift-limit" className="transfer-limit-input" type="number" min={1} max={mandatoryLimit ? platform.maxGiftCount : 100} step={1} value={draft.limit} disabled={locked || !limitEnabled} onChange={e => change({ limit: e.target.value })} /><span className="text-xs app-text-muted">{t("lần/vé")}</span></div>
+          <p>{mandatoryLimit ? t("Tối đa {{count}} lần mỗi vé theo chính sách hệ thống.", { count: platform.maxGiftCount }) : limitEnabled ? t("Mỗi vé tối đa ") + draft.limit + t(" lần tặng (bao gồm cả lần hiện tại)") : t("Không giới hạn số lần tặng")}</p>
         </div>
       </div>
     </div>
@@ -189,7 +204,7 @@ function GiftPolicy({ eventId, policy, canWrite, onSaved }: { eventId: string; p
         <Field id="gift-end" label={t("Thời gian kết thúc nhận tặng")} hint={t("Để trống = không giới hạn")}><input id="gift-end" type="datetime-local" disabled={locked} min={draft.start || undefined} value={draft.end} onChange={e => change({ end: e.target.value })} /></Field>
       </Advanced>
     </div>
-    <SaveActions canWrite={canWrite} dirty={dirty} saving={saving} invalid={invalid} error={error} message={message} onSave={save} onReset={() => { setDraft(original); setError(""); setMessage(""); }} />
+    <SaveActions canWrite={allowEdit} dirty={dirty} saving={saving} invalid={invalid} error={error} message={message} onSave={save} onReset={() => { setDraft(original); setError(""); setMessage(""); }} />
   </section>;
 }
 
@@ -380,11 +395,11 @@ export function EventTransfers() {
         }}>{tab === "resale" ? t("Bán lại vé") : t("Tặng vé")}</button>)}
     </div>
     <div role="tabpanel" id="transfer-panel-resale" aria-labelledby="transfer-tab-resale" hidden={activeTab !== "resale"} className="transfer-tab-content" key={eventId + "-resale"}>
-      <ResalePolicy eventId={eventId} policy={settings.resale} canWrite={settings.canWrite} onSaved={resale => setSettings(current => current && ({ ...current, resale }))} />
+      {settings.platform ? <ResalePolicy eventId={eventId} policy={settings.resale} platform={settings.platform} canWrite={settings.canWrite} onSaved={resale => setSettings(current => current && ({ ...current, resale }))} /> : <p role="alert">{t("Không thể tải chính sách chuyển nhượng của hệ thống.")}</p>}
       <Records eventId={eventId} kind="resale" eventInfo={eventInfo} resalePolicy={settings.resale} canWrite={settings.canWrite} />
     </div>
     <div role="tabpanel" id="transfer-panel-gift" aria-labelledby="transfer-tab-gift" hidden={activeTab !== "gift"} className="transfer-tab-content" key={eventId + "-gift"}>
-      <GiftPolicy eventId={eventId} policy={settings.gift} canWrite={settings.canWrite} onSaved={gift => setSettings(current => current && ({ ...current, gift }))} />
+      {settings.platform ? <GiftPolicy eventId={eventId} policy={settings.gift} platform={settings.platform} canWrite={settings.canWrite} onSaved={gift => setSettings(current => current && ({ ...current, gift }))} /> : <p role="alert">{t("Không thể tải chính sách chuyển nhượng của hệ thống.")}</p>}
       <Records eventId={eventId} kind="gift" eventInfo={eventInfo} canWrite={settings.canWrite} />
     </div>
   </div>;

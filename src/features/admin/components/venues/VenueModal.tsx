@@ -41,6 +41,7 @@ export const VenueModal: React.FC<VenueModalProps> = ({
     capacity: 1000,
     type: 'indoor',
     verified: true,
+    isPublic: true,
   };
 
   const [formData, setFormData] = useState<VenueFormData>(editingVenue || defaultFormData);

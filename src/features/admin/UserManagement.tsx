@@ -1,62 +1,69 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { FiEye, FiLock, FiUnlock, FiRefreshCw, FiUser, FiUsers, FiUserPlus, FiShield, FiX, FiCheck } from "react-icons/fi";
-import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
-import { AdminDataState } from "@/components/admin/AdminDataState";
-import { AdminPagination } from "@/components/admin/AdminPagination";
+import { FiEye, FiLock, FiUnlock, FiRefreshCw, FiUser, FiShield, FiX, FiCheck } from "react-icons/fi";
+import { Pencil, Plus } from "lucide-react";
+import {
+  BlogColGroup, BlogExport, BlogFilterPanel, BlogFilterSearch, BlogFilterSelect,
+  BlogPagination, BlogRefresh, BlogResizeHandle, BlogRowMenu, BlogSortHeader, BlogTableState,
+} from "@/components/blog/management/BlogManagementTable";
+import { useResizableColumns } from "@/components/blog/management/useResizableColumns";
+import { Badge } from "@/components/common/Badge";
+import { FilterChipGroup, type FilterSemanticColor } from "@/components/common/FilterChip";
+import { writeAdminExcel } from "@/utils/adminExcel";
+import "@/components/blog/management/blogManagement.css";
+import "./users/userManagement.css";
 import { AdminConfirmModal } from "@/components/admin/AdminConfirmModal";
 import { useTranslation } from "react-i18next";
-import { adminUserApi } from "@/services/adminUserApi";
+import { adminUserApi, type AdminUserListQuery, type AdminUserStats } from "@/services/adminUserApi";
 import type { AdminUserListItem } from "@/types";
 import { PATHS } from "@/routes/paths";
 import { toast } from "sonner";
-import { format } from "date-fns";
 
-import { CustomSelect } from "@/components/common/CustomSelect";
 import { CreateUserModal } from "./users/CreateUserModal";
+import { EditUserProfileModal } from "./users/EditUserProfileModal";
+import { ACCOUNT_STATUS_LABELS, accountRoleLabel, accountStatusLabel, formatAccountDate, isAccountStatus } from "./users/adminAccountLabels";
 import { adminUserErrorMessage } from "./users/adminUserErrors";
-import { ASSIGNABLE_ROLES, ROLE_HINT, ROLE_LABEL } from "./users/roleOptions";
+import { ASSIGNABLE_ROLES, ROLE_HINT, ROLE_LABEL, type AssignableRole } from "./users/roleOptions";
 
-const ROLE_TABS = ["ALL", "CUSTOMER", "ORGANIZER", "STAFF", "ADMIN"] as const;
-/** Giá trị tab vai trò: tất cả hoặc một vai trò cụ thể. */
-type RoleTab = (typeof ROLE_TABS)[number];
+type RoleTab = "ALL" | AssignableRole;
 
-/** Lớp CSS của nút tab vai trò, khác nhau giữa trạng thái đang chọn và chưa chọn. */
-const getTabStyle = (isActive: boolean) => {
-  return isActive 
-    ? "bg-slate-200 dark:bg-slate-700/80 app-text-main shadow-sm"
-    : "app-text-muted hover:bg-slate-100 dark:hover:bg-slate-800/50";
-};
+const roleColors = {
+  CUSTOMER: { badge: "primary", dot: "success" },
+  ORGANIZER: { badge: "warning", dot: "pending" },
+  STAFF: { badge: "purple", dot: "update" },
+  ADMIN: { badge: "danger", dot: "failure" },
+} as const satisfies Record<AssignableRole, { badge: string; dot: FilterSemanticColor }>;
 
-/** Lớp CSS màu cho huy hiệu số lượng của từng tab vai trò. */
-const getBadgeStyle = (tab: string) => {
-  switch (tab) {
-    case "CUSTOMER": return "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400";
-    case "ORGANIZER": return "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400";
-    case "ADMIN": return "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-400";
-    default: return "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-400";
-  }
-};
+const badgeClass = "inline-block! max-w-full truncate rounded-full! align-middle";
+const columns = [
+  { key: "index", label: "STT", fixed: true },
+  { key: "user", label: "Người dùng", sort: ["name", "name-desc"] },
+  { key: "contact", label: "Liên hệ" },
+  { key: "roles", label: "Vai trò" },
+  { key: "status", label: "Trạng thái", sort: ["status", "status-desc"] },
+  { key: "joined", label: "Tham gia", sort: ["oldest", "newest"] },
+  { key: "actions", label: "Thao tác", fixed: true },
+] as const;
 
 /** Trang quản lý người dùng: lọc, tìm kiếm, phân trang, khóa hoặc mở khóa tài khoản, tạo tài khoản và gán vai trò. */
 export default function AdminUserManagement() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || "vi";
+  const formatNumber = new Intl.NumberFormat(locale);
   const [users, setUsers] = useState<AdminUserListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
-
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [roleFilter, setRoleFilter] = useState("ALL");
-  const [sortParam, setSortParam] = useState("newest");
-
-  // số lượng hiển thị trên các tab
-  const [counts, setCounts] = useState<Record<RoleTab, number>>({ ALL: 0, CUSTOMER: 0, ORGANIZER: 0, STAFF: 0, ADMIN: 0 });
+  const [filters, setFilters] = useState<AdminUserListQuery>({});
+  const [roleFilter, setRoleFilter] = useState<RoleTab>("ALL");
+  const [sort, setSort] = useState("newest");
+  const [stats, setStats] = useState<AdminUserStats | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const { tableRef, widths, tableClassName, tableStyle, resizeHandleProps } = useResizableColumns(columns.length);
 
   // trạng thái gán vai trò
   const [editingRolesFor, setEditingRolesFor] = useState<AdminUserListItem | null>(null);
@@ -69,56 +76,50 @@ export default function AdminUserManagement() {
   const [statusReason, setStatusReason] = useState("");
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
+  const [editingProfile, setEditingProfile] = useState<AdminUserListItem | null>(null);
 
-  /** Tải danh sách người dùng theo bộ lọc, sắp xếp và phân trang hiện tại. */
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await adminUserApi.getUsers({
-        query: query.trim() || undefined,
-        status: statusFilter !== "ALL" ? statusFilter : undefined,
-        role: roleFilter !== "ALL" ? roleFilter : undefined,
-        sort: sortParam,
-        page,
-        size: pageSize,
-      });
-      setUsers(res.content || []);
-      setTotalPages(res.totalPages || 1);
-      setTotalItems(res.totalElements || 0);
+  const listQuery = useMemo(() => ({
+    query: filters.query || undefined,
+    status: filters.status || undefined,
+    fromDate: filters.fromDate || undefined,
+    toDate: filters.toDate || undefined,
+    role: roleFilter === "ALL" ? undefined : roleFilter,
+    sort,
+  }), [filters, roleFilter, sort]);
 
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
       setError(null);
-    } catch (err: unknown) {
-      console.error(err);
-      setError(t("Lỗi tải danh sách người dùng."));
-    } finally {
-      setLoading(false);
-    }
-  }, [query, statusFilter, roleFilter, sortParam, page, pageSize, t]);
-
-  /** Tải số lượng cho mọi tab bằng một yêu cầu duy nhất (trước đây mỗi vai trò một yêu cầu). */
-  /** Gọi API thống kê và cập nhật số lượng trên các tab. */
-  const loadStats = useCallback(async () => {
-    try {
-      const stats = await adminUserApi.getStats();
-      setCounts({
-        ALL: stats.total,
-        CUSTOMER: stats.byRole.CUSTOMER ?? 0,
-        ORGANIZER: stats.byRole.ORGANIZER ?? 0,
-        STAFF: stats.byRole.STAFF ?? 0,
-        ADMIN: stats.byRole.ADMIN ?? 0,
-      });
-    } catch {
-      // giữ nguyên số lượng trên tab; danh sách vẫn được tải bình thường
-    }
-  }, []);
+      try {
+        const result = await adminUserApi.getUsers({ ...listQuery, page: page + 1, size: pageSize });
+        if (!active) return;
+        setUsers(result.content ?? []);
+        setTotalItems(result.totalElements);
+        const lastPage = Math.max(0, Math.ceil(result.totalElements / pageSize) - 1);
+        if (page > lastPage) setPage(lastPage);
+      } catch {
+        if (active) setError(t("Lỗi tải danh sách người dùng."));
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [listQuery, page, pageSize, refreshKey, t]);
 
   useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+    let active = true;
+    void adminUserApi.getStats().then(result => {
+      if (active) setStats(result);
+    }).catch(() => {
+      // Danh sách vẫn dùng được khi thống kê tạm thời không tải được.
+    });
+    return () => { active = false; };
+  }, [refreshKey]);
 
-  useEffect(() => {
-    loadStats();
-  }, [loadStats]);
+  const refresh = () => setRefreshKey(key => key + 1);
 
   /** Mở hộp thoại xác nhận khóa hoặc mở khóa cho một tài khoản. */
   const askStatusChange = (user: AdminUserListItem, next: "ACTIVE" | "INACTIVE") => {
@@ -134,8 +135,7 @@ export default function AdminUserManagement() {
       await adminUserApi.updateUserStatus(statusChange.user.id, statusChange.next, statusChange.next === "INACTIVE" ? statusReason.trim() || undefined : undefined);
       toast.success(statusChange.next === "ACTIVE" ? t("Đã mở khóa tài khoản thành công!") : t("Đã khóa tài khoản thành công!"));
       setStatusChange(null);
-      fetchUsers();
-      loadStats();
+      refresh();
     } catch (err) {
       toast.error(adminUserErrorMessage(err, t, t("Không thể cập nhật trạng thái tài khoản.")));
     } finally {
@@ -152,8 +152,7 @@ export default function AdminUserManagement() {
       toast.success(t("Phân quyền tài khoản thành công!"));
       setConfirmingRoles(false);
       setEditingRolesFor(null);
-      fetchUsers();
-      loadStats();
+      refresh();
     } catch (err) {
       console.error(err);
       setConfirmingRoles(false);
@@ -174,212 +173,203 @@ export default function AdminUserManagement() {
   const rolesChanged = !!editingRolesFor
     && (selectedRoles.length !== originalRoles.length || selectedRoles.some((r) => !originalRoles.includes(r)));
   const removesAdmin = originalRoles.includes("ADMIN") && !selectedRoles.includes("ADMIN");
-  /** Tên hiển thị của vai trò; vai trò lạ giữ nguyên mã. */
-  const roleName = (role: string) => (role in ROLE_LABEL ? t(ROLE_LABEL[role as keyof typeof ROLE_LABEL]) : role);
+
+  const roleName = (role: string) => t(accountRoleLabel(role));
+  const statusName = (status: string) => t(accountStatusLabel(status));
+
+  const exportUsers = async () => {
+    if (exporting || loading || error || !totalItems) return;
+    setExporting(true);
+    try {
+      const rows: (string | number)[][] = [
+        [t("STT"), t("Người dùng"), "ID", "Email", t("Số điện thoại"), t("Vai trò"), t("Trạng thái"), t("Tham gia")],
+      ];
+      for (let exportPage = 1; ; exportPage++) {
+        const result = await adminUserApi.getUsers({ ...listQuery, page: exportPage, size: 100 });
+        for (const user of result.content) {
+          rows.push([rows.length, user.fullName || "", user.id, user.email || "", user.phoneNumber || "",
+            user.roles?.map(roleName).join(", ") ?? "", statusName(user.status), formatAccountDate(user.createdAt)]);
+        }
+        if (result.content.length === 0 || exportPage >= result.totalPages) break;
+      }
+      await writeAdminExcel(rows, "Users", "HaloTicket-Users.xlsx");
+    } catch {
+      toast.error(t("Không thể xuất file Excel. Vui lòng thử lại."));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <AdminPageHeader 
-        title={t("Quản lý người dùng")}
-        description={t("Danh sách tài khoản khách hàng, ban tổ chức và ban quản trị.")}
-      />
-
-      {/* Tổng quan và thanh bộ lọc */}
-      <div className="app-bg-card border border-slate-200 dark:border-slate-800 rounded-lg p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div>
-            <h2 className="text-base font-bold app-text-main flex items-center gap-2">
-              <FiUsers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>{t("Tổng quan & Lọc người dùng")}</span>
-            </h2>
-            <p className="text-xs app-text-muted mt-0.5">
-              {t("Quản lý tất cả tài khoản trên hệ thống, phân quyền và trạng thái.")}
-            </p>
+    <div className="blog-management-workspace user-management-workspace min-w-0 space-y-3 pb-24">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-2.5">
+          <nav aria-label={t("Đường dẫn điều hướng")} className="text-xs font-semibold">
+            <span aria-current="page" className="text-brand-primary">{t("Quản lý người dùng")}</span>
+          </nav>
+          <div className="space-y-0.5">
+            <h1 className="blog-management-page-title">{t("Quản lý người dùng")}</h1>
+            <p className="text-sm app-text-muted">{t("Quản lý tài khoản, phân quyền và trạng thái người dùng trên hệ thống.")}</p>
           </div>
+        </div>
+        <button type="button" onClick={() => setShowCreate(true)} className="blog-management-button blog-management-create">
+          <Plus size={16} aria-hidden="true" />{t("Thêm người dùng")}
+        </button>
+      </header>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowCreate(true)}
-              className="px-3 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 text-xs font-bold"
-            >
-              <FiUserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t("Thêm người dùng")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => { fetchUsers(); loadStats(); }}
-              className="p-2 bg-slate-50 dark:bg-slate-800/80 text-app-text-main rounded-md border border-slate-200 dark:border-slate-700 hover:border-blue-500 cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 text-xs font-bold"
-              title={t("Tải lại dữ liệu")}
-            >
-              <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-blue-600" : ""}`} />
-              <span>{t("Làm mới")}</span>
-            </button>
+      <BlogFilterPanel
+        dateLabel={t("Tham gia")}
+        dateRangeLabels={{ from: t("Tham gia từ ngày"), to: t("Tham gia đến ngày") }}
+        onApply={form => {
+          setFilters({
+            query: String(form.get("keyword") ?? "").trim(),
+            status: String(form.get("status") ?? ""),
+            fromDate: String(form.get("fromDate") ?? ""),
+            toDate: String(form.get("toDate") ?? ""),
+          });
+          setPage(0);
+        }}
+        onClear={() => {
+          setFilters({});
+          setRoleFilter("ALL");
+          setSort("newest");
+          setPage(0);
+        }}
+        chips={(
+          <FilterChipGroup<RoleTab>
+            label={t("Lọc theo vai trò người dùng")}
+            options={[
+              { value: "ALL", label: t("Tất cả"), count: stats ? formatNumber.format(stats.total) : undefined },
+              ...ASSIGNABLE_ROLES.map(role => ({
+                value: role,
+                label: roleName(role),
+                count: stats ? formatNumber.format(stats.byRole[role] ?? 0) : undefined,
+                semanticColor: roleColors[role].dot,
+              })),
+            ]}
+            value={roleFilter}
+            onChange={role => { setRoleFilter(role); setPage(0); }}
+          />
+        )}
+      >
+        <BlogFilterSearch label={t("Tìm theo tên, email, sđt...")} />
+        <BlogFilterSelect label={t("Trạng thái")} name="status">
+          <option value="">{t("Tất cả")}</option>
+          {Object.entries(ACCOUNT_STATUS_LABELS).map(([status, label]) => <option key={status} value={status}>{t(label)}</option>)}
+        </BlogFilterSelect>
+      </BlogFilterPanel>
+
+      <section className="blog-management-panel space-y-2.5 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-extrabold tracking-tight sm:text-lg">
+            {t("Danh sách người dùng")} ({formatNumber.format(totalItems)})
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            <BlogRefresh loading={loading} onRefresh={refresh} />
+            <BlogExport loading={exporting} disabled={loading || !!error || totalItems === 0} onExport={() => void exportUsers()} />
           </div>
         </div>
 
-        {/* Bộ lọc theo tab */}
-        <div className="flex flex-col xl:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 app-bg-subnav p-1 rounded-lg border border-slate-200 dark:border-slate-800 w-full xl:w-auto flex-wrap overflow-x-auto no-scrollbar">
-            {ROLE_TABS.map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setRoleFilter(tab);
-                  setPage(1);
-                }}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${getTabStyle(roleFilter === tab)}`}
-              >
-                {tab === "ALL" ? t("Tất cả") : tab === "ADMIN" ? t("Admin") : t(ROLE_LABEL[tab])}
-                <span className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-black ${getBadgeStyle(tab)}`}>
-                  {counts[tab]}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          {/* Tìm kiếm và chọn */}
-          <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-              placeholder={t("Tìm theo tên, email, sđt...")}
-              className="min-h-9 min-w-[200px] flex-1 rounded-md border app-border app-bg-card px-3 text-xs font-medium app-text-main placeholder:app-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
-            />
-            
-            <div className="w-[140px] flex-shrink-0">
-              <CustomSelect
-                value={statusFilter}
-                onChange={(val) => { setStatusFilter(val); setPage(1); }}
-                options={[
-                  { value: "ALL", label: t("Trạng thái") },
-                  { value: "ACTIVE", label: t("Hoạt động") },
-                  { value: "INACTIVE", label: t("Bị khóa") }
-                ]}
-              />
-            </div>
-
-            <div className="w-[130px] flex-shrink-0">
-              <CustomSelect
-                value={sortParam}
-                onChange={(val) => { setSortParam(val); setPage(1); }}
-                options={[
-                  { value: "newest", label: t("Mới nhất") },
-                  { value: "oldest", label: t("Cũ nhất") },
-                  { value: "name", label: t("Tên A-Z") }
-                ]}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="app-bg-card border border-slate-200 dark:border-slate-800 rounded-lg p-5 shadow-xs">
-        {loading && users.length === 0 ? (
-          <div className="p-10"><AdminDataState state="loading" /></div>
-        ) : error ? (
-          <div className="p-10"><AdminDataState state="error" message={error} onRetry={fetchUsers} /></div>
-        ) : users.length === 0 ? (
-          <div className="p-10"><AdminDataState state="empty" message={t("Không tìm thấy người dùng nào phù hợp.")} /></div>
-        ) : (
-          <div className="overflow-x-auto no-scrollbar">
-            <table className="w-full text-left text-xs table-fixed min-w-[900px]">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 app-text-muted font-bold text-[11px] uppercase tracking-wider bg-slate-50/50 dark:bg-slate-800/30">
-                  <th className="py-3 px-4 w-[28%]">{t("Người dùng")}</th>
-                  <th className="py-3 px-4 w-[20%]">{t("Liên hệ")}</th>
-                  <th className="py-3 px-4 w-[18%]">{t("Vai trò")}</th>
-                  <th className="py-3 px-4 w-[12%] text-center">{t("Trạng thái")}</th>
-                  <th className="py-3 px-4 w-[12%]">{t("Tham gia")}</th>
-                  <th className="py-3 px-4 w-[10%] text-right">{t("Thao tác")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {users.map(user => (
-                  <tr key={user.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/50 transition-colors">
-                    <td className="py-3 px-4 align-top">
-                      <div className="flex items-center gap-3">
-                        {user.avatarUrl ? (
-                          <img src={user.avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover border app-border" />
-                        ) : (
-                          <div className="w-9 h-9 rounded-full app-bg-subnav flex items-center justify-center text-slate-400">
-                            <FiUser className="w-4 h-4" />
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="font-bold text-[13px] app-text-main truncate">{user.fullName || t("Người dùng")}</div>
-                          <div className="text-[11px] app-text-muted mt-0.5 font-mono">ID: {user.id?.substring(0, 8)}</div>
-                        </div>
+        <div className="blog-management-table-scroll user-management-table-scroll" role="region" aria-label={t("Danh sách người dùng")} tabIndex={0}>
+          <table ref={tableRef} style={tableStyle} className={`blog-management-table user-management-table ${tableClassName}`} aria-busy={loading}>
+            {widths ? <BlogColGroup widths={widths} /> : (
+              <colgroup>
+                {columns.map(({ key }) => <col key={key} className={`user-col-${key}`} />)}
+              </colgroup>
+            )}
+            <thead>
+              <tr>
+                {columns.map((column, index) => {
+                  const label = t(column.label);
+                  const headerClass = `user-col-${column.key}`;
+                  const resizeHandle = "fixed" in column ? undefined : <BlogResizeHandle {...resizeHandleProps(index, label)} />;
+                  if ("sort" in column) {
+                    const [asc, desc] = column.sort;
+                    const direction = sort === asc ? "asc" : sort === desc ? "desc" : undefined;
+                    return <BlogSortHeader key={column.key} className={headerClass} direction={direction}
+                      onSort={() => {
+                        setSort(direction === "asc" ? desc : asc);
+                        setPage(0);
+                      }}
+                      resizeHandle={resizeHandle}>{label}</BlogSortHeader>;
+                  }
+                  return <th key={column.key} className={headerClass} scope="col">{label}{resizeHandle}</th>;
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {loading || error || users.length === 0 ? (
+                <BlogTableState columns={columns.length} loading={loading} error={error} title={t("Không tìm thấy người dùng nào phù hợp.")}>
+                  {error && <button type="button" className="blog-management-control blog-management-button" onClick={refresh}>{t("Thử lại")}</button>}
+                </BlogTableState>
+              ) : users.map((user, index) => {
+                const fullName = user.fullName?.trim() || t("Người dùng");
+                const status = statusName(user.status);
+                const joinedAt = formatAccountDate(user.createdAt);
+                const nextStatus = user.status === "ACTIVE" ? "INACTIVE"
+                  : user.status === "INACTIVE" || user.status === "BANNED" ? "ACTIVE" : null;
+                const actionLabel = t(nextStatus === "INACTIVE" ? "Khóa" : "Mở khóa");
+                const StatusIcon = nextStatus === "INACTIVE" ? FiLock : FiUnlock;
+                return (
+                  <tr key={user.id}>
+                    <td className="text-center tabular-nums">{page * pageSize + index + 1}</td>
+                    <td>
+                      <div className="truncate font-semibold" title={fullName}>{fullName}</div>
+                      <div className="truncate font-mono text-xs app-text-muted" title={user.id}>ID: {user.id.slice(0, 8)}</div>
+                    </td>
+                    <td>
+                      <div className="truncate font-medium" title={user.email || undefined}>{user.email || "—"}</div>
+                      <div className="truncate text-xs app-text-muted" title={user.phoneNumber || undefined}>{user.phoneNumber || "—"}</div>
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {user.roles?.length ? user.roles.map(role => (
+                          <Badge key={role} variant={Object.hasOwn(roleColors, role) ? roleColors[role as AssignableRole].badge : "secondary"}
+                            className={badgeClass} title={roleName(role)}>{roleName(role)}</Badge>
+                        )) : <span className="app-text-muted">—</span>}
                       </div>
                     </td>
-                    <td className="py-3 px-4 align-top">
-                      <div className="app-text-main font-medium truncate">{user.email}</div>
-                      <div className="app-text-muted text-[11px] mt-0.5">{user.phoneNumber || "-"}</div>
+                    <td>
+                      <Badge variant={user.status === "ACTIVE" ? "success" : isAccountStatus(user.status) ? "danger" : "secondary"}
+                        className={badgeClass} title={status}>{status}</Badge>
                     </td>
-                    <td className="py-3 px-4 align-top">
-                      <div className="flex flex-wrap gap-1">
-                        {user.roles && user.roles.map(role => (
-                          <span key={role} className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                            role === "ADMIN" ? "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400" :
-                            role === "ORGANIZER" ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" :
-                            "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                          }`}>
-                            {role}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 align-top text-center">
-                      <span className={`inline-flex items-center justify-center min-w-[70px] rounded border px-1.5 py-0.5 text-[11px] font-semibold ${user.status === "ACTIVE" ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-400" : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400"}`}>
-                        {user.status === "ACTIVE" ? t("Hoạt động") : t("Bị khóa")}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 align-top app-text-muted text-[11px]">
-                      {user.createdAt ? format(new Date(user.createdAt), "dd/MM/yyyy HH:mm") : "-"}
-                    </td>
-                    <td className="py-3 px-4 align-top text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Link to={`${PATHS.ADMIN_USER_MANAGEMENT}/${user.id}`} title={t("Chi tiết")} className="inline-flex h-7 w-7 items-center justify-center rounded bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-500/10 dark:text-blue-400 dark:hover:bg-blue-500/20 transition-colors">
-                          <FiEye className="w-3.5 h-3.5" />
+                    <td className="truncate whitespace-nowrap tabular-nums app-text-muted" title={joinedAt}>{joinedAt}</td>
+                    <td>
+                      <div className="user-row-actions flex items-center justify-end whitespace-nowrap">
+                        <Link to={`${PATHS.ADMIN_USER_MANAGEMENT}/${user.id}`} title={t("Chi tiết")} aria-label={t("Chi tiết")}
+                          className="blog-management-icon app-text-brand">
+                          <FiEye size={15} aria-hidden="true" />
                         </Link>
-                        <button title={t("Phân quyền")} onClick={() => { setEditingRolesFor(user); setSelectedRoles(user.roles || []); }} className="inline-flex h-7 w-7 items-center justify-center rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-400 dark:hover:bg-indigo-500/20 transition-colors">
-                          <FiShield className="w-3.5 h-3.5" />
+                        <button type="button" title={t("Phân quyền")} aria-label={t("Phân quyền")}
+                          onClick={() => { setEditingRolesFor(user); setSelectedRoles(user.roles ?? []); }}
+                          className="blog-management-icon app-text-brand">
+                          <FiShield size={15} aria-hidden="true" />
                         </button>
-                        {user.status === "ACTIVE" ? (
-                          <button title={t("Khóa")} onClick={() => askStatusChange(user, "INACTIVE")} className="inline-flex h-7 w-7 items-center justify-center rounded bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20 transition-colors">
-                            <FiLock className="w-3.5 h-3.5" />
+                        <BlogRowMenu>
+                          <button type="button" onClick={() => setEditingProfile(user)} className="blog-management-action">
+                            <Pencil size={15} aria-hidden="true" />{t("Sửa thông tin")}
                           </button>
-                        ) : (
-                          <button title={t("Mở khóa")} onClick={() => askStatusChange(user, "ACTIVE")} className="inline-flex h-7 w-7 items-center justify-center rounded bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20 transition-colors">
-                            <FiUnlock className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                          {nextStatus && (
+                            <button type="button" onClick={() => askStatusChange(user, nextStatus)}
+                              className={`blog-management-action ${nextStatus === "INACTIVE" ? "text-(--color-danger)" : "text-(--color-success)"}`}>
+                              <StatusIcon size={15} aria-hidden="true" />{actionLabel}
+                            </button>
+                          )}
+                        </BlogRowMenu>
                       </div>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
-        {totalItems > 0 && (
-          <AdminPagination 
-            currentPage={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            totalItems={totalItems}
-            pageSize={pageSize}
-            onPageSizeChange={(newSize) => { setPageSize(newSize); setPage(1); }}
-            pageSizeOptions={[15, 30, 50, 100]}
-          />
+        {!loading && !error && (
+          <BlogPagination compact page={page} size={pageSize} total={totalItems} itemsLabel={t("người dùng")}
+            onPage={setPage} onSize={size => { setPageSize(size); setPage(0); }} />
         )}
-      </div>
+      </section>
 
       {/* Hộp thoại gán vai trò */}
       {editingRolesFor && (
@@ -450,7 +440,16 @@ export default function AdminUserManagement() {
       {showCreate && (
         <CreateUserModal
           onClose={() => setShowCreate(false)}
-          onCreated={() => { setPage(1); fetchUsers(); loadStats(); }}
+          onCreated={() => { setPage(0); refresh(); }}
+        />
+      )}
+
+      {editingProfile && (
+        <EditUserProfileModal
+          key={editingProfile.id}
+          user={editingProfile}
+          onClose={() => setEditingProfile(null)}
+          onSaved={() => { setEditingProfile(null); refresh(); }}
         />
       )}
 

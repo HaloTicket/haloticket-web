@@ -122,7 +122,7 @@ describe("EventAnnouncements", () => {
     renderPage();
     await screen.findByText(/5 người/);
 
-    // Select PROMOTION on CUSTOMER, then switch to STAFF -> auto-switches to INTERNAL
+    // Chọn PROMOTION ở nhóm CUSTOMER rồi chuyển sang STAFF -> tự động chuyển sang INTERNAL
     fireEvent.click(screen.getByRole("radio", { name: /Quảng bá & ưu đãi/ }));
     fireEvent.click(screen.getByRole("radio", { name: /Nhân viên \(STAFF\)/ }));
     expect((screen.getByRole("radio", { name: /Thông báo nội bộ/ }) as HTMLInputElement).checked).toBe(true);
@@ -141,7 +141,7 @@ describe("EventAnnouncements", () => {
     const suggestions = screen.getByRole("listbox");
     const memberOption = within(suggestions).getByRole("option", { name: /Nguyễn Văn A.*a@halo.vn.*Nhân viên check-in/ });
 
-    // Submit disabled until member selected
+    // Nút gửi bị vô hiệu hóa cho tới khi chọn thành viên
     const submitBtn = screen.getByRole("button", { name: "Gửi nội bộ" }) as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
 
@@ -184,20 +184,20 @@ describe("EventAnnouncements", () => {
     expect(signals).toHaveLength(1);
     expect(signals[0].aborted).toBe(false);
 
-    // Check 5 customer scopes
+    // Kiểm tra 5 phạm vi khách hàng
     const scopeSelect = screen.getByLabelText(/Phạm vi nhận/) as HTMLSelectElement;
     expect(Array.from(scopeSelect.options).map((o) => o.value)).toEqual(["ALL", "TICKET_TYPE", "SHOWTIME", "CHECKED_IN", "NOT_CHECKED_IN"]);
 
-    // Switching scope aborts in-flight count request
+    // Đổi phạm vi sẽ hủy yêu cầu đếm đang chạy
     fireEvent.change(scopeSelect, { target: { value: "CHECKED_IN" } });
     expect(signals[0].aborted).toBe(true);
 
-    // Error state shows retry button and keeps submit disabled
+    // Trạng thái lỗi hiển thị nút thử lại và giữ nút gửi bị vô hiệu hóa
     expect(await screen.findByText(/Không thể tính số người nhận/)).toBeTruthy();
     const submitBtn = screen.getByRole("button", { name: "Gửi duyệt" }) as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
 
-    // Retry returns 0 -> blocks send
+    // Thử lại trả về 0 -> chặn gửi thông báo
     fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(await screen.findByText(/0 người/)).toBeTruthy();
     expect(submitBtn.disabled).toBe(true);

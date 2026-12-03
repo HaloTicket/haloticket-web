@@ -88,6 +88,8 @@ export default function GiftInvitation() {
       const code = JSON.stringify(response ?? (cause instanceof Error ? cause.message : ""));
       setError(code.includes("EKYC_REQUIRED") ? t("Bạn cần hoàn tất eKYC trước khi nhận vé của sự kiện này.")
         : code.includes("EKYC_SERVICE_UNAVAILABLE") ? t("Chưa thể kiểm tra eKYC. Lời mời vẫn được giữ nguyên, vui lòng thử lại.")
+        : code.includes("GIFT_DISABLED_BY_PLATFORM") ? t("Tặng vé đang bị giới hạn bởi chính sách hệ thống.")
+        : code.includes("POLICY_SERVICE_UNAVAILABLE") ? t("Chưa thể kiểm tra chính sách chuyển nhượng. Vui lòng thử lại.")
         : t("Không thể nhận vé. Vui lòng kiểm tra lại lời mời hoặc thử lại."));
     }
     finally { setBusy(false); }

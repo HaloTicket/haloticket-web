@@ -2,10 +2,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useBlogAutosave } from "@/components/blog/management/useBlogAutosave";
+import { extractBlogApiError } from "@/services/blogManagementApi";
 import {
   extractEventCardIds,
   getAdminPostActions,
   getOrganizerPostActions,
+  mapBlogErrorMessage,
   sanitizeDocForSave,
   stripUnlinkedEventCards,
 } from "@/utils/blogManagement";
@@ -293,5 +295,24 @@ describe("Action gating & cross-scope document sanitization", () => {
 
     const synced = stripUnlinkedEventCards(sanitized, ["evt-1"]);
     expect(extractEventCardIds(synced)).toEqual(["evt-1"]);
+  });
+
+  it("extracts nested BlogExceptionHandler error code and maps BLOG_FIELD_INVALID", () => {
+    const info = extractBlogApiError({
+      response: {
+        status: 422,
+        data: {
+          status: 422,
+          message: "invalid organizerProfileId",
+          data: { code: "BLOG_FIELD_INVALID", detail: "invalid organizerProfileId" },
+        },
+      },
+    });
+    expect(info.status).toBe(422);
+    expect(info.code).toBe("BLOG_FIELD_INVALID");
+    expect(info.message).toBe("invalid organizerProfileId");
+    expect(mapBlogErrorMessage(info.code, info.message)).toBe(
+      "Dữ liệu không hợp lệ (invalid organizerProfileId).",
+    );
   });
 });

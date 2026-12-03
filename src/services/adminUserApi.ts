@@ -1,5 +1,5 @@
 import axiosClient from "./axiosClient";
-import type { PaginatedResponse, AdminUserListItem, AdminUserDetailResponse } from "@/types";
+import type { PaginatedResponse, AdminUserListItem, AdminUserDetailResponse, AdminAccountStatus } from "@/types";
 /** Thông tin quản trị viên cung cấp để mở tài khoản. Không có mật khẩu: người dùng tự đặt qua chức năng "Quên mật khẩu". */
 /** What an administrator supplies to open an account. No password: the person sets one through "Quên mật khẩu". */
 export interface AdminUserCreateRequest {
@@ -20,7 +20,7 @@ export interface AdminUserStats {
 export interface AdminAuditItem {
   id: string;
   actorEmail?: string;
-  action: "CREATE_USER" | "CHANGE_STATUS" | "CHANGE_ROLES" | string;
+  action: "CREATE_USER" | "CHANGE_STATUS" | "CHANGE_ROLES" | "CHANGE_PROFILE" | string;
   targetId: string;
   targetEmail?: string;
   oldValue?: string;
@@ -29,10 +29,22 @@ export interface AdminAuditItem {
   createdAt: string;
 }
 
+export interface AdminUserListQuery {
+  query?: string;
+  status?: string;
+  ekycStatus?: string;
+  role?: string;
+  fromDate?: string;
+  toDate?: string;
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
 export const adminUserApi = {
-  /** Lấy danh sách người dùng có lọc theo từ khóa, trạng thái, eKYC, vai trò, sắp xếp và phân trang. */
-  getUsers: (params: { query?: string; status?: string; ekycStatus?: string; role?: string; sort?: string; page?: number; size?: number }) =>
-    axiosClient.get<unknown, PaginatedResponse<AdminUserListItem>>("/users/admin", { params }),
+  /** Lấy danh sách người dùng có lọc theo từ khóa, trạng thái, eKYC, vai trò, ngày tham gia, sắp xếp và phân trang. */
+  getUsers: (params: AdminUserListQuery, signal?: AbortSignal) =>
+    axiosClient.get<unknown, PaginatedResponse<AdminUserListItem>>("/users/admin", signal ? { params, signal } : { params }),
 
   /** Lấy số liệu thống kê người dùng theo vai trò và trạng thái. */
   getStats: () =>
@@ -49,6 +61,9 @@ export const adminUserApi = {
   /** Tạo tài khoản người dùng mới do quản trị viên mở. */
   createUser: (body: AdminUserCreateRequest) =>
     axiosClient.post<unknown, AdminUserListItem>("/users/admin", body),
+
+  updateUserProfile: (id: string, body: { fullName?: string; phoneNumber?: string; roles?: string[]; status?: AdminAccountStatus; reason?: string }) =>
+    axiosClient.patch<unknown, void>(`/users/admin/${id}/profile`, body),
 
   /** Đổi trạng thái tài khoản, kèm lý do nếu có. */
   updateUserStatus: (id: string, status: string, reason?: string) =>

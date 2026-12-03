@@ -73,9 +73,12 @@ export const adminReconciliationApi = {
   /** Lấy số liệu tổng quan của màn đối soát. */
   getSummary: (signal?: AbortSignal) =>
     axiosClient.get<ReconciliationSummary>(`${base}/summary`, { signal }) as unknown as Promise<ReconciliationSummary>,
-  /** Lấy một trang ngoại lệ thanh toán theo trạng thái. */
-  getExceptions: (params: { status: string; page: number; size: number }, signal?: AbortSignal) =>
-    axiosClient.get<PaymentExceptionPage>(`${base}/exceptions`, { params, signal }) as unknown as Promise<PaymentExceptionPage>,
+  /** Lấy một trang ngoại lệ thanh toán theo trạng thái (bỏ trống để lấy tất cả). */
+  getExceptions: (params: { status?: string; page: number; size: number }, signal?: AbortSignal) => {
+    const query: Record<string, string | number> = { page: params.page, size: params.size };
+    if (params.status) query.status = params.status;
+    return axiosClient.get<PaymentExceptionPage>(`${base}/exceptions`, { params: query, signal }) as unknown as Promise<PaymentExceptionPage>;
+  },
   /** Đánh dấu đã xử lý một ngoại lệ thanh toán, kèm ghi chú và cờ cho biết đã hoàn tiền thủ công hay chưa. */
   resolveException: (id: string, body: { note: string; refundedManually: boolean }) =>
     axiosClient.post(`${base}/exceptions/${encodeURIComponent(id)}/resolve`, body) as unknown as Promise<PaymentExceptionItem>,

@@ -119,6 +119,50 @@ interface OrganizerPayoutDetailDto extends Omit<PayoutResponse, "timeline" | "ac
   receiptUrl?: string;
 }
 
+const optionalText = (value: unknown) => typeof value === "string" ? value.trim() : "";
+
+function normalizePayoutTimeline(timeline?: OrganizerPayoutTimelineDto[] | null) {
+  return (timeline ?? []).map(entry => ({
+    status: entry.status || "",
+    occurredAt: entry.occurredAt || entry.at || "",
+    publicMessage: entry.publicMessage || entry.reason,
+  })).filter(entry => Number.isFinite(Date.parse(entry.occurredAt)));
+}
+
+/** Compatibility for payment-service versions that predate the organizer name field. */
+async function addLegacyPayoutNames<T extends PayoutResponse>(rows: T[]): Promise<T[]> {
+  const needsLookup = (row: T) => !Object.hasOwn(row, "organizerName") && !!optionalText(row.eventId);
+  const eventIds = [...new Set(rows.filter(needsLookup).map(row => row.eventId))];
+  const labels = new Map<string, { title: string; organizerName: string; ownerId: string }>();
+
+  for (let index = 0; index < eventIds.length; index += 6) {
+    await Promise.all(eventIds.slice(index, index + 6).map(async id => {
+      try {
+        const event = await axiosClient.get(`/events/${encodeURIComponent(id)}`) as unknown as {
+          id?: string; title?: string; organizer?: { name?: string; userId?: string };
+        };
+        if (event?.id !== id) return;
+        labels.set(id, {
+          title: optionalText(event.title),
+          organizerName: optionalText(event.organizer?.name),
+          ownerId: optionalText(event.organizer?.userId),
+        });
+      } catch {
+        // The payout record remains available if its source event cannot be read.
+      }
+    }));
+  }
+  return rows.map(row => {
+    const label = needsLookup(row) ? labels.get(row.eventId) : undefined;
+    if (!label) return row;
+    return {
+      ...row,
+      eventName: optionalText(row.eventName) || label.title || undefined,
+      organizerName: label.ownerId && label.ownerId === row.organizerUserId ? label.organizerName || undefined : undefined,
+    };
+  });
+}
+
 export const payoutApi = {
   /** Lấy số liệu phân tích tài chính theo khoảng ngày (và sự kiện tùy chọn); kiểm tra các số tiền trong chuỗi dữ liệu là số nguyên. */
   getOrganizerAnalytics: async (from: string, to: string, eventId?: string): Promise<OrganizerFinanceAnalytics> => {
@@ -173,11 +217,7 @@ export const payoutApi = {
   /** Lấy chi tiết một yêu cầu rút tiền của người tổ chức, chuẩn hóa dòng thời gian, thông tin tài khoản (đã che số) và các hành động được phép. */
   getOrganizerPayout: async (id: string): Promise<PayoutDetail> => {
     const response = (await axiosClient.get(`/payouts/organizer/${encodeURIComponent(id)}`)) as unknown as OrganizerPayoutDetailDto;
-    const timeline = (response.timeline || []).map((entry) => ({
-      status: entry.status || "",
-      occurredAt: entry.occurredAt || entry.at || "",
-      publicMessage: entry.publicMessage || entry.reason,
-    })).filter((entry) => !Number.isNaN(Date.parse(entry.occurredAt)));
+    const timeline = normalizePayoutTimeline(response.timeline);
     const rawAccount = response.accountSnapshot || response.account;
     const accountSnapshot = rawAccount || (response.bankNameSnapshot || response.bankName || response.maskedAccountNumber || response.accountNumberMasked ? {
       bankName: response.bankNameSnapshot || response.bankName || "",
@@ -255,30 +295,44 @@ export const payoutApi = {
   getAdminPayout: async (payoutId: string): Promise<AdminPayoutDetail> => {
     const raw = await axiosClient.get(`/payouts/admin/${encodeURIComponent(payoutId)}`) as unknown as Record<string, unknown>;
     const payout = raw.payout && typeof raw.payout === "object" ? raw.payout as Record<string, unknown> : raw;
-    const rawAccount = payout.accountSnapshot && typeof payout.accountSnapshot === "object" ? payout.accountSnapshot as Record<string, unknown> : payout;
-    const accountNumber = String(rawAccount.maskedAccountNumber || rawAccount.accountNumber || payout.maskedAccountNumber || payout.accountNumber || "");
-    const maskedNumber = accountNumber.includes("*") || accountNumber.includes("•") ? accountNumber : accountNumber ? `•••• ${accountNumber.slice(-4)}` : "";
+    if (payout.id !== payoutId || typeof payout.status !== "string") throw new Error("Invalid admin payout detail");
+    const rawAccount = payout.accountSnapshot && typeof payout.accountSnapshot === "object"
+      ? payout.accountSnapshot as Record<string, unknown> : payout;
+    const number = optionalText(rawAccount.accountNumberMasked || rawAccount.maskedAccountNumber
+      || rawAccount.accountNumber || payout.maskedAccountNumber || payout.accountNumber);
+    const tail = number.match(/\d{1,4}$/)?.[0];
+    const accountSnapshot = {
+      bankName: optionalText(rawAccount.bankNameSnapshot || rawAccount.bankName || payout.bankNameSnapshot || payout.bankName),
+      accountHolder: optionalText(rawAccount.accountHolderSnapshot || rawAccount.accountHolder || payout.accountHolderSnapshot || payout.accountHolder),
+      accountNumberMasked: number ? (tail ? `•••• ${tail}` : "••••") : "",
+    };
+    const verified = payout.accountVerified ?? payout.payoutAccountVerified ?? raw.accountVerified;
     const safePayout = { ...payout };
     delete safePayout.accountNumber;
+    delete safePayout.accountNumberMasked;
+    delete safePayout.maskedAccountNumber;
     delete safePayout.accountSnapshot;
-    return {
+    const timeline = payout.timeline ?? raw.timeline;
+    const result = {
       ...safePayout,
-      eventName: String(raw.eventName || payout.eventName || ""),
-      requestType: payout.requestType as string | undefined,
-      transferReference: payout.transferReference || payout.transactionReference,
-      receiptUrl: payout.receiptUrl || payout.transferReceiptUrl,
-      payoutAccountVerified: Boolean(payout.accountVerified ?? payout.payoutAccountVerified),
-      accountSnapshot: {
-        bankName: String(rawAccount.bankNameSnapshot || rawAccount.bankName || payout.bankNameSnapshot || payout.bankName || ""),
-        accountHolder: String(rawAccount.accountHolderSnapshot || rawAccount.accountHolder || payout.accountHolderSnapshot || payout.accountHolder || ""),
-        accountNumberMasked: maskedNumber,
-      },
+      eventName: optionalText(raw.eventName || payout.eventName),
+      ...(Object.hasOwn(raw, "organizerName") || Object.hasOwn(payout, "organizerName")
+        ? { organizerName: optionalText(raw.organizerName || payout.organizerName) }
+        : {}),
+      transferReference: optionalText(payout.transferReference || payout.transactionReference),
+      receiptUrl: optionalText(payout.receiptUrl || payout.transferReceiptUrl),
+      payoutAccountVerified: typeof verified === "boolean" ? verified : undefined,
+      accountSnapshot: Object.values(accountSnapshot).some(Boolean) ? accountSnapshot : undefined,
+      timeline: normalizePayoutTimeline(Array.isArray(timeline) ? timeline : []),
     } as unknown as AdminPayoutDetail;
+    const [detail] = await addLegacyPayoutNames([result]);
+    return detail;
   },
-  /** Lấy hàng đợi yêu cầu rút tiền của admin (mảng rỗng nếu phản hồi không phải mảng). */
+  /** Lấy toàn bộ hàng đợi yêu cầu rút tiền mà admin có quyền xem. */
   getAdminPayoutQueue: async (): Promise<AdminPayoutRow[]> => {
     const response = await axiosClient.get("/payouts/admin/all");
-    return Array.isArray(response) ? response as unknown as AdminPayoutRow[] : [];
+    if (!Array.isArray(response)) throw new Error("Invalid admin payout queue response");
+    return addLegacyPayoutNames(response as unknown as AdminPayoutRow[]);
   },
   /** Lấy tổng quan tài chính toàn nền tảng cho admin. */
   getAdminFinanceSummary: async (): Promise<AdminFinanceSummary> =>

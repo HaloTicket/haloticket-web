@@ -15,6 +15,7 @@ export interface BlogRejectionDialogProps {
   confirmText?: string;
   presets?: string[];
   pending?: boolean;
+  isDanger?: boolean;
   onClose: () => void;
   onConfirm: (reason: string) => void;
 }
@@ -29,6 +30,7 @@ export const BlogRejectionDialog: React.FC<BlogRejectionDialogProps> = ({
   confirmText,
   presets = DEFAULT_REASON_PRESETS,
   pending = false,
+  isDanger = true,
   onClose,
   onConfirm,
 }) => {
@@ -58,7 +60,7 @@ export const BlogRejectionDialog: React.FC<BlogRejectionDialogProps> = ({
       subtitle={subtitle}
       confirmText={confirmText ?? t("Xác nhận từ chối")}
       cancelText={t("Hủy bỏ")}
-      isDanger
+      isDanger={isDanger}
       pending={pending}
       onClose={onClose}
       onConfirm={handleConfirm}
@@ -82,8 +84,12 @@ export const BlogRejectionDialog: React.FC<BlogRejectionDialogProps> = ({
                   }}
                   className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                     active
-                      ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
-                      : "app-border app-bg-subnav app-text-main hover:border-rose-400"
+                      ? isDanger
+                        ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
+                        : "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
+                      : isDanger
+                        ? "app-border app-bg-subnav app-text-main hover:border-rose-400"
+                        : "app-border app-bg-subnav app-text-main hover:border-blue-400"
                   }`}
                 >
                   {t(preset)}

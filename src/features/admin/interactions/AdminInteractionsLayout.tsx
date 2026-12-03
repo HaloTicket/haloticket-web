@@ -91,7 +91,9 @@ export const AdminInteractionsLayout: React.FC = () => {
         </nav>
       </div>
 
-      <Outlet context={{ summary, refreshSummary }} />
+      <div key={activePath} className="admin-tab-panel-transition">
+        <Outlet context={{ summary, refreshSummary }} />
+      </div>
     </section>
   );
 };

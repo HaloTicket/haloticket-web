@@ -1,0 +1,45 @@
+.blog-management-table-scroll.user-management-table-scroll {
+  scrollbar-width: thin;
+}
+
+.user-management-table {
+  --user-cell-insets: calc(2 * var(--blog-table-cell-padding-inline));
+  --user-action-width: calc(3 * var(--blog-control-height) + 2 * var(--blog-filter-action-gap) + var(--user-cell-insets));
+  --user-index-width: calc(3ch + var(--user-cell-insets));
+  --user-role-width: calc(20ch + var(--user-cell-insets));
+  --user-status-width: calc(13ch + var(--user-cell-insets));
+  --user-joined-width: calc(17ch + var(--user-cell-insets));
+
+  min-inline-size: calc(44ch + var(--user-index-width) + var(--user-role-width) + var(--user-status-width) + var(--user-joined-width) + var(--user-action-width));
+  table-layout: fixed;
+}
+
+.user-management-table.blog-management-table-resizable {
+  min-inline-size: 0;
+}
+
+.user-management-table col.user-col-index { inline-size: var(--user-index-width); }
+.user-management-table col.user-col-roles { inline-size: var(--user-role-width); }
+.user-management-table col.user-col-status { inline-size: var(--user-status-width); }
+.user-management-table col.user-col-joined { inline-size: var(--user-joined-width); }
+.user-management-table col.user-col-actions { inline-size: var(--user-action-width); }
+
+.user-management-table th.user-col-index { text-align: center; }
+.user-management-table th.user-col-actions {
+  min-inline-size: var(--user-action-width);
+  text-align: end;
+}
+
+.user-management-table th:is([aria-sort="ascending"], [aria-sort="descending"]) > button {
+  color: var(--color-brand-primary);
+}
+
+.user-row-actions {
+  gap: var(--blog-filter-action-gap);
+}
+
+@container (max-width: 34rem) {
+  .user-management-workspace .blog-filter-fields > :is(.blog-filter-search, .blog-filter-select) {
+    flex-basis: 100%;
+  }
+}

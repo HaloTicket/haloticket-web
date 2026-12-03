@@ -1,0 +1,89 @@
+.reconciliation-stat-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.9rem 1rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.reconciliation-stat-card:hover {
+  border-color: color-mix(in srgb, var(--color-brand-primary) 42%, var(--border-color));
+}
+
+.reconciliation-stat-card[data-active="true"] {
+  border-color: var(--color-brand-primary);
+  background: color-mix(in srgb, var(--color-brand-primary) 4%, var(--bg-card));
+}
+
+.reconciliation-stat-card:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 2px;
+}
+
+.reconciliation-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: 0.35rem;
+  border-radius: 9999px;
+  background-color: #e11d48;
+  color: #ffffff;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.reconciliation-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.reconciliation-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--color-brand-primary) 3.5%, transparent);
+}
+
+.reconciliation-table td {
+  vertical-align: middle;
+}
+
+.reconciliation-table th:has(.blog-management-col-resizer) {
+  padding-right: 1.15rem;
+}
+
+.reconciliation-table-exceptions {
+  min-width: 1120px;
+}
+
+.reconciliation-table-paid {
+  min-width: 1020px;
+}
+
+.reconciliation-table-stock {
+  min-width: 1160px;
+}
+
+.reconciliation-filter-amount {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.reconciliation-filter-amount input {
+  width: 9.5rem;
+  color: var(--text-main);
+}
+
+.reconciliation-detail-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}

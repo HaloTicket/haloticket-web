@@ -9,6 +9,15 @@ const createPin = vi.fn();
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
 const adminHistory = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), create: vi.fn(), pin: vi.fn(), remove: vi.fn(), send: vi.fn() }));
+vi.mock("@/services/adminAnalyticsApi", () => ({
+  adminAnalyticsApi: {
+    queries: vi.fn().mockResolvedValue({ queries: [] }),
+    pins: vi.fn().mockResolvedValue({ pins: [] }),
+    attention: vi.fn().mockResolvedValue({ items: [], sources: {} }),
+    analyze: (...a: unknown[]) => analyzeData(...a),
+    createPin: (...a: unknown[]) => createPin(...a),
+  },
+}));
 vi.mock("@/services/adminChatApi", () => ({ adminChatApi: () => adminHistory }));
 vi.mock("@/services/keycloakSession", () => ({
   getKeycloakSession: () => ({
@@ -104,7 +113,10 @@ describe("AdminAiAssistant tools", () => {
 
 describe("AdminAiAnalytics pin", () => {
   async function askAndGetPin() {
-    analyzeData.mockResolvedValue({ reply: "Doanh thu cao nhất là A.", generated_sql: "SELECT title, revenue FROM v_x LIMIT 10", data: [{ title: "A", revenue: 100 }, { title: "B", revenue: 50 }, { title: "C", revenue: 20 }] });
+    analyzeData.mockResolvedValue({
+      id: "query-1", question: "Top sự kiện theo doanh thu", created_at: "2026-12-03T00:00:00Z",
+      result: { reply: "Doanh thu cao nhất là A.", generated_sql: "SELECT title, revenue FROM v_x LIMIT 10", data: [{ title: "A", revenue: 100 }, { title: "B", revenue: 50 }, { title: "C", revenue: 20 }] },
+    });
     render(<MemoryRouter><AdminAiAnalytics /></MemoryRouter>);
     const input = screen.getAllByRole("textbox")[0];
     fireEvent.change(input, { target: { value: "Top sự kiện theo doanh thu" } });
@@ -112,38 +124,23 @@ describe("AdminAiAnalytics pin", () => {
     return await screen.findByRole("button", { name: /Ghim Dashboard/ });
   }
 
-  it("pins the question, the checked SQL, the chart type and a snapshot — not a fake toast", async () => {
+  it("pins the saved query by ID and only reports success after the server accepts it", async () => {
     createPin.mockResolvedValue({ pin_id: "p1" });
     fireEvent.click(await askAndGetPin());
     await waitFor(() => expect(createPin).toHaveBeenCalledTimes(1));
-    expect(createPin).toHaveBeenCalledWith({
-      title: "Top sự kiện theo doanh thu", question: "Top sự kiện theo doanh thu", sql: "SELECT title, revenue FROM v_x LIMIT 10",
-      chart_type: "pie", snapshot: [{ title: "A", revenue: 100 }, { title: "B", revenue: 50 }, { title: "C", revenue: 20 }],
-    });
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Đã ghim báo cáo ra Dashboard."));
-  });
-
-  it("caps the snapshot at 50 rows", async () => {
-    createPin.mockResolvedValue({ pin_id: "p1" });
-    analyzeData.mockResolvedValue({ reply: "ok", generated_sql: "SELECT 1", data: Array.from({ length: 80 }, (_, i) => ({ title: `T${i}`, revenue: i })) });
-    render(<MemoryRouter><AdminAiAnalytics /></MemoryRouter>);
-    const input = screen.getAllByRole("textbox")[0];
-    fireEvent.change(input, { target: { value: "nhiều dòng" } });
-    fireEvent.submit(input.closest("form") as HTMLFormElement);
-    fireEvent.click(await screen.findByRole("button", { name: /Ghim Dashboard/ }));
-    await waitFor(() => expect(createPin).toHaveBeenCalled());
-    expect(createPin.mock.calls[0][0].snapshot).toHaveLength(50);
+    expect(createPin).toHaveBeenCalledWith("query-1", "bar");
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Đã ghim báo cáo"));
   });
 
   it("explains the pin limit and other failures instead of pretending it worked", async () => {
     createPin.mockRejectedValueOnce({ response: { status: 409, data: { detail: { code: "PIN_LIMIT", message: "raw" } } } });
     fireEvent.click(await askAndGetPin());
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Bạn đã ghim tối đa số báo cáo cho phép. Hãy bỏ ghim một báo cáo trước.", undefined));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Đã đạt giới hạn báo cáo đã ghim."));
     expect(toastSuccess).not.toHaveBeenCalled();
 
     createPin.mockRejectedValueOnce({ response: { status: 503, data: { code: "AI_DB_NOT_CONFIGURED" } } });
     fireEvent.click(screen.getByRole("button", { name: /Ghim Dashboard/ }));
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(2));
-    expect(toastError.mock.calls[1][0]).toBe("Không ghim được báo cáo.");
+    expect(toastError.mock.calls[1][0]).toMatch(/chưa được cấu hình/i);
   });
 });

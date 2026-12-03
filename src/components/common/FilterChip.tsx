@@ -2,7 +2,7 @@ import type { KeyboardEvent } from "react";
 import { Check } from "lucide-react";
 import "./filterChip.css";
 
-export type FilterSemanticColor = "success" | "pending" | "review" | "processing" | "failure" | "draft" | "inactive";
+export type FilterSemanticColor = "success" | "pending" | "review" | "processing" | "failure" | "draft" | "inactive" | "update";
 
 export interface FilterChipOption {
   label: string;

@@ -22,6 +22,18 @@ vi.mock("@/services/eventTransferApi", () => ({
 
 const settings: TransferSettingsData = {
   canWrite: true,
+  platform: {
+    version: 0,
+    resaleEnabled: true,
+    minResalePercent: 0,
+    maxResalePercent: 9999.999,
+    maxServiceFeePercent: 100,
+    giftEnabled: true,
+    requireGiftEkyc: false,
+    maxGiftCount: 0,
+    updatedAt: null,
+    updatedBy: null,
+  },
   resale: {
     eventId: "event-1",
     enabled: true,
@@ -134,7 +146,7 @@ it("loads and saves resale and gift policies for the selected event", async () =
   renderPage();
   await screen.findByText("Cấu hình bán lại vé");
   expect(eventTransferApi.getSettings).toHaveBeenCalledWith("event-1");
-  expect(eventTransferApi.getListings).toHaveBeenCalledWith("event-1", 0, 10, undefined);
+  await waitFor(() => expect(eventTransferApi.getListings).toHaveBeenCalledWith("event-1", 0, 10, undefined));
 
   // Edit maxPricePercent in Resale section (second spinbutton)
   fireEvent.change(screen.getAllByRole("spinbutton")[1], { target: { value: "140" } });
@@ -149,7 +161,7 @@ it("loads and saves resale and gift policies for the selected event", async () =
   // Switch to Gift tab
   fireEvent.click(screen.getByRole("tab", { name: "Tặng vé" }));
   await screen.findByText("Cấu hình tặng vé");
-  expect(eventTransferApi.getGifts).toHaveBeenCalledWith("event-1", 0, 10, undefined);
+  await waitFor(() => expect(eventTransferApi.getGifts).toHaveBeenCalledWith("event-1", 0, 10, undefined));
 
   // Open Advanced to change TTL
   fireEvent.click(screen.getByRole("button", { name: /Nâng cao/i }));
@@ -162,6 +174,40 @@ it("loads and saves resale and gift policies for the selected event", async () =
       expect.objectContaining({ invitationTtlHours: 48, expectedVersion: 4 })
     )
   );
+});
+
+it("shows system restrictions without hiding transfer records", async () => {
+  vi.mocked(eventTransferApi.getSettings).mockResolvedValue({
+    ...settings,
+    platform: {
+      ...settings.platform, resaleEnabled: false, minResalePercent: 80, maxResalePercent: 130,
+      maxServiceFeePercent: 4, requireGiftEkyc: true, maxGiftCount: 2,
+    },
+    gift: { ...settings.gift!, requireEkyc: false, maxGiftCount: 0 },
+  });
+  renderPage();
+  await screen.findByText("Bán lại vé đang bị giới hạn bởi chính sách hệ thống.");
+  const resaleSwitch = screen.getByRole<HTMLButtonElement>("switch", { name: "Bật bán lại vé" });
+  expect(resaleSwitch.disabled).toBe(true);
+  expect(resaleSwitch.getAttribute("aria-checked")).toBe("false");
+  expect(eventTransferApi.getListings).toHaveBeenCalledWith("event-1", 0, 10, undefined);
+
+  fireEvent.click(screen.getByRole("tab", { name: "Tặng vé" }));
+  const ekycSwitch = screen.getByRole<HTMLButtonElement>("switch", { name: "Yêu cầu xác minh danh tính người nhận (eKYC)" });
+  const giftLimitSwitch = screen.getByRole<HTMLButtonElement>("switch", { name: "Giới hạn số lần tặng" });
+  for (const control of [ekycSwitch, giftLimitSwitch]) {
+    expect(control.disabled).toBe(true);
+    expect(control.getAttribute("aria-checked")).toBe("true");
+  }
+  const giftCount = screen.getByRole<HTMLInputElement>("spinbutton", { name: "Giới hạn số lần tặng" });
+  expect(giftCount.max).toBe("2");
+  fireEvent.change(giftCount, { target: { value: "3" } });
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Lưu thay đổi" }).disabled).toBe(true);
+  fireEvent.change(giftCount, { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+  await waitFor(() => expect(eventTransferApi.updateGiftPolicy).toHaveBeenCalledWith(
+    "event-1", expect.objectContaining({ requireEkyc: true, maxGiftCount: 2 })
+  ));
 });
 
 it("keeps manager access read-only for both policies", async () => {

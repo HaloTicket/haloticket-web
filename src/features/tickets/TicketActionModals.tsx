@@ -92,6 +92,11 @@ function getErrorMessage(error: unknown, t: (k: string) => string) {
   const code = JSON.stringify(data || (error instanceof Error ? error.message : ""));
   if (code.includes("EKYC_REQUIRED")) return t("Tài khoản của bạn cần hoàn tất xác minh danh tính (eKYC) trước khi đăng bán lại vé.");
   if (code.includes("PRICE_OUT_OF_RANGE")) return t("Giá bán không nằm trong khoảng cho phép của tất cả vé đã chọn.");
+  if (code.includes("RESALE_DISABLED_BY_PLATFORM")) return t("Bán lại vé đang bị giới hạn bởi chính sách hệ thống.");
+  if (code.includes("GIFT_DISABLED_BY_PLATFORM")) return t("Tặng vé đang bị giới hạn bởi chính sách hệ thống.");
+  if (code.includes("PLATFORM_RESALE_POLICY_UPDATE_REQUIRED") || code.includes("PLATFORM_GIFT_POLICY_UPDATE_REQUIRED"))
+    return t("Ban tổ chức cần cập nhật chính sách chuyển nhượng cho sự kiện này.");
+  if (code.includes("POLICY_SERVICE_UNAVAILABLE")) return t("Chưa thể kiểm tra chính sách chuyển nhượng. Vui lòng thử lại.");
   if (code.includes("POLICY_CHANGED")) return t("Chính sách vừa thay đổi. Quay lại để kiểm tra điều kiện vé.");
   if (code.includes("TICKET_NOT_ELIGIBLE")) return t("Một vé đã chọn không còn đủ điều kiện chuyển nhượng. Vui lòng tải lại danh sách.");
   if (code.includes("GIFT_POLICY_NOT_CONFIGURED")) return t("Sự kiện này chưa được thiết lập chính sách tặng vé.");
@@ -165,8 +170,13 @@ export function ResaleTicketModal({ ticket, onClose, onChanged }: ModalProps) {
       const results = await Promise.all(selection.selectedIds.map(id => marketplaceApi.getResaleEligibility(id)));
       const ineligible = results.find(result => !result.eligible);
       if (ineligible) {
-        setError(ineligible.reasonCode === "RESALE_POLICY_NOT_CONFIGURED" || ineligible.reasonCode === "RESALE_DISABLED"
-          ? t("Ban tổ chức chưa mở bán lại cho sự kiện này.") : t("Một vé đã chọn không đủ điều kiện bán lại hoặc đã hết thời gian đăng bán."));
+        const reason = ineligible.reasonCode;
+        if (reason === "RESALE_DISABLED_BY_PLATFORM" || reason === "PLATFORM_RESALE_POLICY_UPDATE_REQUIRED") {
+          setError(getErrorMessage(new Error(reason), t));
+        } else {
+          setError(reason === "RESALE_POLICY_NOT_CONFIGURED" || reason === "RESALE_DISABLED"
+            ? t("Ban tổ chức chưa mở bán lại cho sự kiện này.") : t("Một vé đã chọn không đủ điều kiện bán lại hoặc đã hết thời gian đăng bán."));
+        }
         return;
       }
       const min = Math.max(...results.map(result => result.minPrice ?? 0));

@@ -129,7 +129,7 @@ export const userApi = {
   },
 
   /** Đổi mật khẩu của người dùng hiện tại. */
-  changePassword: async (payload: any): Promise<void> => {
+  changePassword: async (payload: { currentPassword: string; newPassword: string; otp?: string }): Promise<void> => {
     return axiosClient.put<unknown, void>("/users/me/password", payload);
   },
 };

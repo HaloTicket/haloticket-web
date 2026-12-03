@@ -2,6 +2,7 @@
 export type CheckoutErrorKey =
   | "tickets.error.soldOut"
   | "tickets.error.saleEnded"
+  | "tickets.error.salesPaused"
   | "tickets.error.saleNotStarted"
   | "tickets.error.stockBusy"
   | "tickets.error.reservationRefused"
@@ -17,6 +18,7 @@ export type CheckoutErrorKey =
 interface CheckoutErrorRule { key: CheckoutErrorKey; backToSelection: boolean }
 
 export const CHECKOUT_ERROR_CODES: Record<string, CheckoutErrorRule> = {
+  EVENT_SALES_PAUSED: { key: "tickets.error.salesPaused", backToSelection: true },
   SHOWTIME_SALE_ENDED: { key: "tickets.error.saleEnded", backToSelection: true },
   SHOWTIME_SALE_NOT_STARTED: { key: "tickets.error.saleNotStarted", backToSelection: true },
   TICKET_SOLD_OUT: { key: "tickets.error.soldOut", backToSelection: true },

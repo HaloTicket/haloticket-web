@@ -22,11 +22,6 @@ function renderList() {
 }
 const titles = () => screen.getAllByRole("row").slice(1).map((row) => within(row).queryByText(/^Sự kiện [A-Z]$/)?.textContent).filter(Boolean);
 
-async function choose(currentLabel: string, option: string) {
-  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${currentLabel}$`) }));
-  fireEvent.pointerDown(await screen.findByText(option));
-}
-
 beforeEach(() => {
   getApprovalEvents.mockReset();
   getRiskBatch.mockReset();
@@ -40,29 +35,36 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("review queue risk", () => {
-  it("asks for the waiting files only and shows a badge per row, highest risk first on the PENDING tab", async () => {
+  it("defaults to ALL tab and shows highest risk first on the PENDING tab", async () => {
     renderList();
     await screen.findByTestId("risk-cell-b");
     await waitFor(() => expect(getRiskBatch).toHaveBeenCalled());
     // mọi hồ sơ đang xem đều được chấm (kể cả hồ sơ đã duyệt) để các tab khác và bộ lọc rủi ro cũng có điểm
     expect(getRiskBatch.mock.calls[0][0].sort()).toEqual(["a", "b", "c", "d"]);
     await waitFor(() => expect(within(screen.getByTestId("risk-cell-b")).getByTestId("risk-badge").getAttribute("data-level")).toBe("HIGH"));
-    expect(titles()).toEqual(["Sự kiện B", "Sự kiện C", "Sự kiện A"]);
+    expect(screen.getByRole("button", { name: /^Tất cả/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(titles()).toEqual(["Sự kiện A", "Sự kiện B", "Sự kiện C", "Sự kiện D"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Chờ duyệt mới/ }));
+    await waitFor(() => expect(titles()).toEqual(["Sự kiện B", "Sự kiện C", "Sự kiện A"]));
   });
 
   it("filters by risk level and by 'not fully scored'", async () => {
     renderList();
     await waitFor(() => expect(within(screen.getByTestId("risk-cell-b")).getByTestId("risk-badge")).toBeTruthy());
-    await choose("Mọi mức rủi ro", "Rủi ro cao");
+    const riskSelect = screen.getByRole("combobox", { name: "Lọc theo rủi ro" });
+    fireEvent.change(riskSelect, { target: { value: "HIGH" } });
     await waitFor(() => expect(titles()).toEqual(["Sự kiện B"]));
-    await choose("Rủi ro cao", "Chưa chấm đủ");
+    fireEvent.change(riskSelect, { target: { value: "incomplete" } });
     await waitFor(() => expect(titles()).toEqual(["Sự kiện B", "Sự kiện C"])); // complete === false
   });
 
   it("can switch back to the date order", async () => {
     renderList();
     await waitFor(() => expect(within(screen.getByTestId("risk-cell-b")).getByTestId("risk-badge")).toBeTruthy());
-    await choose("Rủi ro cao trước", "Mới nhất trước");
+    fireEvent.click(screen.getByRole("button", { name: /Chờ duyệt mới/ }));
+    await waitFor(() => expect(titles()).toEqual(["Sự kiện B", "Sự kiện C", "Sự kiện A"]));
+    fireEvent.click(screen.getByRole("button", { name: "Thời gian diễn ra" }));
     await waitFor(() => expect(titles()).toEqual(["Sự kiện A", "Sự kiện B", "Sự kiện C"]));
   });
 
@@ -70,15 +72,15 @@ describe("review queue risk", () => {
     getRiskBatch.mockRejectedValueOnce({ response: { status: 503 } });
     renderList();
     await screen.findByText("Không tải được mức rủi ro của danh sách.");
-    expect(titles()).toHaveLength(3); // the files are all there, only the badges are missing
-    expect(within(screen.getByTestId("risk-cell-a")).getByText("Chưa chấm")).toBeTruthy();
+    expect(titles()).toHaveLength(4);
+    expect(within(screen.getByTestId("risk-cell-a")).getByText("Không tải được điểm")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
     await waitFor(() => expect(screen.queryByText("Không tải được mức rủi ro của danh sách.")).toBeNull());
     await waitFor(() => expect(within(screen.getByTestId("risk-cell-a")).getByTestId("risk-badge").getAttribute("data-level")).toBe("LOW"));
   });
 
-  it("scores in chunks of 30 files", async () => {
+  it("loads scores in chunks of 30 files", async () => {
     getApprovalEvents.mockResolvedValue(Array.from({ length: 65 }, (_, i) => ev(`e${i}`, `Sự kiện ${i}`)));
     getRiskBatch.mockResolvedValue({ assessments: {}, missing: [] });
     renderList();

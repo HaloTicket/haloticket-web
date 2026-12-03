@@ -1,231 +1,131 @@
-import { useEffect, useRef } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { FiChevronsLeft, FiChevronsRight, FiMenu, FiMoon, FiSearch, FiSun } from "react-icons/fi";
-import {
-  LuArrowRight,
-  LuChevronDown,
-  LuChevronRight,
-  LuChevronUp,
-  LuLayoutGrid,
-  LuLogOut,
-  LuSettings,
-  LuShieldCheck,
-  LuTicket,
-  LuUserCheck,
-  LuUsers,
-} from "react-icons/lu";
-import { useTranslation } from "react-i18next";
-
-import { LanguageSwitcher } from "@/components/common/LanguageSwitcher";
+import { useEffect, useId, useRef, useState, type ComponentProps, type RefObject } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { FiChevronDown, FiClock, FiLogOut, FiMenu, FiMoon, FiShield, FiSun } from "react-icons/fi";
+import { AccountAvatar } from "@/components/common/AccountDropdownMenu";
 import { NotificationDropdown } from "@/components/notifications/NotificationDropdown";
+import type { UserProfile } from "@/types";
 import { preferenceIdentity, useAdminPreferences } from "@/utils/adminPreferences";
-import { PATHS } from "@/routes/paths";
-import { resolveAdminNavigation } from "@/features/admin/components/AdminSidebar";
-import type { NotificationItem, UserProfile } from "@/types";
+import { AdminGlobalSearch } from "./AdminGlobalSearch";
+import { AdminWorkBadge } from "./AdminSidebar";
+import { adminAccountGroups, resolveAdminNavigation, type AdminCounts, type AdminLabel } from "./adminNavigation";
 
-/** Props của thanh đầu trang quản trị: trạng thái thu gọn, giao diện sáng tối, hồ sơ, thông báo, menu tài khoản và các callback tương ứng. */
-interface AdminHeaderProps {
-  collapsed: boolean;
-  onToggleCollapse: () => void;
+const clockFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Ho_Chi_Minh", hourCycle: "h23",
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
+  day: "2-digit", month: "2-digit", year: "numeric",
+});
+
+function SystemClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const parts = Object.fromEntries(clockFormat.formatToParts(now).map(({ type, value }) => [type, value]));
+  return <time dateTime={now.toISOString()} className="admin-shell-clock">
+    <FiClock aria-hidden="true" />{parts.hour}:{parts.minute}:{parts.second} – {parts.day}/{parts.month}/{parts.year}
+  </time>;
+}
+
+function AdminAccountDropdown({ label, profile, counts, onLogout }: {
+  label: AdminLabel; profile: UserProfile | null; counts: AdminCounts; onLogout: () => void;
+}) {
+  const { pathname } = useLocation();
+  const activePath = resolveAdminNavigation(pathname)?.item.path;
+  const { preferences } = useAdminPreferences(preferenceIdentity(profile));
+  const displayName = profile?.fullName && (!preferences.hideEmail || !profile.fullName.includes("@"))
+    ? profile.fullName : label("Quản trị viên", "Administrator");
+  const initial = displayName.charAt(0).toLocaleUpperCase();
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  return <div ref={root} className="admin-shell-account">
+    <button type="button" ref={trigger} className="admin-shell-account-trigger" aria-label={label("Tài khoản quản trị", "Admin account")}
+      aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+      <AccountAvatar avatarUrl={profile?.avatarUrl} initial={initial} />
+      <span className="admin-shell-account-name">{displayName}</span><FiChevronDown aria-hidden="true" className={open ? "rotate-180" : ""} />
+    </button>
+    {open && <div id={id} className="admin-shell-account-panel app-bg-card" data-dashboard-surface="elevated">
+      <div className="admin-shell-profile">
+        <AccountAvatar avatarUrl={profile?.avatarUrl} initial={initial} />
+        <div>
+          <strong>{displayName}</strong>
+          {!preferences.hideEmail && profile?.email && <span className="admin-shell-profile-email">{profile.email}</span>}
+          <span className="admin-shell-profile-role"><FiShield aria-hidden="true" />{label("Toàn quyền quản trị", "Full administrator")}</span>
+        </div>
+        <span className="admin-shell-profile-badge">ADMIN</span>
+      </div>
+      {adminAccountGroups.map((section) => (
+        <nav key={section.english} aria-label={label(section.label, section.english)}>
+          <p className="admin-shell-account-heading">{label(section.label, section.english)}</p>
+          {section.items.map((item) => {
+            const selected = activePath === item.path;
+            return <Link key={item.path} to={item.path} className="admin-shell-account-item" data-tone={item.path}
+              aria-current={selected ? "page" : undefined} onClick={() => { setOpen(false); trigger.current?.focus(); }}>
+              <item.icon aria-hidden="true" /><span>{label(item.label, item.english)}</span><AdminWorkBadge value={counts[item.path]} />
+            </Link>;
+          })}
+        </nav>
+      ))}
+      <div className="admin-shell-account-logout">
+        <button className="admin-shell-account-item" type="button" onClick={() => { setOpen(false); onLogout(); }}>
+          <FiLogOut aria-hidden="true" />{label("Đăng xuất quản trị", "Log out of Admin")}
+        </button>
+      </div>
+    </div>}
+  </div>;
+}
+
+interface HeaderProps {
+  label: AdminLabel;
+  sidebarExpanded: boolean;
+  sidebarButton: RefObject<HTMLButtonElement | null>;
+  onToggleSidebar: () => void;
   isDark: boolean;
-  toggleTheme: () => void;
-  userProfile: UserProfile | null;
-  notifications: NotificationItem[];
-  unreadCount: number;
-  loading?: boolean;
-  error?: string | null;
-  onRetry?: () => void;
-  showProfileMenu: boolean;
-  onToggleProfileMenu: () => void;
-  onCloseProfileMenu: () => void;
-  onMobileOpen: () => void;
-  mobileMenuButtonRef: React.RefObject<HTMLButtonElement | null>;
-  onMarkAllAsRead: () => Promise<void> | void;
-  onNotificationClick: (item: NotificationItem) => void;
+  onToggleTheme: () => void;
+  profile: UserProfile | null;
+  admin: boolean;
+  counts: AdminCounts;
+  notifications: ComponentProps<typeof NotificationDropdown>;
   onLogout: () => void;
 }
 
-/** Thanh đầu trang quản trị: tiêu đề theo mục đang mở, ô tìm kiếm (trên trang duyệt sự kiện), chuông thông báo, đổi giao diện, ngôn ngữ và menu tài khoản. */
-export function AdminHeader({ collapsed, onToggleCollapse, isDark, toggleTheme, userProfile, notifications, unreadCount, loading, error, onRetry, showProfileMenu, onToggleProfileMenu, onCloseProfileMenu, onMobileOpen, mobileMenuButtonRef, onMarkAllAsRead, onNotificationClick, onLogout }: AdminHeaderProps) {
-  const { pathname, search } = useLocation();
-  const navigate = useNavigate();
-  const { t, i18n } = useTranslation();
-  const profileRef = useRef<HTMLDivElement>(null);
-  /** Chọn chuỗi tiếng Việt hoặc tiếng Anh theo ngôn ngữ hiện tại. */
-  const label = (vi: string, en: string) => t(vi, { defaultValue: i18n.language.startsWith("en") ? en : vi });
-  const { preferences } = useAdminPreferences(preferenceIdentity(userProfile));
-  const safeName = userProfile?.fullName && (!preferences.hideEmail || !userProfile.fullName.includes("@")) ? userProfile.fullName : label("Tài khoản", "Account");
-  const userInitial = (safeName[0] || "A").toUpperCase();
-  const onApprovalPage = pathname === PATHS.ADMIN_EVENTS_APPROVAL;
-  const searchValue = onApprovalPage ? new URLSearchParams(search).get("q") ?? "" : "";
-  const activeNavigation = resolveAdminNavigation(pathname);
-
-  useEffect(() => {
-    if (!showProfileMenu) return;
-    /** Đóng menu tài khoản khi bấm ra ngoài vùng menu. */
-    const closeOutside = (event: MouseEvent) => { if (!profileRef.current?.contains(event.target as Node)) onCloseProfileMenu(); };
-    /** Đóng menu tài khoản khi nhấn Escape. */
-    const closeEscape = (event: KeyboardEvent) => { if (event.key === "Escape") onCloseProfileMenu(); };
-    document.addEventListener("mousedown", closeOutside);
-    document.addEventListener("keydown", closeEscape);
-    return () => { document.removeEventListener("mousedown", closeOutside); document.removeEventListener("keydown", closeEscape); };
-  }, [showProfileMenu, onCloseProfileMenu]);
-
-  return <header className="sticky top-0 z-30 flex items-center justify-between h-[68px] px-6 app-bg-card border-b app-border shadow-sm">
-    <div className="flex items-center gap-4">
-      <button type="button" className="hidden lg:flex items-center justify-center w-10 h-10 rounded-full app-text-muted hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" aria-label={collapsed ? label("Mở rộng thanh bên", "Expand sidebar") : label("Thu gọn thanh bên", "Collapse sidebar")} title={collapsed ? label("Mở rộng thanh bên", "Expand sidebar") : label("Thu gọn thanh bên", "Collapse sidebar")} aria-expanded={!collapsed} onClick={onToggleCollapse}>{collapsed ? <FiChevronsRight size={20} /> : <FiChevronsLeft size={20} />}</button>
-      <button ref={mobileMenuButtonRef} type="button" className="flex lg:hidden items-center justify-center w-10 h-10 rounded-full app-text-muted hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" aria-label={label("Mở menu", "Open menu")} onClick={onMobileOpen}><FiMenu size={20} /></button>
-      
-      {activeNavigation && (
-        <h1 className="hidden md:block text-base lg:text-lg font-black app-text-main truncate max-w-[200px] lg:max-w-[400px]">
-          {label(activeNavigation.item.label, activeNavigation.item.english)}
-        </h1>
-      )}
-      <form role="search" className="relative hidden md:flex items-center max-w-[320px] w-full bg-slate-100 dark:bg-slate-800/50 rounded-full px-4 h-10 app-text-muted focus-within:ring-2 focus-within:ring-primary transition-all" key={`${pathname}${search}`} onSubmit={(event) => {
-        event.preventDefault();
-        const input = event.currentTarget.elements.namedItem("admin-event-search") as HTMLInputElement;
-        const params = onApprovalPage ? new URLSearchParams(search) : new URLSearchParams();
-        const query = input.value.trim();
-        if (!onApprovalPage && query) params.set("status", "ALL");
-        if (query) params.set("q", query); else params.delete("q");
-        params.delete("page");
-        navigate(`${PATHS.ADMIN_EVENTS_APPROVAL}${params.size ? `?${params}` : ""}`);
-      }}>
-        <FiSearch aria-hidden="true" />
-        <input type="search" name="admin-event-search" defaultValue={searchValue} aria-label={label("Tìm sự kiện cần kiểm duyệt", "Search events for moderation")} placeholder={label("Tìm sự kiện cần kiểm duyệt...", "Search events for moderation...")} className="bg-transparent border-none outline-none w-full ml-2 text-sm app-text-main placeholder:app-text-muted" />
-      </form>
-    </div>
-    <div className="flex items-center gap-3">
-      <LanguageSwitcher />
-      <button type="button" className="flex items-center justify-center w-10 h-10 rounded-full app-text-muted hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" onClick={toggleTheme} aria-label={isDark ? label("Chuyển sang Chế độ Sáng", "Switch to light mode") : label("Chuyển sang Chế độ Tối", "Switch to dark mode")} title={isDark ? label("Chuyển sang Chế độ Sáng", "Switch to light mode") : label("Chuyển sang Chế độ Tối", "Switch to dark mode")}>{isDark ? <FiSun size={20} /> : <FiMoon size={20} />}</button>
-      <div className="relative z-50"><NotificationDropdown notifications={notifications} unreadCount={unreadCount} onMarkAllAsRead={onMarkAllAsRead} onNotificationClick={onNotificationClick} loading={loading} error={error} onRetry={onRetry} viewAllLink={PATHS.ADMIN_NOTIFICATIONS} viewAllText={label("Xem tất cả thông báo", "View all notifications")} titleText={label("Thông báo hệ thống", "System notifications")} /></div>
-      <div className="relative" ref={profileRef}>
-        <button
-          type="button"
-          className="flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800 p-1.5 rounded-full pr-3 transition-colors"
-          onClick={onToggleProfileMenu}
-          aria-expanded={showProfileMenu}
-          aria-haspopup="menu"
-          aria-label={label("Tài khoản quản trị", "Admin account")}
-        >
-          <div className="relative">
-            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-sm">{userInitial}</span>
-            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-green-500 border-2 app-border-card" aria-hidden="true" />
-          </div>
-          <span className="hidden md:block text-sm font-semibold app-text-main max-w-[120px] truncate">{safeName}</span>
-          {showProfileMenu ? (
-            <LuChevronUp className="hidden md:block app-text-muted w-4 h-4" aria-hidden="true" />
-          ) : (
-            <LuChevronDown className="hidden md:block app-text-muted w-4 h-4" aria-hidden="true" />
-          )}
-        </button>
-
-        {showProfileMenu && (
-          <div className="absolute right-0 top-full mt-2 w-64 app-bg-card rounded-xl shadow-lg border app-border p-2 z-50 animate-in fade-in zoom-in duration-200" role="menu">
-            {/* Thẻ thông tin quản trị viên */}
-            <div className="flex items-center justify-between bg-blue-600/10 rounded-lg p-3 mb-2">
-              <div className="flex items-center gap-2 text-blue-600 font-bold text-xs">
-                <LuShieldCheck size={16} />
-                <span>
-                  {label("QUẢN TRỊ VIÊN", "ADMINISTRATOR")}
-                </span>
-              </div>
-              <Link
-                to={PATHS.ADMIN_SETTINGS_SECTION("profile")}
-                onClick={onCloseProfileMenu}
-                className="flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
-              >
-                <span>{label("Hồ sơ", "Profile")}</span>
-                <LuArrowRight size={14} />
-              </Link>
-            </div>
-
-            {/* Liên kết điều hướng trong menu */}
-            <nav className="flex flex-col gap-1">
-              <Link
-                to={PATHS.ADMIN_DASHBOARD}
-                onClick={onCloseProfileMenu}
-                className="group flex items-center justify-between w-full p-2.5 rounded-lg text-sm app-text-main hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <LuLayoutGrid size={18} className="app-text-muted" />
-                  <span>{label("Bảng điều khiển", "Dashboard")}</span>
-                </div>
-                <LuChevronRight className="w-4 h-4 app-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-              </Link>
-
-              <div className="px-2 pt-2 pb-1 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                {label("TIỆN ÍCH QUẢN TRỊ", "ADMIN UTILITIES")}
-              </div>
-
-              <Link
-                to={PATHS.ADMIN_EVENTS_APPROVAL}
-                onClick={onCloseProfileMenu}
-                className="group flex items-center justify-between w-full p-2.5 rounded-lg text-sm app-text-main hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <LuTicket size={18} className="app-text-muted" />
-                  <span>{label("Kiểm duyệt sự kiện", "Events approval")}</span>
-                </div>
-                <LuChevronRight className="w-4 h-4 app-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-              </Link>
-
-              <Link
-                to={PATHS.ADMIN_EKYC_APPROVAL}
-                onClick={onCloseProfileMenu}
-                className="group flex items-center justify-between w-full p-2.5 rounded-lg text-sm app-text-main hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <LuUserCheck size={18} className="app-text-muted" />
-                  <span>{label("Duyệt hồ sơ eKYC", "eKYC approval")}</span>
-                </div>
-                <LuChevronRight className="w-4 h-4 app-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-              </Link>
-
-              <Link
-                to={PATHS.ADMIN_USERS_PERMISSIONS}
-                onClick={onCloseProfileMenu}
-                className="group flex items-center justify-between w-full p-2.5 rounded-lg text-sm app-text-main hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <LuUsers size={18} className="app-text-muted" />
-                  <span>{label("Người dùng & phân quyền", "Users & permissions")}</span>
-                </div>
-                <LuChevronRight className="w-4 h-4 app-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-              </Link>
-
-              <div className="h-px app-bg-border my-1 mx-2" />
-
-              <Link
-                to={PATHS.ADMIN_SETTINGS_SECTION("profile")}
-                onClick={onCloseProfileMenu}
-                className="group flex items-center justify-between w-full p-2.5 rounded-lg text-sm app-text-main hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <LuSettings size={18} className="app-text-muted" />
-                  <span>{label("Cài đặt", "Settings")}</span>
-                </div>
-                <LuChevronRight className="w-4 h-4 app-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onCloseProfileMenu();
-                  onLogout();
-                }}
-                className="group flex items-center justify-between w-full p-2.5 rounded-lg text-sm font-semibold text-rose-600 dark:text-rose-500 hover:bg-rose-500/10 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <LuLogOut size={18} className="text-rose-600 dark:text-rose-500" />
-                  <span>{label("Đăng xuất", "Log out")}</span>
-                </div>
-                <LuChevronRight className="w-4 h-4 text-rose-600/50 opacity-0 group-hover:opacity-100 transition-opacity" />
-              </button>
-            </nav>
-          </div>
-        )}
-      </div>
+export function AdminHeader({ label, sidebarExpanded, sidebarButton, onToggleSidebar, isDark, onToggleTheme, profile, admin, counts, notifications, onLogout }: HeaderProps) {
+  const toggleLabel = sidebarExpanded ? label("Thu gọn thanh bên", "Collapse sidebar") : label("Mở rộng thanh bên", "Expand sidebar");
+  const themeLabel = isDark ? label("Chuyển sang Chế độ Sáng", "Switch to light mode") : label("Chuyển sang Chế độ Tối", "Switch to dark mode");
+  return <header data-dashboard-surface="topbar" className="admin-shell-header app-bg-header">
+    <button ref={sidebarButton} className="admin-shell-control admin-shell-toggle" type="button" onClick={onToggleSidebar}
+      aria-label={toggleLabel} title={toggleLabel} aria-controls="admin-sidebar"
+      aria-expanded={sidebarExpanded}><FiMenu aria-hidden="true" /></button>
+    {admin && <AdminGlobalSearch label={label} />}
+    <div className="admin-shell-header-actions">
+      <SystemClock />
+      <button className="admin-shell-control" type="button" aria-label={themeLabel} title={themeLabel} onClick={onToggleTheme}>
+        {isDark ? <FiSun aria-hidden="true" /> : <FiMoon aria-hidden="true" />}
+      </button>
+      <NotificationDropdown {...notifications} />
+      {admin && <AdminAccountDropdown label={label} profile={profile} counts={counts} onLogout={onLogout} />}
     </div>
   </header>;
 }

@@ -184,14 +184,14 @@ export function EventAnnouncements() {
     }).slice(0, 8);
   }, [activeMembers, memberQuery, label]);
 
-  // Reset event-scoped resources when eventId changes
+  // Đặt lại tài nguyên theo sự kiện khi eventId thay đổi
   useEffect(() => {
     setTicketTypes({ status: "idle", items: [] });
     setFetchedShowtimes({ status: "idle", items: [] });
     setMembers({ status: "idle", items: [] });
   }, [eventId]);
 
-  // Load history
+  // Tải lịch sử thông báo
   useEffect(() => {
     if (!eventId) return;
     const controller = new AbortController();
@@ -215,7 +215,7 @@ export function EventAnnouncements() {
     return () => clearTimeout(timer);
   }, [active, history, reload]);
 
-  // Load ticket types when needed
+  // Tải danh sách hạng vé khi cần
   useEffect(() => {
     if (!eventId || target.group !== "CUSTOMER" || target.scope !== "TICKET_TYPE") return;
     if (ticketTypes.status === "ready" && ticketTypesRefresh === 0) return;
@@ -232,7 +232,7 @@ export function EventAnnouncements() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, target.group, target.scope, ticketTypesRefresh]);
 
-  // Load showtimes fallback if not already in Outlet context
+  // Tải danh sách suất diễn dự phòng nếu chưa có trong Outlet context
   useEffect(() => {
     if (!eventId || target.group !== "CUSTOMER" || target.scope !== "SHOWTIME") return;
     if (contextShowtimes.length > 0) return;
@@ -254,7 +254,7 @@ export function EventAnnouncements() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, target.group, target.scope, contextShowtimes.length, locale, showtimesRefresh]);
 
-  // Resolve staff recipients for both the picker and the current history page.
+  // Lấy danh sách nhân sự cho cả bộ chọn và trang lịch sử hiện tại.
   useEffect(() => {
     if (!eventId || !needsMembers) return;
     let cancelled = false;
@@ -269,7 +269,7 @@ export function EventAnnouncements() {
     return () => { cancelled = true; };
   }, [eventId, needsMembers, membersRefresh]);
 
-  // Estimate recipient count from server; abort stale requests on target/event changes
+  // Ước tính số người nhận từ máy chủ; hủy yêu cầu cũ khi đổi mục tiêu hoặc sự kiện
   useEffect(() => {
     if (!eventId || !targetComplete) {
       setCountState({ status: "idle", key: targetKey });
@@ -515,7 +515,7 @@ export function EventAnnouncements() {
           )}
 
           <fieldset disabled={posting} className="space-y-5">
-            {/* Recipient group cards */}
+            {/* Thẻ chọn nhóm người nhận */}
             <fieldset className="space-y-2">
               <legend className="text-sm font-semibold app-text-main">
                 {label("Đối tượng nhận", "Recipient group")} <span className="text-rose-500" aria-hidden="true">*</span>
@@ -564,7 +564,7 @@ export function EventAnnouncements() {
               </div>
             </fieldset>
 
-            {/* Scope dropdown + conditional sub-selector + server count banner */}
+            {/* Danh sách chọn phạm vi + bộ chọn phụ theo điều kiện + thanh ước tính số người nhận */}
             <div className="space-y-3">
               <div className="space-y-2">
                 <label htmlFor="event-announcement-scope" className="block text-sm font-semibold app-text-main">
@@ -587,7 +587,7 @@ export function EventAnnouncements() {
                 </div>
               </div>
 
-              {/* Ticket type selector */}
+              {/* Bộ chọn loại vé */}
               {target.group === "CUSTOMER" && target.scope === "TICKET_TYPE" && (
                 <div className="space-y-1.5">
                   <label htmlFor="event-announcement-ticket-type" className="block text-xs font-semibold app-text-main">
@@ -626,7 +626,7 @@ export function EventAnnouncements() {
                 </div>
               )}
 
-              {/* Showtime selector */}
+              {/* Bộ chọn suất diễn */}
               {target.group === "CUSTOMER" && target.scope === "SHOWTIME" && (
                 <div className="space-y-1.5">
                   <label htmlFor="event-announcement-showtime" className="block text-xs font-semibold app-text-main">
@@ -665,7 +665,7 @@ export function EventAnnouncements() {
                 </div>
               )}
 
-              {/* Staff role selector */}
+              {/* Bộ chọn vai trò nhân sự */}
               {target.group === "STAFF" && target.scope === "ROLE" && (
                 <div className="space-y-1.5">
                   <label htmlFor="event-announcement-role" className="block text-xs font-semibold app-text-main">
@@ -689,7 +689,7 @@ export function EventAnnouncements() {
                 </div>
               )}
 
-              {/* Staff member selector (canonical userId only) */}
+              {/* Bộ chọn thành viên nhân sự (chỉ dùng userId chuẩn) */}
               {target.group === "STAFF" && target.scope === "MEMBER" && (
                 <div className="space-y-1.5">
                   <label htmlFor="event-announcement-member" className="block text-xs font-semibold app-text-main">
@@ -775,7 +775,7 @@ export function EventAnnouncements() {
                 </div>
               )}
 
-              {/* Server-backed recipient count banner */}
+              {/* Thanh hiển thị số người nhận từ máy chủ */}
               <div aria-live="polite" data-testid="recipient-count-banner">
                 {!targetComplete ? (
                   <p className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs app-text-muted dark:bg-slate-800/70">
@@ -822,7 +822,7 @@ export function EventAnnouncements() {
               </div>
             </div>
 
-            {/* Category radio cards */}
+            {/* Thẻ chọn danh mục thông báo */}
             <fieldset>
               <legend className="mb-2 text-sm font-semibold app-text-main">{label("Loại thông báo", "Announcement type")}</legend>
               <div className="grid gap-2 sm:grid-cols-3">
@@ -858,7 +858,7 @@ export function EventAnnouncements() {
               </div>
             </fieldset>
 
-            {/* Title */}
+            {/* Tiêu đề */}
             <div className="space-y-2">
               <div className="flex gap-1 text-sm font-semibold app-text-main">
                 <label htmlFor="event-announcement-title">{label("Tiêu đề", "Title")}</label>
@@ -877,7 +877,7 @@ export function EventAnnouncements() {
               <p id="event-announcement-title-count" className="text-right text-xs tabular-nums app-text-muted">{title.length}/{titleLimit}</p>
             </div>
 
-            {/* Message */}
+            {/* Nội dung */}
             <div className="space-y-2">
               <div className="flex gap-1 text-sm font-semibold app-text-main">
                 <label htmlFor="event-announcement-message">{label("Nội dung", "Message")}</label>

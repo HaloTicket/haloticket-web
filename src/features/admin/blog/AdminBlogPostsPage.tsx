@@ -1,3 +1,4 @@
+import { writeAdminExcel } from "@/utils/adminExcel";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -9,10 +10,8 @@ import {
   Eye,
   EyeOff,
   FileText,
-  Loader2,
   Sparkles,
   Star,
-  Download,
   Hourglass,
   Plus,
   Tag,
@@ -25,6 +24,7 @@ import type {
   BlogManagePost,
   BlogManagementStats,
   BlogPostStatus,
+  BlogRiskFilters,
   BlogTerm,
 } from "@/types/blog";
 import { BLOG_OTHER_ID } from "@/types/blog";
@@ -40,6 +40,7 @@ import {
   BlogFilterPanel,
   BlogFilterSelect,
   BlogColGroup,
+  BlogExport,
   BlogFilterSearch,
   BlogPagination,
   BlogRefresh,
@@ -50,8 +51,8 @@ import {
 } from "@/components/blog/management/BlogManagementTable";
 import { useResizableColumns } from "@/components/blog/management/useResizableColumns";
 import { BlogRejectionDialog } from "@/components/blog/management/BlogRejectionDialog";
-import { AdminBlogModerationDecision, type BlogDecision } from "./AdminBlogModerationDecision";
 import { FilterChipGroup } from "@/components/common/FilterChip";
+import { BlogRiskCell, BlogRiskLevelFilter, BlogRiskStatusFilter } from "./BlogRiskControls";
 
 const statusFilters = [
   { value: "all", label: "Tất cả", metric: "total", showDot: false },
@@ -81,7 +82,7 @@ export const AdminBlogPostsPage: React.FC = () => {
   const [size, setSize] = useState(5);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState<BlogManagementStats | null>(null);
-  const [sortColumn, setSortColumn] = useState<"title" | "updated">("updated");
+  const [sortColumn, setSortColumn] = useState<"title" | "updated" | "risk">("updated");
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
   const [exporting, setExporting] = useState(false);
   const requests = useRef({ version: 0 });
@@ -93,9 +94,11 @@ export const AdminBlogPostsPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [riskLevel, setRiskLevel] = useState<BlogRiskFilters["riskLevel"]>();
+  const [riskStatus, setRiskStatus] = useState<BlogRiskFilters["riskStatus"]>();
   const { tableRef, widths, tableClassName, tableStyle, resizeHandleProps } = useResizableColumns(
-    8,
-    [52, 180, 110, 100, 120, 88, 125, 110],
+    9,
+    [52, 180, 110, 100, 128, 120, 88, 125, 110],
   );
 
   const [loading, setLoading] = useState(true);
@@ -105,7 +108,6 @@ export const AdminBlogPostsPage: React.FC = () => {
   const [previewEventsMap, setPreviewEventsMap] = useState<Map<string, BlogLinkedEvent>>(new Map());
   const [publishTarget, setPublishTarget] = useState<BlogManagePost | null>(null);
   const [unpublishTarget, setUnpublishTarget] = useState<BlogManagePost | null>(null);
-  const [decision, setDecision] = useState<BlogDecision | null>(null);
   const [detachTarget, setDetachTarget] = useState<{ post: BlogManagePost; category: boolean; tags: boolean } | null>(null);
   const [featuredTarget, setFeaturedTarget] = useState<{
     post: BlogManagePost;
@@ -130,9 +132,11 @@ export const AdminBlogPostsPage: React.FC = () => {
     categoryId: categoryFilter || undefined,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
+    riskLevel,
+    riskStatus,
     sort: sortColumn,
     direction,
-  } as const), [searchQuery, statusFilter, authorTypeFilter, categoryFilter, fromDate, toDate, sortColumn, direction]);
+  } as const), [searchQuery, statusFilter, authorTypeFilter, categoryFilter, fromDate, toDate, riskLevel, riskStatus, sortColumn, direction]);
 
   const loadStats = useCallback(async () => {
     try {
@@ -290,6 +294,8 @@ export const AdminBlogPostsPage: React.FC = () => {
     setAuthorTypeFilter("");
     setCategoryFilter("");
     setStatusFilter("all");
+    setRiskLevel(undefined);
+    setRiskStatus(undefined);
     setPage(0);
   };
 
@@ -307,10 +313,7 @@ export const AdminBlogPostsPage: React.FC = () => {
         }
         if (data.last || exportPage >= data.totalPages) break;
       }
-      const xlsx = await import("xlsx");
-      const book = xlsx.utils.book_new();
-      xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet(rows), "Blog");
-      xlsx.writeFile(book, "HaloTicket-Blog.xlsx");
+      await writeAdminExcel(rows, "Blog", "HaloTicket-Blog.xlsx");
     } catch (err) {
       const info = extractBlogApiError(err);
       toast.error(mapBlogErrorMessage(info.code, info.message));
@@ -348,18 +351,21 @@ export const AdminBlogPostsPage: React.FC = () => {
       setActionPending(false);
     }
   };
-  const hasFilters = Boolean(searchQuery || fromDate || toDate || authorTypeFilter || categoryFilter || statusFilter !== "all");
+  const hasFilters = Boolean(searchQuery || fromDate || toDate || authorTypeFilter || categoryFilter || riskLevel || riskStatus || statusFilter !== "all");
 
   return (
     <div className="space-y-3">
       <BlogFilterPanel
         dateLabel={t("Ngày cập nhật")}
+        advancedFilters={{ riskLevel: <BlogRiskLevelFilter />, riskStatus: <BlogRiskStatusFilter /> }}
         onApply={(filters) => {
           setSearchQuery(String(filters.get("keyword") ?? "").trim());
           setAuthorTypeFilter(String(filters.get("source") ?? "") as BlogAuthorType | "");
           setCategoryFilter(String(filters.get("category") ?? ""));
           setFromDate(String(filters.get("fromDate") ?? ""));
           setToDate(String(filters.get("toDate") ?? ""));
+          setRiskLevel((filters.get("riskLevel") || undefined) as typeof riskLevel);
+          setRiskStatus((filters.get("riskStatus") || undefined) as typeof riskStatus);
           setPage(0);
         }}
         onClear={resetFilters}
@@ -392,11 +398,8 @@ export const AdminBlogPostsPage: React.FC = () => {
           </h2>
           <div className="flex flex-wrap gap-2">
             <BlogRefresh loading={loading} onRefresh={refreshTable} />
-            <button type="button" onClick={() => void exportPosts()} disabled={loading || exporting || !total || !!error}
-              className="blog-management-control blog-management-button">
-              {exporting ? <Loader2 className="size-4 motion-safe:animate-spin" /> : <Download size={15} aria-hidden="true" />}
-              {t("Xuất Excel")}
-            </button>
+            <BlogExport loading={exporting} disabled={loading || !total || !!error}
+              onExport={() => void exportPosts()} />
           </div>
         </div>
 
@@ -424,18 +427,25 @@ export const AdminBlogPostsPage: React.FC = () => {
                   {t("Danh mục")}
                   <BlogResizeHandle {...resizeHandleProps(3, t("Danh mục"))} />
                 </th>
+                <BlogSortHeader
+                  direction={sortColumn === "risk" ? direction : undefined}
+                  onSort={() => sortBy("risk")}
+                  resizeHandle={<BlogResizeHandle {...resizeHandleProps(4, t("blog.risk.column"))} />}
+                >
+                  {t("blog.risk.column")}
+                </BlogSortHeader>
                 <th scope="col">
                   {t("Trạng thái")}
-                  <BlogResizeHandle {...resizeHandleProps(4, t("Trạng thái"))} />
+                  <BlogResizeHandle {...resizeHandleProps(5, t("Trạng thái"))} />
                 </th>
                 <th scope="col" className="whitespace-nowrap text-right">
                   {t("Lượt đọc")}
-                  <BlogResizeHandle {...resizeHandleProps(5, t("Lượt đọc"))} />
+                  <BlogResizeHandle {...resizeHandleProps(6, t("Lượt đọc"))} />
                 </th>
                 <BlogSortHeader
                   direction={sortColumn === "updated" ? direction : undefined}
                   onSort={() => sortBy("updated")}
-                  resizeHandle={<BlogResizeHandle {...resizeHandleProps(6, t("Cập nhật"))} />}
+                  resizeHandle={<BlogResizeHandle {...resizeHandleProps(7, t("Cập nhật"))} />}
                 >
                   {t("Cập nhật")}
                 </BlogSortHeader>
@@ -446,7 +456,7 @@ export const AdminBlogPostsPage: React.FC = () => {
             </thead>
             <tbody>
               {loading || error || posts.length === 0 ? (
-                <BlogTableState columns={8} loading={loading} error={error}
+                <BlogTableState columns={9} loading={loading} error={error}
                   title={t(hasFilters ? "Không có bài viết nào phù hợp" : "Chưa có bài viết nào")}>
                   {error ? (
                     <button type="button" onClick={refreshTable} className="blog-management-control blog-management-button">{t("Thử lại")}</button>
@@ -483,6 +493,9 @@ export const AdminBlogPostsPage: React.FC = () => {
                       </span>
                     </td>
                     <td>
+                      <BlogRiskCell risk={post.risk} />
+                    </td>
+                    <td>
                       {rev.status === "PENDING_REVIEW" ? (
                         <span data-blog-tone="warning" className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
                           <Hourglass size={13} aria-hidden="true" />{t("Chờ kiểm duyệt")}
@@ -508,13 +521,7 @@ export const AdminBlogPostsPage: React.FC = () => {
                               {actions.canModerate && (
                                 <>
                                   <Link className="blog-management-action" to={PATHS.ADMIN_BLOG_MODERATION_DETAIL(rev.id)}><CheckCircle2 size={15} aria-hidden="true" />{t("Kiểm duyệt")}</Link>
-                                  <button type="button" className="blog-management-action" onClick={() => setDecision({
-                                    revisionId: rev.id, version: rev.version, title: rev.title, approve: true,
-                                    featuredRequested: rev.featuredRequested,
-                                  })}><CheckCircle2 size={15} aria-hidden="true" />{t("Duyệt nhanh")}</button>
-                                  <button type="button" className="blog-management-action text-rose-600 dark:text-rose-300" onClick={() => setDecision({
-                                    revisionId: rev.id, version: rev.version, title: rev.title, approve: false,
-                                  })}><XCircle size={15} aria-hidden="true" />{t("Từ chối")}</button>
+                                  <Link className="blog-management-action text-rose-600 dark:text-rose-300" to={PATHS.ADMIN_BLOG_MODERATION_DETAIL(rev.id)}><XCircle size={15} aria-hidden="true" />{t("Từ chối")}</Link>
                                 </>
                               )}
                               {actions.canToggleFeatured && <button type="button" className="blog-management-action" onClick={() => setFeaturedTarget({ post, orderInput: post.featuredOrder == null ? "" : String(post.featuredOrder) })}><Star size={15} />{t("Nổi bật")}</button>}
@@ -534,11 +541,10 @@ export const AdminBlogPostsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
-        {!loading && !error && <BlogPagination page={page} size={size} total={total} onPage={setPage} itemsLabel={t("bài viết")}
+        {!loading && !error && <BlogPagination compact page={page} size={size} total={total} onPage={setPage} itemsLabel={t("bài viết")}
           onSize={(value) => { setSize(value); setPage(0); }} />}
       </section>
 
-      {decision && <AdminBlogModerationDecision decision={decision} onClose={() => setDecision(null)} onRefresh={refreshTable} />}
 
       {detachTarget && (
         <AdminModal title={t("Gỡ phân loại")} subtitle={detachTarget.post.latestRevision.title} pending={actionPending}

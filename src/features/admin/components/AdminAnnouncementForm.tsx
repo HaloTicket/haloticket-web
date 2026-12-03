@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { FiAlertTriangle, FiBell, FiFlag, FiRefreshCw, FiSend } from "react-icons/fi";
+import { FiAlertTriangle, FiBell, FiFlag, FiMail, FiRefreshCw, FiSend } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
 import { AdminConfirmModal } from "@/components/admin/AdminConfirmModal";
 import { Button } from "@/components/common/Button";
@@ -29,6 +29,7 @@ export function AdminAnnouncementForm() {
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [priority, setPriority] = useState<NotificationPriority>("NORMAL");
+  const [sendEmail, setSendEmail] = useState(false);
   const [confirmation, setConfirmation] = useState<Draft | null>(null);
   const [posting, setPosting] = useState(false);
   const [result, setResult] = useState<AnnouncementStatus | null>(null);
@@ -45,6 +46,7 @@ export function AdminAnnouncementForm() {
       setTitle("");
       setMessage("");
       setPriority("NORMAL");
+      setSendEmail(false);
       setKind("ALL");
       setRecipient(null);
       lastRequest.current = null;
@@ -91,7 +93,7 @@ export function AdminAnnouncementForm() {
       : kind === "EVENT_ORGANIZING_TEAM" && recipient ? { kind, eventId: recipient.id }
         : { kind: "ALL" };
     setSubmitError(null);
-    setConfirmation({ title: cleanTitle, message: cleanMessage, priority, audience });
+    setConfirmation({ title: cleanTitle, message: cleanMessage, priority, audience, sendEmail });
   };
 
   const send = async () => {
@@ -122,6 +124,7 @@ export function AdminAnnouncementForm() {
     setTitle("");
     setMessage("");
     setPriority("NORMAL");
+    setSendEmail(false);
     setKind("ALL");
     setRecipient(null);
     setSubmitError(null);
@@ -172,6 +175,29 @@ export function AdminAnnouncementForm() {
                 })}
               </div>
             </fieldset>
+
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold app-text-main">{t("Kênh gửi")}</legend>
+              <label className={`flex items-start gap-3 rounded-lg border p-3 ${busy ? "opacity-60" : "cursor-pointer"} ${sendEmail ? "border-blue-500 bg-blue-500/5 dark:bg-blue-500/10" : "app-border"}`}>
+                <input
+                  id="announcement-send-email"
+                  type="checkbox"
+                  checked={sendEmail}
+                  onChange={(event) => setSendEmail(event.target.checked)}
+                  aria-describedby="announcement-send-email-help"
+                  className="mt-1 size-4 shrink-0 rounded accent-blue-600"
+                />
+                <span className="space-y-1">
+                  <span className="flex items-center gap-1.5 text-sm font-semibold app-text-main">
+                    <span className="rounded bg-blue-100 p-1 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300"><FiMail aria-hidden="true" /></span>
+                    {t("Gửi kèm qua email")}
+                  </span>
+                  <span id="announcement-send-email-help" className="block text-xs app-text-muted">
+                    {t("Ngoài hộp thư HaloTicket, gửi thêm email đến địa chỉ email đã đăng ký của người nhận.")}
+                  </span>
+                </span>
+              </label>
+            </fieldset>
           </fieldset>
           {submitError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{submitError}</p>}
           <div className="flex flex-wrap gap-3">
@@ -183,18 +209,40 @@ export function AdminAnnouncementForm() {
         {result && <section role="status" className="notification-enter space-y-2 rounded-xl border app-border app-bg-card p-4 sm:p-5">
           <h2 className="font-semibold app-text-main">{t(statusLabels[result.status])}</h2>
           <p className="text-sm app-text-muted">{t("Số tài khoản đã nhận")} <strong className="app-text-main">{result.deliveredCount} / {result.recipientCount}</strong></p>
+          {(result.sendEmail || typeof result.emailDeliveredCount === "number") && (
+            <p className="text-sm app-text-muted">
+              {t("Số email đã gửi")} <strong className="app-text-main">{result.emailDeliveredCount ?? 0} / {result.recipientCount}</strong>
+              {(result.emailFailedCount ?? 0) > 0 && (
+                <span className="ml-1.5 text-amber-700 dark:text-amber-300">({result.emailFailedCount} {t("không gửi được")})</span>
+              )}
+            </p>
+          )}
           {result.status === "FAILED" && <p className="text-sm text-rose-700 dark:text-rose-300">{t(failureMessages[result.errorCode ?? ""] ?? "Không thể hoàn tất đợt gửi.")}{result.errorCode && ` (${result.errorCode})`}</p>}
           {pollError && <p className="text-sm text-rose-700 dark:text-rose-300">{t("Chưa thể cập nhật tiến độ. Hệ thống sẽ tự thử lại.")}</p>}
         </section>}
       </div>
 
       <div className="min-w-0 xl:sticky xl:top-4 xl:self-start">
-        <AnnouncementPreview title={title} message={message} source={t("Từ HaloTicket")} Icon={priorityIcons[priority]} tone="bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300" badge={priority !== "NORMAL" ? <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${notificationPriorities[priority].tone}`}>{t(notificationPriorities[priority].label)}</span> : undefined} />
+        <AnnouncementPreview
+          title={title}
+          message={message}
+          source={t("Từ HaloTicket")}
+          Icon={priorityIcons[priority]}
+          tone="bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300"
+          badge={(priority !== "NORMAL" || sendEmail) ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {priority !== "NORMAL" && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${notificationPriorities[priority].tone}`}>{t(notificationPriorities[priority].label)}</span>}
+              {sendEmail && <span className="inline-flex items-center gap-1 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-200"><FiMail className="size-3" aria-hidden="true" />{t("Gửi kèm Email")}</span>}
+            </div>
+          ) : undefined}
+        />
       </div>
 
       {confirmation && <AdminConfirmModal
         title={t("Xác nhận gửi thông báo")}
-        subtitle={t("Thông báo sẽ xuất hiện trong hộp thư HaloTicket của người nhận.")}
+        subtitle={t(confirmation.sendEmail
+          ? "Thông báo sẽ xuất hiện trong hộp thư HaloTicket và được gửi tới email của người nhận."
+          : "Thông báo sẽ xuất hiện trong hộp thư HaloTicket của người nhận.")}
         confirmText={t("Xác nhận gửi")}
         cancelText={t("Hủy bỏ")}
         isDanger={false}
@@ -206,6 +254,7 @@ export function AdminAnnouncementForm() {
           <div><dt className="app-text-muted">{t("Người nhận")}</dt><dd className="wrap-anywhere font-semibold app-text-main">{t(audienceLabels[confirmation.audience.kind])}{recipient && ` · ${recipient.label}${recipient.detail && recipient.detail !== recipient.label ? ` · ${recipient.detail}` : ""}`}</dd></div>
           <div><dt className="app-text-muted">{t("Tiêu đề")}</dt><dd className="wrap-anywhere font-semibold app-text-main">{confirmation.title}</dd></div>
           <div><dt className="app-text-muted">{t("Mức ưu tiên")}</dt><dd className="font-semibold app-text-main">{t(notificationPriorities[confirmation.priority].label)}</dd></div>
+          <div><dt className="app-text-muted">{t("Kênh gửi")}</dt><dd className="font-semibold app-text-main">{t(confirmation.sendEmail ? "Hộp thư HaloTicket & Email" : "Hộp thư HaloTicket")}</dd></div>
         </dl>
       </AdminConfirmModal>}
     </div>

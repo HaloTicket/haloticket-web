@@ -1,302 +1,236 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { LuBadgeCheck, LuCheck, LuLock, LuRefreshCw, LuShield, LuShieldCheck } from "react-icons/lu";
-import { useTranslation } from "react-i18next";
-import { ekycApi } from "@/services/ekycApi";
-import { userApi } from "@/services/userApi";
-import type { EkycStatusResponse } from "@/types/ekyc";
-import EkycVerification from "@/features/ekyc/EkycVerification";
+import { useEffect, useState, type FormEvent } from 'react';
+import { CalendarDays, Check, CircleCheck, Eye, EyeOff, History, Info, KeyRound, Layers, LockKeyhole, RefreshCw, Settings, ShieldCheck, Smartphone } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
+import { PATHS } from '@/routes/paths';
+import { userApi } from '@/services/userApi';
+import { adminSettingsApi, type AdminAccountSecurity } from '@/services/adminSettingsApi';
+import { getKeycloakSession } from '@/services/keycloakSession';
+import type { EkycStatusResponse } from '@/types/ekyc';
+import { AdminConfirmModal } from '@/components/admin/AdminConfirmModal';
+import { SettingsCard } from './settingsShared';
+import { AdminLoginSessionsTable } from './AdminLoginSessionsTable';
+import { dateText, identityText, primary, secondary, type SettingsCopy } from './settingsPresentation';
 
-/** Mục "Tài khoản và bảo mật" của trang cài đặt quản trị: đổi mật khẩu và xem hoặc bắt đầu xác minh eKYC. */
-export default function AccountSecuritySettingsSection() {
-  const { i18n } = useTranslation();
-  const en = i18n.resolvedLanguage === "en";
-  /** Chọn chuỗi tiếng Việt hoặc tiếng Anh theo ngôn ngữ đang dùng. */
-  const copy = (vi: string, english: string) => (en ? english : vi);
-  const [status, setStatus] = useState<EkycStatusResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [passwords, setPasswords] = useState({ current: "", next: "", confirm: "" });
-  const [passwordNote, setPasswordNote] = useState("");
-  const [passwordSuccess, setPasswordSuccess] = useState("");
-  const [showKyc, setShowKyc] = useState(false);
-  const [updating, setUpdating] = useState(false);
+const empty = { current: '', next: '', confirm: '' };
+const securityPath = PATHS.ADMIN_SETTINGS_SECTION('account-security');
+const realmUrl = (import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:9080').replace(/\/$/, '') +
+  '/realms/' + encodeURIComponent(import.meta.env.VITE_KEYCLOAK_REALM ?? 'haloticket-realm');
 
-  /** Kiểm tra ba trường mật khẩu rồi gọi API đổi mật khẩu; hiển thị ghi chú lỗi hoặc thông báo thành công. */
-  async function submitPassword(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!passwords.current || !passwords.next || !passwords.confirm) {
-      setPasswordNote(copy("Vui lòng nhập đủ ba trường mật khẩu.", "Please complete all three password fields."));
-      return;
-    }
-    if (passwords.next.length < 8) {
-      setPasswordNote(copy("Mật khẩu mới phải có tối thiểu 8 ký tự.", "New password must be at least 8 characters."));
-      return;
-    }
-    if (passwords.next !== passwords.confirm) {
-      setPasswordNote(copy("Xác nhận mật khẩu mới không trùng khớp.", "New password and confirmation do not match."));
-      return;
-    }
-    setPasswordNote("");
-    setPasswordSuccess("");
-    setUpdating(true);
-    try {
-      await userApi.changePassword({ currentPassword: passwords.current, newPassword: passwords.next });
-      setPasswordSuccess(copy("Đổi mật khẩu thành công.", "Password changed successfully."));
-      setPasswords({ current: "", next: "", confirm: "" });
-    } catch (err: any) {
-      setPasswordNote(err?.response?.data?.message || copy("Không thể đổi mật khẩu. Vui lòng kiểm tra lại mật khẩu hiện tại.", "Failed to change password. Please check your current password."));
-    } finally {
-      setUpdating(false);
-    }
+function PasswordSettings({ t, otp }: { t: SettingsCopy; otp?: boolean }) {
+  const [passwords, setPasswords] = useState(empty);
+  const [visible, setVisible] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const p = passwords.next;
+  const rules = [p.length >= 8 && p.length <= 32, /[a-z]/.test(p), /[A-Z]/.test(p), /[0-9]/.test(p), /[^A-Za-z0-9]/.test(p)];
+  const strength = rules.filter(Boolean).length;
+  const level = strength === rules.length ? 3 : strength >= 3 ? 2 : 1;
+  const valid = !!passwords.current && strength === rules.length && p !== passwords.current && p === passwords.confirm;
+  const fields = [
+    ['current', t('Mật khẩu hiện tại', 'Current password')],
+    ['next', t('Mật khẩu mới', 'New password')],
+    ['confirm', t('Xác nhận mật khẩu mới', 'Confirm new password')],
+  ] as const;
+
+  function clear() {
+    setPasswords(empty);
+    setVisible({});
+    setError('');
+    setOtpCode('');
+    setVerifying(false);
   }
 
-  /** Tải lại trạng thái xác minh eKYC từ máy chủ, báo lỗi nếu gọi API thất bại. */
-  async function refresh() {
-    setLoading(true);
-    setError("");
+  async function save(code?: string) {
+    if (!valid || busy || (otp && !code)) return;
+    setBusy(true);
+    setError('');
     try {
-      setStatus(await ekycApi.getStatus());
+      await userApi.changePassword({ currentPassword: passwords.current, newPassword: p, ...(code ? { otp: code } : {}) });
+      clear();
+      toast.success(t('Đã đổi mật khẩu.', 'Password updated.'));
     } catch {
-      setError(copy("Không thể tải trạng thái xác minh. Vui lòng thử lại.", "Could not load verification status. Please try again."));
-    } finally {
-      setLoading(false);
-    }
+      setError(t('Không thể đổi mật khẩu. Kiểm tra mật khẩu hiện tại, mã xác thực nếu có và quy tắc mật khẩu.',
+        'Could not change your password. Check your current password, verification code and password rules.'));
+    } finally { setBusy(false); }
   }
 
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!valid || busy) return;
+    if (otp) {
+      setError('');
+      setVerifying(true);
+    } else void save();
+  }
+
+  return <SettingsCard className="settings-password-card" title={t('Đổi mật khẩu', 'Change password')} icon={<LockKeyhole />}
+    description={t('Cập nhật mật khẩu để bảo vệ tài khoản quản trị.', 'Update the password for your administrator account.')}>
+    <form className="settings-password-form" onSubmit={submit}>
+      {fields.map(([key, label]) => <div key={key}>
+        <label className="settings-field">
+          <span>{label} <span className="settings-required" aria-hidden="true">*</span></span>
+          <span className="settings-password-field"><input required type={visible[key] ? 'text' : 'password'}
+            autoComplete={key === 'current' ? 'current-password' : 'new-password'} value={passwords[key]} disabled={busy}
+            onChange={event => setPasswords({ ...passwords, [key]: event.target.value })} />
+            <button type="button" aria-label={visible[key] ? t('Ẩn mật khẩu', 'Hide password') : t('Hiện mật khẩu', 'Show password')}
+              onClick={() => setVisible({ ...visible, [key]: !visible[key] })}>
+              {visible[key] ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </span>
+        </label>
+        {key === 'next' && (p ? <div className="settings-password-strength" role="meter" aria-valuemin={0} aria-valuemax={3}
+          aria-valuenow={level} aria-label={t('Độ mạnh mật khẩu', 'Password strength')} data-strength={level}>
+          <span aria-hidden="true">{[1, 2, 3].map(segment => <i key={segment} data-filled={segment <= level} />)}</span>
+          {level === 3 ? t('Mạnh', 'Strong') : level === 2 ? t('Trung bình', 'Fair') : t('Yếu', 'Weak')}
+        </div> : <p className="settings-muted settings-password-hint">
+          {t('8–32 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.', '8–32 characters with uppercase, lowercase, a number and a special character.')}
+        </p>)}
+      </div>)}
+      {passwords.confirm && p !== passwords.confirm && <p className="settings-error">{t('Mật khẩu xác nhận chưa khớp.', 'Passwords do not match.')}</p>}
+      {error && !verifying && <p className="settings-error" role="alert">{error}</p>}
+      <div className="settings-actions">
+        <button type="button" className={secondary} disabled={busy || (!passwords.current && !p && !passwords.confirm)}
+          onClick={clear}>{t('Hủy', 'Cancel')}</button>
+        <button className={primary} disabled={!valid || busy}><Check size={16} />
+          {busy ? t('Đang cập nhật…', 'Updating…') : t('Cập nhật mật khẩu', 'Update password')}
+        </button>
+      </div>
+    </form>
+    {verifying && <AdminConfirmModal title={t('Xác thực đổi mật khẩu', 'Verify password change')}
+      subtitle={t('Nhập mã từ ứng dụng xác thực để xác nhận yêu cầu.', 'Enter the code from your authenticator app.')}
+      onClose={() => { if (!busy) { setVerifying(false); setOtpCode(''); setError(''); } }} pending={busy}
+      confirmDisabled={!/^[0-9]{6,8}$/.test(otpCode)} onConfirm={() => void save(otpCode)}
+      confirmText={t('Cập nhật mật khẩu', 'Update password')} cancelText={t('Hủy', 'Cancel')}>
+      <label className="settings-field">{t('Mã xác thực', 'Verification code')}
+        <input className="blog-management-control" autoComplete="one-time-code" inputMode="numeric"
+          maxLength={8} value={otpCode} disabled={busy} onChange={event => setOtpCode(event.target.value.replace(/\D/g, ''))} />
+      </label>
+      {error && <p className="settings-error" role="alert">{error}</p>}
+    </AdminConfirmModal>}
+  </SettingsCard>;
+}
+
+export default function AccountSecuritySettingsSection({ lang }: { lang: 'vi' | 'en' }) {
+  const t = (vi: string, en: string) => lang === 'en' ? en : vi;
+  const [identity, setIdentity] = useState<EkycStatusResponse>();
+  const [security, setSecurity] = useState<AdminAccountSecurity>();
+  const [errors, setErrors] = useState({ identity: false, security: false, otp: false });
+  const [refresh, setRefresh] = useState(0);
+  const [confirm, setConfirm] = useState<{ id?: string }>();
+  const [revoking, setRevoking] = useState(false);
+  const [openingOtp, setOpeningOtp] = useState(false);
+  const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    ekycApi
-      .getStatus()
-      .then((value) => {
-        if (active) setStatus(value);
-      })
-      .catch(() => {
-        if (active)
-          setError(en ? "Could not load verification status. Please try again." : "Không thể tải trạng thái xác minh. Vui lòng thử lại.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [en]);
+    adminSettingsApi.identity().then(value => { if (active) { setIdentity(value); setErrors(old => ({ ...old, identity: false })); } })
+      .catch(() => { if (active) setErrors(old => ({ ...old, identity: true })); });
+    adminSettingsApi.security().then(value => { if (active) { setSecurity(value); setErrors(old => ({ ...old, security: false })); } })
+      .catch(() => { if (active) setErrors(old => ({ ...old, security: true })); });
+    return () => { active = false; };
+  }, [refresh]);
+  const verified = identity?.status === 'APPROVED';
+  const verificationUrl = PATHS.ADMIN_IDENTITY_VERIFICATION + '?' + new URLSearchParams({ returnUrl: securityPath });
+  const canRevokeOthers = security?.currentSessionKnown && security.sessions.some(session => !session.current && session.active !== false);
 
-  const verified = status?.status === "APPROVED";
-  /** Dựng một ô thông tin (nhãn và giá trị) cho khối chi tiết xác minh; giá trị trống hiển thị dấu gạch. */
-  const detail = (label: string, value?: string | null) => (
-    <div className="min-w-0 rounded-lg border border-border/60 bg-card p-3">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 break-words font-semibold text-foreground">{value || "—"}</dd>
-    </div>
-  );
-
-  if (showKyc) {
-    return (
-      <div className="animate-in fade-in-50 duration-200">
-        <div className="mb-4">
-          <button onClick={() => setShowKyc(false)} className="text-sm text-blue-600 dark:text-blue-400 font-semibold inline-flex items-center gap-1 hover:underline">
-            ← {copy("Quay lại", "Back")}
-          </button>
-        </div>
-        <EkycVerification />
-      </div>
-    );
+  async function revoke() {
+    if (!confirm || revoking) return;
+    setRevoking(true);
+    setError('');
+    try {
+      await adminSettingsApi.revokeSessions(confirm.id);
+      setConfirm(undefined);
+      toast.success(t('Đã thu hồi phiên đăng nhập.', 'Sign-in sessions revoked.'));
+    } catch { setError(t('Chưa thể xác nhận đã thu hồi tất cả phiên được chọn.', 'Could not confirm revocation of all selected sessions.')); }
+    finally { setRevoking(false); setRefresh(value => value + 1); }
   }
 
-  return (
-    <div className="space-y-6 animate-in fade-in-50 duration-200">
-      {/* 1. KYC Section */}
-      <div className="space-y-2">
-        <h3 className="text-[13px] font-bold app-text-main flex items-center gap-1.5">
-          <LuBadgeCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <span>{copy("Xác minh danh tính (KYC)", "Identity verification (KYC)")}</span>
-          <span className="text-[10px] font-bold uppercase tracking-wide text-amber-700 bg-amber-500/15 border border-amber-500/25 px-1.5 py-0.5 rounded-md dark:text-amber-300">
-            {copy("Tùy chọn", "Optional")}
-          </span>
-        </h3>
-        <p className="text-[11px] app-text-muted">
-          {copy(
-            "Tài khoản Admin được coi là đã xác minh danh tính (không bắt buộc Didit). Bạn vẫn có thể chạy KYC nếu muốn đồng bộ CCCD thật.",
-            "Admin accounts are considered identity-verified (optional). You can still run KYC to link legal citizen ID."
-          )}
-        </p>
+  function configureOtp() {
+    setOpeningOtp(true);
+    setErrors(old => ({ ...old, otp: false }));
+    void getKeycloakSession().loginWithKeycloak(securityPath, 'CONFIGURE_TOTP')
+      .catch(() => { setOpeningOtp(false); setErrors(old => ({ ...old, otp: true })); });
+  }
 
-        <div
-          className={`rounded-lg border p-4 sm:p-5 space-y-3 shadow-xs admin-kyc-card ${
-            verified
-              ? "text-emerald-600 bg-emerald-500/10 border-emerald-500/20 is-verified"
-              : "text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20"
-          }`}
-        >
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-md app-bg-card border app-border shrink-0">
-              <LuBadgeCheck
-                className={`w-5 h-5 ${
-                  verified ? "text-emerald-600 dark:text-emerald-400" : "text-blue-600 dark:text-blue-400"
-                }`}
-              />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="text-[13px] font-bold app-text-main">
-                {verified
-                  ? copy("Danh tính đã được xác minh", "Identity verified")
-                  : copy("Xác minh danh tính", "Identity verification")}
-              </div>
-              <p className="text-[11px] app-text-muted leading-relaxed">
-                {verified
-                  ? copy(
-                      "Hồ sơ eKYC của bạn đã được xác nhận thành công.",
-                      "Your eKYC profile has been successfully verified."
-                    )
-                  : copy(
-                      "Xác minh CCCD + khuôn mặt để tăng độ tin cậy khi giao dịch trên HaloTicket.",
-                      "Verify CCCD + face to enhance trust when transacting on HaloTicket."
-                    )}
-              </p>
-              {verified && status?.verifiedAt && (
-                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                  {copy("Xác minh lúc ", "Verified on ")}
-                  {new Date(status.verifiedAt).toLocaleDateString(en ? "en-US" : "vi-VN")}
-                </p>
-              )}
+  return <div className="settings-security-grid">
+    <PasswordSettings t={t} otp={security?.otpConfigured} />
+    <div className="settings-stack">
+      <SettingsCard title={t('Xác thực hai bước (2FA)', 'Two-factor authentication (2FA)')} icon={<ShieldCheck />}
+        description={t('Tăng cường bảo mật khi đăng nhập vào hệ thống quản trị.', 'Strengthen security when signing in to Admin.')}
+        action={security && <span className="settings-badge settings-otp-badge" data-verified={security.otpConfigured}>
+          {security.otpConfigured && <CircleCheck size={15} />}{security.otpConfigured ? t('Đang bật', 'Enabled') : t('Chưa thiết lập', 'Not configured')}
+        </span>}>
+        {security ? <div className="settings-otp-body">
+          <span className="settings-otp-illustration" aria-hidden="true"><Smartphone /><ShieldCheck /></span>
+          <div className="settings-otp-detail">
+            <div><KeyRound size={19} /><div>
+              <strong>{t('Phương thức xác thực', 'Authentication method')}</strong>
+              <p>{t('Ứng dụng xác thực (Google Authenticator, Microsoft Authenticator, …)', 'Authenticator app (Google Authenticator, Microsoft Authenticator, …)')}</p>
+            </div></div>
+            {security.otpConfigured && <div><CalendarDays size={19} /><div>
+              <strong>{t('Ngày kích hoạt', 'Activation date')}</strong>
+              <p>{dateText(security.otpActivatedAt, lang)}</p>
+            </div></div>}
+            <div className="settings-actions">
+              {security.otpConfigured ? <a className={secondary} href={realmUrl + '/account/#/account-security/signing-in'}>
+                <Settings size={16} />{t('Quản lý 2FA', 'Manage 2FA')}
+              </a> : <button type="button" className={secondary} disabled={openingOtp} onClick={configureOtp}>
+                <Settings size={16} />{openingOtp ? t('Đang mở Keycloak…', 'Opening Keycloak…') : t('Thiết lập 2FA', 'Set up 2FA')}
+              </button>}
             </div>
           </div>
-
-          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-
-          {verified && status && (
-            <dl className="mt-3 grid gap-2.5 sm:grid-cols-2 pt-2 border-t border-emerald-500/20">
-              {detail(copy("Họ tên pháp lý", "Legal name"), status.legalName)}
-              {detail(copy("Số giấy tờ (đã che)", "Document number (masked)"), status.documentNumber)}
-              {detail(copy("Ngày sinh", "Birth date"), status.birthDate)}
-              {detail(copy("Ngày hết hạn giấy tờ", "Document expiry"), status.documentExpiresOn)}
-              {detail(copy("Địa chỉ trên giấy tờ", "Document address"), status.address)}
-            </dl>
-          )}
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            {!verified && (
-              <button
-                type="button"
-                onClick={() => setShowKyc(true)}
-                className="h-9 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer inline-flex items-center gap-1.5 transition-all"
-              >
-                <LuShieldCheck className="w-3.5 h-3.5" />
-                <span>{copy("Xác minh ngay", "Verify now")}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void refresh()}
-              disabled={loading}
-              className="h-9 px-3 rounded-md border app-border app-bg-card text-xs font-semibold hover:bg-slate-50 dark:hover:bg-[#1E1E20] app-text-main cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60 transition-colors"
-            >
-              <LuRefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>{copy("Làm mới", "Refresh")}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Password Change Section */}
-      <div className="space-y-2">
-        <h3 className="text-[13px] font-bold app-text-main flex items-center gap-1.5">
-          <LuLock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <span>{copy("Thay đổi mật khẩu", "Change password")}</span>
-        </h3>
-        <p className="text-[11px] app-text-muted">
-          {copy(
-            "Để bảo vệ tài khoản quản trị, hãy sử dụng mật khẩu mạnh bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt.",
-            "To protect your admin account, use a strong password with uppercase, lowercase, numbers, and special characters."
-          )}
-        </p>
-
-        <form
-          onSubmit={submitPassword}
-          className="app-bg-card rounded-lg border app-border p-5 sm:p-6 space-y-4 shadow-xs admin-password-card"
-        >
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-semibold app-text-main">
-              {copy("Mật khẩu hiện tại", "Current password")}
-            </label>
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={passwords.current}
-              onChange={(e) => setPasswords({ ...passwords, current: e.target.value })}
-              placeholder={copy("Nhập mật khẩu hiện tại", "Enter current password")}
-              className="w-full min-h-9 px-3.5 bg-slate-50 dark:bg-[#1E1E20] focus:bg-white dark:focus:bg-[#171719] rounded-md border app-border focus:border-blue-500 text-[11px] sm:text-xs app-text-main outline-none transition-all"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-semibold app-text-main">
-              {copy("Mật khẩu mới", "New password")}
-            </label>
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={passwords.next}
-              onChange={(e) => setPasswords({ ...passwords, next: e.target.value })}
-              placeholder={copy("Tối thiểu 8 ký tự", "Minimum 8 characters")}
-              className="w-full min-h-9 px-3.5 bg-slate-50 dark:bg-[#1E1E20] focus:bg-white dark:focus:bg-[#171719] rounded-md border app-border focus:border-blue-500 text-[11px] sm:text-xs app-text-main outline-none transition-all"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-semibold app-text-main">
-              {copy("Xác nhận mật khẩu mới", "Confirm new password")}
-            </label>
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={passwords.confirm}
-              onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })}
-              placeholder={copy("Nhập lại mật khẩu mới", "Re-enter new password")}
-              className="w-full min-h-9 px-3.5 bg-slate-50 dark:bg-[#1E1E20] focus:bg-white dark:focus:bg-[#171719] rounded-md border app-border focus:border-blue-500 text-[11px] sm:text-xs app-text-main outline-none transition-all"
-            />
-          </div>
-
-          {passwordNote && (
-            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 p-3 text-xs text-red-600 dark:text-red-400 font-medium">
-              {passwordNote}
-            </p>
-          )}
-
-          {passwordSuccess && (
-            <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 dark:bg-emerald-900/20 dark:border-emerald-800 p-3 text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1.5">
-              <LuCheck className="w-4 h-4 shrink-0" />
-              <span>{passwordSuccess}</span>
-            </p>
-          )}
-
-          <div className="pt-2 flex justify-end">
-            <button
-              type="submit"
-              disabled={updating}
-              className="admin-password-submit inline-flex items-center gap-2 px-6 py-2 min-h-9 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-50"
-            >
-              <LuCheck className="w-4 h-4" />
-              <span>{updating ? copy("Đang xử lý...", "Processing...") : copy("Cập nhật mật khẩu", "Update password")}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-
-      {/* 3. SSO Security Box */}
-      <div className="app-bg-card rounded-lg border app-border p-6 space-y-3 shadow-xs">
-        <h4 className="text-[11px] font-bold app-text-main uppercase tracking-wider flex items-center gap-2">
-          <LuShield className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <span>{copy("Bảo mật đăng nhập SSO", "SSO sign-in security")}</span>
-        </h4>
-        <p className="text-[11px] app-text-muted leading-relaxed">
-          {copy(
-            "Tài khoản quản trị viên được bảo vệ bằng Keycloak Identity Provider với mã hóa PKCE S256 và xác thực token JWT đa lớp.",
-            "Admin accounts are secured with Keycloak Identity Provider using PKCE S256 encryption and multi-layer JWT token verification."
-          )}
-        </p>
-      </div>
+        </div> : <p>{errors.security ? t('Không thể đọc trạng thái Keycloak.', 'Could not load Keycloak status.') : t('Đang kiểm tra Keycloak…', 'Checking Keycloak…')}</p>}
+        {errors.otp && <p role="alert" className="settings-error">{t('Không thể mở Keycloak. Vui lòng thử lại.', 'Could not open Keycloak. Please try again.')}</p>}
+      </SettingsCard>
+      <SettingsCard title={t('Nhật ký quản trị', 'Admin audit log')} icon={<History />}
+        description={t('Ghi nhận các thao tác quan trọng của tài khoản quản trị.', 'Records important administrative operations.')}
+        action={<span className="settings-badge settings-otp-badge"><LockKeyhole size={14} />{t('Luôn bật', 'Always on')}</span>}>
+        <Link className="settings-audit-note" to={PATHS.ADMIN_AUDIT_LOGS}>
+          <Info size={18} /><span>{t('Xem nhật ký thao tác quản trị để kiểm tra và truy vết khi cần.', 'View the administrative audit log to review and trace activity.')}</span>
+        </Link>
+      </SettingsCard>
     </div>
-  );
+    <SettingsCard className="settings-full" title={t('Quản lý phiên đăng nhập', 'Sign-in sessions')} icon={<Layers />}
+      description={t('Các thiết bị đang đăng nhập vào tài khoản quản trị của bạn.', 'Devices signed into your administrator account.')}
+      action={<div className="settings-actions">
+        {errors.security && <button className={secondary} onClick={() => setRefresh(value => value + 1)} type="button">{t('Làm mới', 'Refresh')}</button>}
+        <button type="button" disabled={!canRevokeOthers} className={secondary} onClick={() => { setError(''); setConfirm({}); }}>
+          <RefreshCw size={16} />{t('Đăng xuất tất cả thiết bị khác', 'Sign out all other devices')}
+        </button>
+      </div>}>
+      {errors.security && security && <p role="alert" className="settings-error">{t('Không thể làm mới phiên.', 'Could not refresh sessions.')}</p>}
+      <AdminLoginSessionsTable sessions={security?.sessions ?? []} loading={!security && !errors.security} lang={lang} t={t}
+        error={errors.security ? t('Không thể tải phiên từ Keycloak.', 'Could not load sessions from Keycloak.') : null}
+        onRevoke={security?.currentSessionKnown ? id => { setError(''); setConfirm({ id }); } : undefined} />
+    </SettingsCard>
+    <details className="settings-card app-bg-card settings-full settings-security-extra">
+      <summary><ShieldCheck size={18} />{t('Xác minh danh tính và quyền riêng tư', 'Identity verification and privacy')}
+        <span className="settings-badge" data-verified={verified}>{identityText(identity?.status, t)}</span>
+      </summary>
+      {verified ? <dl className="settings-details">
+        <div><dt>{t('Họ và tên theo CCCD', 'Legal name')}</dt><dd>{identity.legalName || '—'}</dd></div>
+        <div><dt>{t('Số CCCD', 'Document number')}</dt><dd>{identity.documentNumber || '—'}</dd></div>
+        <div><dt>{t('Thời gian xác minh', 'Verified at')}</dt><dd>{dateText(identity.verifiedAt, lang, true)}</dd></div>
+        <div><dt>{t('Nhà cung cấp', 'Provider')}</dt><dd>VNPT eKYC</dd></div>
+      </dl> : <p>{t('Thông tin định danh chỉ đọc. Số giấy tờ và địa chỉ IP phiên được che một phần.', 'Identity information is read-only. Document numbers and session IPs are masked.')}</p>}
+      {errors.identity && <p className="settings-error" role="alert">{t('Không thể đọc trạng thái xác minh.', 'Could not load verification status.')}</p>}
+      <div className="settings-actions">
+        {verified && <Link className={secondary} to={PATHS.ADMIN_SETTINGS_SECTION('profile') + '#dinh-danh'}>{t('Xem chi tiết eKYC', 'View identity details')}</Link>}
+        {identity && !verified && <Link className={primary} to={verificationUrl}>
+          {identity.status === 'PENDING' ? t('Tiếp tục xác minh', 'Continue verification') :
+            identity.status === 'NOT_STARTED' ? t('Xác minh ngay', 'Verify now') : t('Xác minh lại', 'Verify again')}
+        </Link>}
+        {errors.identity && <button type="button" className={secondary} onClick={() => setRefresh(value => value + 1)}>{t('Làm mới', 'Refresh')}</button>}
+      </div>
+    </details>
+    {confirm && <AdminConfirmModal onClose={() => { if (!revoking) setConfirm(undefined); }}
+      title={t('Thu hồi phiên đăng nhập?', 'Revoke sign-in sessions?')}
+      subtitle={t('Phiên được chọn sẽ cần đăng nhập lại.', 'Selected sessions will need to sign in again.')}
+      onConfirm={() => void revoke()} pending={revoking}
+      confirmText={t('Đăng xuất', 'Sign out')} cancelText={t('Hủy bỏ', 'Cancel')}>
+      {error && <p className="settings-error" role="alert">{error}</p>}
+    </AdminConfirmModal>}
+  </div>;
 }

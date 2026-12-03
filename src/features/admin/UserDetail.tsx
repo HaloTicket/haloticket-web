@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { FiArrowLeft, FiUser, FiCheckCircle, FiXCircle, FiLock, FiUnlock, FiRefreshCw, FiClock, FiShield } from "react-icons/fi";
+import { FiArrowLeft, FiUser, FiCheckCircle, FiXCircle, FiLock, FiUnlock, FiRefreshCw, FiEdit2, FiClock, FiShield } from "react-icons/fi";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminDataState } from "@/components/admin/AdminDataState";
 import { useTranslation } from "react-i18next";
@@ -8,70 +8,106 @@ import { adminUserApi } from "@/services/adminUserApi";
 import type { AdminUserDetailResponse } from "@/types";
 import { PATHS } from "@/routes/paths";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { AdminConfirmModal } from "@/components/admin/AdminConfirmModal";
+import { Badge } from "@/components/common/Badge";
+import { EditUserProfileModal } from "./users/EditUserProfileModal";
+import { accountRoleLabel, accountStatusLabel, formatAccountDate, isAccountStatus } from "./users/adminAccountLabels";
+import { adminUserErrorMessage } from "./users/adminUserErrors";
+import "@/components/blog/management/blogManagement.css";
+
+const kycLabels: Record<string, string> = {
+  UNVERIFIED: "Chưa có KYC",
+  NOT_STARTED: "Chưa thực hiện KYC",
+  PENDING: "KYC Chờ duyệt",
+  APPROVED: "Đã xác minh KYC",
+  REJECTED: "KYC bị từ chối",
+  REQUIRES_UPDATE: "KYC cần bổ sung",
+  REVOKED: "KYC bị thu hồi",
+  EXPIRED: "KYC đã hết hạn",
+};
+
+const genderLabels: Record<string, string> = {
+  MALE: "Nam",
+  FEMALE: "Nữ",
+  OTHER: "Khác",
+  PREFER_NOT_TO_SAY: "Không muốn tiết lộ",
+};
 
 /** Trang chi tiết một người dùng cho quản trị viên: thông tin tài khoản, trạng thái và thao tác khóa hoặc mở khóa. */
 export default function AdminUserDetail() {
   const { t } = useTranslation();
   const { userId } = useParams<{ userId: string }>();
-  const [user, setUser] = useState<AdminUserDetailResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  
-  const backUrl = PATHS.ADMIN_USER_MANAGEMENT;
-
-  /** Tải chi tiết người dùng theo `userId` trên URL và ghi nhận lỗi nếu thất bại. */
-  const fetchUser = useCallback(async () => {
-    if (!userId) return;
-    setLoading(true);
-    try {
-      const res = await adminUserApi.getUserDetail(userId);
-      setUser(res);
-      setError(null);
-    } catch (err: any) {
-      console.error(err);
-      setError(t("Lỗi tải thông tin người dùng."));
-    } finally {
-      setLoading(false);
-    }
-  }, [userId, t]);
+  const [result, setResult] = useState<{ routeId: string; user: AdminUserDetailResponse } | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [loading, setLoading] = useState(Boolean(userId));
+  const [error, setError] = useState<{ routeId: string; message: string } | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [statusTarget, setStatusTarget] = useState<{ id: string; status: "ACTIVE" | "INACTIVE" } | null>(null);
+  const [savingStatus, setSavingStatus] = useState(false);
+  const user = result && result.routeId === userId ? result.user : null;
+  const refresh = () => setRefreshKey(key => key + 1);
 
   useEffect(() => {
-    fetchUser();
-  }, [fetchUser]);
-
-  /** Đổi trạng thái tài khoản (khóa hoặc mở khóa), báo kết quả bằng toast rồi tải lại chi tiết. */
-  const handleUpdateStatus = async (newStatus: string) => {
     if (!userId) return;
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await adminUserApi.getUserDetail(userId);
+        if (active) setResult({ routeId: userId, user: data });
+      } catch {
+        if (active) setError({ routeId: userId, message: t("Lỗi tải thông tin người dùng.") });
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [userId, refreshKey, t]);
+
+  const handleUpdateStatus = async () => {
+    if (!statusTarget || savingStatus) return;
+    const { id, status } = statusTarget;
+    setSavingStatus(true);
     try {
-      await adminUserApi.updateUserStatus(userId, newStatus);
-      toast.success(newStatus === "ACTIVE" ? t("Đã mở khóa tài khoản thành công!") : t("Đã khóa tài khoản thành công!"));
-      fetchUser();
-    } catch (err) {
-      toast.error(t("Không thể cập nhật trạng thái tài khoản."));
+      await adminUserApi.updateUserStatus(id, status);
+      toast.success(t(status === "ACTIVE" ? "Đã mở khóa tài khoản thành công!" : "Đã khóa tài khoản thành công!"));
+      setStatusTarget(null);
+      refresh();
+    } catch (cause) {
+      toast.error(adminUserErrorMessage(cause, t, t("Không thể cập nhật trạng thái tài khoản.")));
+    } finally {
+      setSavingStatus(false);
     }
   };
 
   const backBtn = (
-    <Link to={backUrl} className="inline-flex min-h-9 items-center gap-2 rounded-md border app-border app-bg-card px-4 text-sm font-semibold app-text-main transition-colors hover:bg-slate-50 dark:hover:bg-slate-800">
+    <Link to={PATHS.ADMIN_USER_MANAGEMENT} className="inline-flex min-h-9 items-center gap-2 rounded-md border app-border app-bg-card px-4 text-sm font-semibold app-text-main transition-colors hover:bg-slate-50 dark:hover:bg-slate-800">
       <FiArrowLeft /> {t("Quay lại")}
     </Link>
   );
 
   if (loading && !user) return <div className="space-y-6"><AdminPageHeader title={t("Chi tiết người dùng")} actions={backBtn} /><AdminDataState state="loading" /></div>;
-  if (error) return <div className="space-y-6"><AdminPageHeader title={t("Chi tiết người dùng")} actions={backBtn} /><AdminDataState state="error" message={error} onRetry={fetchUser} /></div>;
+  if (error && error.routeId === userId) return <div className="space-y-6"><AdminPageHeader title={t("Chi tiết người dùng")} actions={backBtn} /><AdminDataState state="error" message={error.message} onRetry={refresh} /></div>;
   if (!user) return <div className="space-y-6"><AdminPageHeader title={t("Chi tiết người dùng")} actions={backBtn} /><AdminDataState state="empty" message={t("Không tìm thấy người dùng này.")} /></div>;
+
+  const nextStatus = user.status === "ACTIVE" ? "INACTIVE" : isAccountStatus(user.status) ? "ACTIVE" : null;
+  const statusAction = t(statusTarget?.status === "INACTIVE" ? "Khóa tài khoản" : "Mở khóa");
+  const kycLabel = t(kycLabels[user.ekycStatus] ?? (user.ekycStatus || "—"));
 
   return (
     <div className="space-y-6">
       <AdminPageHeader 
         title={t("Chi tiết người dùng")}
-        description={`ID: ${user.id}`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {backBtn}
-            <button onClick={() => fetchUser()} className="inline-flex min-h-9 items-center gap-2 rounded-md border app-border app-bg-card px-4 text-sm font-semibold app-text-main transition-colors hover:bg-slate-50 dark:hover:bg-slate-800">
+            <button type="button" onClick={refresh} disabled={loading} className="inline-flex min-h-9 items-center gap-2 rounded-md border app-border app-bg-card px-4 text-sm font-semibold app-text-main transition-colors hover:bg-slate-50 dark:hover:bg-slate-800">
               <FiRefreshCw /> {t("Làm mới")}
+            </button>
+            <button type="button" onClick={() => setEditingId(user.id)} className="blog-management-control blog-management-button">
+              <FiEdit2 aria-hidden="true" /> {t("Sửa thông tin")}
             </button>
           </div>
         }
@@ -92,26 +128,21 @@ export default function AdminUserDetail() {
             <p className="text-slate-500 dark:text-slate-400 mt-1">{user.email}</p>
             
             <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${user.status === "ACTIVE" ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-400" : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400"}`}>
-                {user.status === "ACTIVE" ? t("Đang hoạt động") : t("Đã bị khóa")}
-              </span>
-              <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${user.ekycStatus === "VERIFIED" ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-400" : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"}`}>
-                <FiShield className="w-3 h-3" />
-                {user.ekycStatus === "VERIFIED" ? t("Đã xác minh KYC") : user.ekycStatus === "PENDING" ? t("KYC Chờ duyệt") : t("Chưa có KYC")}
-              </span>
+              <Badge variant={user.status === "ACTIVE" ? "success" : isAccountStatus(user.status) ? "danger" : "secondary"}>
+                {t(accountStatusLabel(user.status))}
+              </Badge>
             </div>
-
-            <div className="w-full mt-6 pt-6 border-t app-border flex justify-center gap-3">
-              {user.status === "ACTIVE" ? (
-                <button onClick={() => handleUpdateStatus("INACTIVE")} className="inline-flex min-h-9 items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400 dark:hover:bg-rose-900/50 cursor-pointer w-full justify-center">
-                  <FiLock /> {t("Khóa tài khoản")}
+            {nextStatus && (
+              <div className="mt-6 w-full border-t app-border pt-6">
+                <button type="button" onClick={() => setStatusTarget({ id: user.id, status: nextStatus })}
+                  className={nextStatus === "INACTIVE"
+                    ? "inline-flex min-h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-rose-600 bg-rose-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:border-rose-700 hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 dark:border-rose-500 dark:bg-rose-600 dark:hover:bg-rose-500"
+                    : "blog-management-control blog-management-button w-full justify-center"}>
+                  {nextStatus === "INACTIVE" ? <FiLock aria-hidden="true" /> : <FiUnlock aria-hidden="true" />}
+                  {t(nextStatus === "INACTIVE" ? "Khóa tài khoản" : "Mở khóa")}
                 </button>
-              ) : (
-                <button onClick={() => handleUpdateStatus("ACTIVE")} className="inline-flex min-h-9 items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-400 dark:hover:bg-emerald-900/50 cursor-pointer w-full justify-center">
-                  <FiUnlock /> {t("Mở khóa")}
-                </button>
-              )}
-            </div>
+              </div>
+            )}
           </section>
 
           {/* Thông tin bổ sung */}
@@ -121,20 +152,20 @@ export default function AdminUserDetail() {
               <div className="flex justify-between border-b app-border pb-2">
                 <span className="app-text-muted">{t("Vai trò")}</span>
                 <div className="flex flex-col items-end gap-1">
-                  {user.roles?.map(r => <span key={r} className="font-medium app-text-main">{r}</span>)}
+                  {user.roles?.length ? user.roles.map(role => <span key={role} className="font-medium app-text-main">{t(accountRoleLabel(role))}</span>) : "—"}
                 </div>
               </div>
               <div className="flex justify-between border-b app-border pb-2">
                 <span className="app-text-muted">{t("Tham gia lúc")}</span>
                 <span className="font-medium app-text-main flex items-center gap-1">
                   <FiClock className="w-3 h-3" />
-                  {user.createdAt ? format(new Date(user.createdAt), "dd/MM/yyyy HH:mm") : "-"}
+                  {formatAccountDate(user.createdAt)}
                 </span>
               </div>
               <div className="flex justify-between pb-1">
                 <span className="app-text-muted">{t("Lần đăng nhập cuối")}</span>
                 <span className="font-medium app-text-main">
-                  {user.lastLoginAt ? format(new Date(user.lastLoginAt), "dd/MM/yyyy HH:mm") : "-"}
+                  {formatAccountDate(user.lastLoginAt)}
                 </span>
               </div>
             </div>
@@ -159,12 +190,16 @@ export default function AdminUserDetail() {
               <div className="space-y-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{t("Giới tính")}</span>
                 <p className="font-medium app-text-main">
-                  {user.gender === "MALE" ? t("Nam") : user.gender === "FEMALE" ? t("Nữ") : t("Khác")}
+                  {t(genderLabels[user.gender] ?? (user.gender || "—"))}
                 </p>
               </div>
               <div className="space-y-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{t("ID người dùng")}</span>
+                <p className="break-all font-mono text-xs font-medium app-text-main">{user.id}</p>
+              </div>
+              <div className="space-y-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{t("Keycloak ID")}</span>
-                <p className="font-medium app-text-main font-mono text-xs">{user.keycloakId}</p>
+                <p className="font-medium app-text-main break-all font-mono text-xs">{user.keycloakId || "—"}</p>
               </div>
             </div>
           </section>
@@ -175,13 +210,11 @@ export default function AdminUserDetail() {
               <h3 className="font-bold app-text-main flex items-center gap-2">
                 <FiShield /> {t("Hồ sơ eKYC")}
               </h3>
-              {user.ekycStatus === "VERIFIED" && (
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
-                  <FiCheckCircle className="w-3 h-3" /> {t("Đã duyệt")}
-                </span>
-              )}
+              <Badge variant={user.ekycStatus === "APPROVED" ? "success" : user.ekycStatus === "PENDING" ? "warning" : "secondary"}>
+                {kycLabel}
+              </Badge>
             </div>
-            {user.ekycStatus && user.ekycStatus !== "UNVERIFIED" ? (
+            {user.ekycStatus && user.ekycStatus !== "UNVERIFIED" && user.ekycStatus !== "NOT_STARTED" ? (
               <div className="p-5 space-y-6 text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
                   <div className="space-y-1">
@@ -209,7 +242,7 @@ export default function AdminUserDetail() {
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{t("Thời gian duyệt KYC")}</span>
                       <p className="font-medium app-text-main flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
                         <FiCheckCircle className="w-4 h-4" />
-                        {format(new Date(user.ekycApprovedAt), "dd/MM/yyyy HH:mm:ss")}
+                        {formatAccountDate(user.ekycApprovedAt, "dd/MM/yyyy HH:mm:ss")}
                       </p>
                     </div>
                   )}
@@ -243,16 +276,16 @@ export default function AdminUserDetail() {
           </section>
 
           {/* Thông tin tài chính và kinh doanh (nếu có) */}
-          {(user.bankAccountNumber || user.taxCode) && (
+          {(user.bankName || user.bankBranch || user.bankAccountName || user.bankAccountNumber || user.businessType || user.taxCode || user.taxName || user.taxAddress) && (
             <section className="rounded-xl shadow-xs border app-border app-bg-card overflow-hidden">
               <div className="app-bg-subnav border-b app-border p-4">
                 <h3 className="font-bold app-text-main">{t("Thông tin tài chính & Doanh nghiệp")}</h3>
               </div>
               <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8 text-sm">
-                {user.bankName && (
+                {(user.bankName || user.bankBranch) && (
                   <div className="space-y-1">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{t("Ngân hàng")}</span>
-                    <p className="font-medium app-text-main">{user.bankName} {user.bankBranch ? `- ${user.bankBranch}` : ""}</p>
+                    <p className="font-medium app-text-main">{[user.bankName, user.bankBranch].filter(Boolean).join(" – ")}</p>
                   </div>
                 )}
                 {user.bankAccountNumber && (
@@ -298,6 +331,15 @@ export default function AdminUserDetail() {
 
         </div>
       </div>
+      {editingId === user.id && (
+        <EditUserProfileModal user={user} onClose={() => setEditingId(null)}
+          onSaved={() => { setEditingId(null); refresh(); }} />
+      )}
+      {statusTarget?.id === user.id && (
+        <AdminConfirmModal title={statusAction} subtitle={user.email} confirmText={statusAction}
+          cancelText={t("Hủy")} isDanger={statusTarget.status === "INACTIVE"} pending={savingStatus}
+          onClose={() => setStatusTarget(null)} onConfirm={handleUpdateStatus} />
+      )}
     </div>
   );
 }

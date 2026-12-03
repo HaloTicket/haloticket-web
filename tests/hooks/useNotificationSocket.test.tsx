@@ -342,7 +342,7 @@ describe("useNotificationSocket grouped STOMP replacement, ADMIN self-suppressio
     });
     expect(result.current.unreadCount).toBe(1);
 
-    // Prevent polling reload from overwriting our pushed state
+    // Tránh việc polling tải lại ghi đè trạng thái vừa đẩy qua socket
     getUserNotifications.mockImplementation(() => new Promise(() => {}));
     const groupedPush = {
       ...initial,
@@ -408,7 +408,7 @@ describe("useNotificationSocket grouped STOMP replacement, ADMIN self-suppressio
     expect(second.result.current.notifications[0].readStatus).toBe(true);
     expect(second.result.current.unreadCount).toBe(0);
 
-    // Mark unread via custom event / action
+    // Đánh dấu chưa đọc thông qua sự kiện tùy chỉnh / thao tác người dùng
     markAllNotificationsAsRead.mockResolvedValue([{ id: "sync-1", readStatus: true }]);
     await act(async () => {
       window.dispatchEvent(new CustomEvent("notification-inbox-item-updated", { detail: { id: "sync-1", readStatus: false, source: "action" } }));

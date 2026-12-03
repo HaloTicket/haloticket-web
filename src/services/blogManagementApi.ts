@@ -16,6 +16,8 @@ import type {
   BlogModerationItem,
   BlogModerationRequest,
   BlogRevision,
+  BlogRiskAssessment,
+  BlogRiskFilters,
   BlogSpringPage,
   BlogTerm,
   BlogTermRequest,
@@ -87,6 +89,8 @@ function buildListQuery(params: BlogManageListParams = {}): string {
   if (params.eventId?.trim()) query.set("eventId", params.eventId.trim());
   if (params.fromDate?.trim()) query.set("fromDate", params.fromDate.trim());
   if (params.toDate?.trim()) query.set("toDate", params.toDate.trim());
+  if (params.riskLevel) query.set("riskLevel", params.riskLevel);
+  if (params.riskStatus) query.set("riskStatus", params.riskStatus);
   if (params.sort?.trim()) query.set("sort", params.sort.trim());
   if (params.direction) query.set("direction", params.direction);
   if (params.page !== undefined) query.set("page", String(params.page));
@@ -103,6 +107,22 @@ export interface BlogApiErrorInfo {
   isNotFound: boolean;
 }
 
+function readErrorFields(data: Record<string, unknown>): { code: string | null; message: string | null } {
+  const nested = data.data && typeof data.data === "object"
+    ? (data.data as Record<string, unknown>)
+    : null;
+  let code: string | null = null;
+  if (typeof data.code === "string") code = data.code;
+  else if (nested && typeof nested.code === "string") code = nested.code;
+  else if (typeof data.error === "string") code = data.error;
+
+  let message: string | null = null;
+  if (typeof data.message === "string" && data.message.trim()) message = data.message.trim();
+  else if (typeof data.detail === "string" && data.detail.trim()) message = data.detail.trim();
+  else if (nested && typeof nested.detail === "string" && nested.detail.trim()) message = nested.detail.trim();
+  return { code, message };
+}
+
 /** Trích xuất mã lỗi nghiệp vụ và HTTP status chuẩn từ lỗi Axios/API Blog. */
 export function extractBlogApiError(err: unknown): BlogApiErrorInfo {
   let status: number | null = null;
@@ -113,13 +133,9 @@ export function extractBlogApiError(err: unknown): BlogApiErrorInfo {
     status = err.response?.status ?? null;
     const data = err.response?.data as Record<string, unknown> | undefined;
     if (data && typeof data === "object") {
-      if (typeof data.code === "string") code = data.code;
-      else if (typeof data.error === "string") code = data.error;
-      if (typeof data.message === "string" && data.message.trim()) {
-        message = data.message.trim();
-      } else if (typeof data.detail === "string" && data.detail.trim()) {
-        message = data.detail.trim();
-      }
+      const parsed = readErrorFields(data);
+      code = parsed.code;
+      if (parsed.message) message = parsed.message;
     } else if (err.message) {
       message = err.message;
     }
@@ -133,8 +149,9 @@ export function extractBlogApiError(err: unknown): BlogApiErrorInfo {
     status = rec.response?.status ?? rec.status ?? null;
     const data = rec.response?.data;
     if (data && typeof data === "object") {
-      if (typeof data.code === "string") code = data.code;
-      if (typeof data.message === "string" && data.message.trim()) message = data.message.trim();
+      const parsed = readErrorFields(data);
+      code = parsed.code;
+      if (parsed.message) message = parsed.message;
     } else {
       if (typeof rec.code === "string") code = rec.code;
       if (typeof rec.message === "string" && rec.message.trim()) message = rec.message.trim();
@@ -270,9 +287,9 @@ export const blogManagementApi = {
 
   // ----- Admin Posts API ---------------------------------------------------------------
 
-  adminListPosts: async (params: BlogManageListParams = {}): Promise<BlogSpringPage<BlogManagePost>> => {
+  adminListPosts: async (params: BlogManageListParams = {}, signal?: AbortSignal): Promise<BlogSpringPage<BlogManagePost>> => {
     const qs = buildListQuery(params);
-    const raw = await axiosClient.get(qs ? `/admin/blog/posts?${qs}` : "/admin/blog/posts");
+    const raw = await axiosClient.get(qs ? `/admin/blog/posts?${qs}` : "/admin/blog/posts", ...(signal ? [{ signal }] : []));
     const page = normalizePage<BlogManagePost>(unwrapEnvelope(raw), params.page, params.size);
     return { ...page, content: page.content.map(normalizeManagePost) };
   },
@@ -333,17 +350,12 @@ export const blogManagementApi = {
 
   adminModerationQueue: async (
     params: { q?: string; categoryId?: string; requestType?: BlogModerationItem["requestType"];
-      fromDate?: string; toDate?: string; direction?: "asc" | "desc"; page?: number; size?: number } = {},
+      fromDate?: string; toDate?: string; sort?: "risk"; direction?: "asc" | "desc"; page?: number; size?: number } & BlogRiskFilters = {},
   ): Promise<BlogSpringPage<BlogModerationItem>> => {
-    const query = new URLSearchParams();
-    query.set("direction", params.direction ?? "asc");
-    query.set("page", String(params.page ?? 0));
-    query.set("size", String(params.size ?? 20));
-    if (params.q?.trim()) query.set("q", params.q.trim());
-    if (params.categoryId) query.set("categoryId", params.categoryId);
+    const query = new URLSearchParams(buildListQuery({
+      ...params, direction: params.direction ?? "asc", page: params.page ?? 0, size: params.size ?? 20,
+    }));
     if (params.requestType) query.set("requestType", params.requestType);
-    if (params.fromDate?.trim()) query.set("fromDate", params.fromDate.trim());
-    if (params.toDate?.trim()) query.set("toDate", params.toDate.trim());
     const raw = await axiosClient.get(`/admin/blog/moderation?${query.toString()}`);
     return normalizePage<BlogModerationItem>(unwrapEnvelope(raw), params.page, params.size);
   },
@@ -358,6 +370,16 @@ export const blogManagementApi = {
       publishedRevision: detail.publishedRevision ? normalizeRevision(detail.publishedRevision) : null,
       history: Array.isArray(detail.history) ? detail.history : [],
     };
+  },
+
+  adminGetRevisionRisk: async (revisionId: string): Promise<BlogRiskAssessment> => {
+    const raw = await axiosClient.get(`/admin/blog/moderation/${encodeURIComponent(revisionId)}/risk`);
+    return unwrapEnvelope<BlogRiskAssessment>(raw);
+  },
+
+  adminRecheckRevisionRisk: async (revisionId: string): Promise<BlogRiskAssessment> => {
+    const raw = await axiosClient.post(`/admin/blog/moderation/${encodeURIComponent(revisionId)}/risk`);
+    return unwrapEnvelope<BlogRiskAssessment>(raw);
   },
 
   adminApproveRevision: async (revisionId: string, request: BlogModerationRequest): Promise<BlogManagePost> => {

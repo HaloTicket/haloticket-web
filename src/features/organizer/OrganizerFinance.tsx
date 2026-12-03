@@ -37,6 +37,7 @@ const reasonCopy: Record<string, string> = {
   get EVENT_CANCELLED() { return translateFinance("Sự kiện đã hủy"); },
   get EVENT_NOT_ENDED() { return translateFinance("Sự kiện chưa kết thúc"); },
   get PAYOUT_ACCOUNT_MISSING() { return translateFinance("Chưa có tài khoản nhận tiền"); },
+  get ORGANIZER_SUSPENDED() { return translateFinance("Ban tổ chức đang bị đình chỉ"); },
   get PAYOUT_ACCOUNT_UNVERIFIED() { return translateFinance("Tài khoản nhận tiền chưa xác minh"); },
   get FINANCIAL_PERMISSION_REQUIRED() { return translateFinance("Bạn chưa có quyền tài chính cho sự kiện này"); },
   get FUNDS_ON_HOLD() { return translateFinance("Một phần tiền đang được tạm giữ"); },
