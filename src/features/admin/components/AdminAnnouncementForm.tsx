@@ -10,12 +10,14 @@ import type { NotificationPriority } from "@/types";
 import { AnnouncementRecipientPicker, type RecipientOption } from "./AnnouncementRecipientPicker";
 
 type Draft = Omit<AnnouncementRequest, "requestId">;
+type SubmittedAnnouncement = { title: string; initialStatus: AnnouncementStatus };
 const audienceLabels = { ALL: "Tất cả tài khoản", USER: "Cá nhân", EVENT_ORGANIZING_TEAM: "Ban tổ chức" } as const;
 const priorityIcons = { NORMAL: FiBell, IMPORTANT: FiFlag, URGENT: FiAlertTriangle };
 const statusLabels = { QUEUED: "Đang chờ xử lý", PROCESSING: "Đang gửi thông báo", COMPLETED: "Đã gửi thông báo", FAILED: "Gửi thông báo thất bại" } as const;
 const failureMessages: Readonly<Record<string, string>> = {
   RECIPIENT_NOT_FOUND: "Không tìm thấy người nhận đã chọn. Hãy chọn lại người nhận.",
   NO_ELIGIBLE_RECIPIENTS: "Đối tượng đã chọn không có tài khoản đủ điều kiện nhận thông báo.",
+  EMAIL_DELIVERY_RETRY_EXHAUSTED: "Hộp thư HaloTicket đã nhận thông báo. Đợt gửi email chưa thể hoàn tất.",
 };
 const pollDelay = 3000;
 const titleLimit = 150;
@@ -32,53 +34,15 @@ export function AdminAnnouncementForm() {
   const [sendEmail, setSendEmail] = useState(false);
   const [confirmation, setConfirmation] = useState<Draft | null>(null);
   const [posting, setPosting] = useState(false);
-  const [result, setResult] = useState<AnnouncementStatus | null>(null);
+  const [submitted, setSubmitted] = useState<SubmittedAnnouncement[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [pollError, setPollError] = useState(false);
   const lastRequest = useRef<{ payload: string; id: string } | null>(null);
   const postController = useRef<AbortController | null>(null);
-  const activeId = result?.status === "QUEUED" || result?.status === "PROCESSING" ? result.id : null;
-  const busy = posting || Boolean(activeId);
-
-  const acceptResult = (status: AnnouncementStatus) => {
-    setResult(status);
-    if (status.status === "COMPLETED") {
-      setTitle("");
-      setMessage("");
-      setPriority("NORMAL");
-      setSendEmail(false);
-      setKind("ALL");
-      setRecipient(null);
-      lastRequest.current = null;
-    }
-  };
-
   useEffect(() => () => postController.current?.abort(), []);
-
-  useEffect(() => {
-    if (!activeId) return;
-    const announcementId = activeId;
-    const controller = new AbortController();
-    let timer = setTimeout(poll, pollDelay);
-    async function poll() {
-      try {
-        const status = await notificationApi.getAnnouncement(announcementId, controller.signal);
-        if (controller.signal.aborted) return;
-        acceptResult(status);
-        setPollError(false);
-        if (status.status === "COMPLETED" || status.status === "FAILED") return;
-      } catch {
-        if (controller.signal.aborted) return;
-        setPollError(true);
-      }
-      timer = setTimeout(poll, pollDelay);
-    }
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [activeId]);
 
   const review = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || confirmation) return;
+    if (posting || confirmation) return;
     const cleanTitle = title.trim();
     const cleanMessage = message.trim();
     if (!cleanTitle || !cleanMessage || cleanTitle.length > titleLimit || cleanMessage.length > messageLimit) {
@@ -97,18 +61,20 @@ export function AdminAnnouncementForm() {
   };
 
   const send = async () => {
-    if (!confirmation || postController.current || activeId) return;
+    if (!confirmation || postController.current) return;
     const payload = JSON.stringify(confirmation);
     const requestId = lastRequest.current?.payload === payload ? lastRequest.current.id : crypto.randomUUID();
     lastRequest.current = { payload, id: requestId };
     const controller = new AbortController();
     postController.current = controller;
     setPosting(true);
-    setResult(null);
-    setPollError(false);
     try {
       const status = await notificationApi.createAnnouncement({ requestId, ...confirmation }, controller.signal);
-      if (!controller.signal.aborted) acceptResult(status);
+      if (!controller.signal.aborted) {
+        const accepted = { title: confirmation.title, initialStatus: status };
+        setSubmitted(jobs => [accepted, ...jobs.filter(job => job.initialStatus.id !== status.id)]);
+        reset();
+      }
     } catch {
       if (!controller.signal.aborted) setSubmitError(t("Không thể gửi thông báo. Vui lòng thử lại."));
     } finally {
@@ -135,7 +101,7 @@ export function AdminAnnouncementForm() {
     <div className="notification-enter grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="min-w-0 space-y-4">
         <form onSubmit={review} className="space-y-5 rounded-xl border app-border app-bg-card p-4 shadow-sm sm:p-6">
-          <fieldset disabled={busy} className="space-y-5">
+          <fieldset disabled={posting} className="space-y-5">
             <div className="space-y-2">
               <label htmlFor="announcement-audience" className="block text-sm font-semibold app-text-main">{t("Người nhận")}</label>
               <select id="announcement-audience" value={kind} className={fieldClass} onChange={(event) => {
@@ -146,7 +112,7 @@ export function AdminAnnouncementForm() {
               </select>
               {kind === "ALL" && <p className="text-xs app-text-muted">{t("Gửi đến mọi tài khoản HaloTicket đang hoạt động.")}</p>}
             </div>
-            {kind !== "ALL" && <AnnouncementRecipientPicker key={kind} kind={kind} selected={recipient} onSelect={setRecipient} disabled={busy} />}
+            {kind !== "ALL" && <AnnouncementRecipientPicker key={kind} kind={kind} selected={recipient} onSelect={setRecipient} disabled={posting} />}
 
             <div className="space-y-2">
               <div className="flex gap-1 text-sm font-semibold app-text-main"><label htmlFor="announcement-title">{t("Tiêu đề")}</label><span className="text-rose-500" aria-hidden="true">*</span></div>
@@ -165,7 +131,7 @@ export function AdminAnnouncementForm() {
                 {(Object.keys(notificationPriorities) as NotificationPriority[]).map((value) => {
                   const { label, description, tone } = notificationPriorities[value];
                   const Icon = priorityIcons[value];
-                  return <label key={value} className={`flex items-start gap-2.5 rounded-lg border p-3 ${busy ? "opacity-60" : "cursor-pointer"} ${priority === value ? "border-blue-500 bg-blue-500/5 dark:bg-blue-500/10" : "app-border"}`}>
+                  return <label key={value} className={`flex items-start gap-2.5 rounded-lg border p-3 ${posting ? "opacity-60" : "cursor-pointer"} ${priority === value ? "border-blue-500 bg-blue-500/5 dark:bg-blue-500/10" : "app-border"}`}>
                     <input type="radio" name="announcement-priority" value={value} checked={priority === value} aria-labelledby={`announcement-priority-${value}`} aria-describedby={`announcement-priority-help-${value}`} className="mt-1 shrink-0 accent-blue-600" onChange={() => setPriority(value)} />
                     <span className="space-y-1">
                       <span id={`announcement-priority-${value}`} className="flex items-center gap-1.5 text-sm font-semibold app-text-main"><span className={`rounded p-1 ${tone}`}><Icon aria-hidden="true" /></span>{t(label)}</span>
@@ -178,7 +144,7 @@ export function AdminAnnouncementForm() {
 
             <fieldset>
               <legend className="mb-2 text-sm font-semibold app-text-main">{t("Kênh gửi")}</legend>
-              <label className={`flex items-start gap-3 rounded-lg border p-3 ${busy ? "opacity-60" : "cursor-pointer"} ${sendEmail ? "border-blue-500 bg-blue-500/5 dark:bg-blue-500/10" : "app-border"}`}>
+              <label className={`flex items-start gap-3 rounded-lg border p-3 ${posting ? "opacity-60" : "cursor-pointer"} ${sendEmail ? "border-blue-500 bg-blue-500/5 dark:bg-blue-500/10" : "app-border"}`}>
                 <input
                   id="announcement-send-email"
                   type="checkbox"
@@ -201,25 +167,12 @@ export function AdminAnnouncementForm() {
           </fieldset>
           {submitError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{submitError}</p>}
           <div className="flex flex-wrap gap-3">
-            <Button type="submit" disabled={busy} className="min-h-11 w-full focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 sm:w-auto" icon={<FiSend aria-hidden="true" />}>{t(busy ? "Đang gửi thông báo" : "Gửi thông báo")}</Button>
-            <button type="button" disabled={busy} onClick={reset} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border app-border app-bg-card px-4 text-sm font-semibold app-text-main hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-slate-800 sm:w-auto"><FiRefreshCw aria-hidden="true" />{t("Làm mới")}</button>
+            <Button type="submit" disabled={posting} className="min-h-11 w-full focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 sm:w-auto" icon={<FiSend aria-hidden="true" />}>{t(posting ? "Đang gửi yêu cầu…" : "Gửi thông báo")}</Button>
+            <button type="button" disabled={posting} onClick={reset} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border app-border app-bg-card px-4 text-sm font-semibold app-text-main hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-slate-800 sm:w-auto"><FiRefreshCw aria-hidden="true" />{t("Làm mới")}</button>
           </div>
         </form>
 
-        {result && <section role="status" className="notification-enter space-y-2 rounded-xl border app-border app-bg-card p-4 sm:p-5">
-          <h2 className="font-semibold app-text-main">{t(statusLabels[result.status])}</h2>
-          <p className="text-sm app-text-muted">{t("Số tài khoản đã nhận")} <strong className="app-text-main">{result.deliveredCount} / {result.recipientCount}</strong></p>
-          {(result.sendEmail || typeof result.emailDeliveredCount === "number") && (
-            <p className="text-sm app-text-muted">
-              {t("Số email đã gửi")} <strong className="app-text-main">{result.emailDeliveredCount ?? 0} / {result.recipientCount}</strong>
-              {(result.emailFailedCount ?? 0) > 0 && (
-                <span className="ml-1.5 text-amber-700 dark:text-amber-300">({result.emailFailedCount} {t("không gửi được")})</span>
-              )}
-            </p>
-          )}
-          {result.status === "FAILED" && <p className="text-sm text-rose-700 dark:text-rose-300">{t(failureMessages[result.errorCode ?? ""] ?? "Không thể hoàn tất đợt gửi.")}{result.errorCode && ` (${result.errorCode})`}</p>}
-          {pollError && <p className="text-sm text-rose-700 dark:text-rose-300">{t("Chưa thể cập nhật tiến độ. Hệ thống sẽ tự thử lại.")}</p>}
-        </section>}
+        {submitted.map(job => <AnnouncementDelivery key={job.initialStatus.id} {...job} />)}
       </div>
 
       <div className="min-w-0 xl:sticky xl:top-4 xl:self-start">
@@ -258,5 +211,58 @@ export function AdminAnnouncementForm() {
         </dl>
       </AdminConfirmModal>}
     </div>
+  );
+}
+
+function AnnouncementDelivery({ title, initialStatus }: SubmittedAnnouncement) {
+  const { t } = useTranslation();
+  const [result, setResult] = useState(initialStatus);
+  const [pollError, setPollError] = useState(false);
+  const pending = result.status === "QUEUED" || result.status === "PROCESSING";
+  const announcementId = result.id;
+
+  useEffect(() => {
+    if (!pending) return;
+    const controller = new AbortController();
+    let timer = setTimeout(poll, pollDelay);
+    async function poll() {
+      try {
+        const status = await notificationApi.getAnnouncement(announcementId, controller.signal);
+        if (controller.signal.aborted) return;
+        setResult(status);
+        setPollError(false);
+        if (status.status === "COMPLETED" || status.status === "FAILED") return;
+      } catch {
+        if (controller.signal.aborted) return;
+        setPollError(true);
+      }
+      timer = setTimeout(poll, pollDelay);
+    }
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [announcementId, pending]);
+
+  const emailFailures = result.emailFailedCount ?? 0;
+  const emailsSent = result.emailDeliveredCount ?? 0;
+  let status = t(statusLabels[result.status]);
+  if (result.status === "PROCESSING" && result.sendEmail && result.recipientCount > 0 && result.deliveredCount === result.recipientCount) {
+    status = t("Đang gửi email");
+  } else if (result.status === "COMPLETED" && emailFailures > 0) {
+    status = t(emailsSent === 0 ? "Không gửi được email" : "Hoàn tất với lỗi gửi email");
+  }
+
+  return (
+    <section role="status" aria-label={title} className="notification-enter space-y-2 rounded-xl border app-border app-bg-card p-4 sm:p-5">
+      <h2 className="wrap-anywhere font-semibold app-text-main">{title}</h2>
+      <p className="text-sm font-medium app-text-main">{status}</p>
+      <p className="text-sm app-text-muted">{t("Số tài khoản đã nhận")} <strong className="app-text-main">{result.deliveredCount} / {result.recipientCount}</strong></p>
+      {(result.sendEmail || typeof result.emailDeliveredCount === "number") && (
+        <p className="text-sm app-text-muted">
+          {t("Số email đã gửi")} <strong className="app-text-main">{emailsSent} / {result.recipientCount}</strong>
+          {emailFailures > 0 && <span className="ml-1.5 text-amber-700 dark:text-amber-300">({emailFailures} {t("không gửi được")})</span>}
+        </p>
+      )}
+      {result.status === "FAILED" && <p className="text-sm text-rose-700 dark:text-rose-300">{t(failureMessages[result.errorCode ?? ""] ?? "Không thể hoàn tất đợt gửi.")}</p>}
+      {pollError && <p className="text-sm text-rose-700 dark:text-rose-300">{t("Chưa thể cập nhật tiến độ. Hệ thống sẽ tự thử lại.")}</p>}
+    </section>
   );
 }
