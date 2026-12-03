@@ -668,5 +668,9 @@
   "HaloBoo đang bước đi xem bản đồ": "HaloBoo walking happily while looking at a map",
   "Lỗi 404 - Không tìm thấy trang": "404 Error – Page not found",
   "Về trang quản trị": "Back to admin dashboard",
-  "Quay lại trang trước": "Go back"
+  "Quay lại trang trước": "Go back",
+  "Tài khoản này đã bật xác thực 2 bước (MFA). Vui lòng nhập mã 6 chữ số từ ứng dụng xác thực.": "Two-factor authentication (MFA) is enabled for this account. Enter the 6-digit code from your authenticator app.",
+  "Mã xác thực 2 bước gồm 6 đến 8 chữ số.": "The verification code must be 6 to 8 digits.",
+  "Mã xác thực 2 bước (MFA)": "Two-factor verification code (MFA)",
+  "Nhập mã 6 chữ số từ ứng dụng xác thực": "Enter the 6-digit code from your authenticator app"
 }

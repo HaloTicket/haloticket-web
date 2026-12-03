@@ -71,9 +71,9 @@ async function request<T>(operation: () => Promise<T>, fallback: string): Promis
 }
 
 export const authApi = {
-  /** Đăng nhập bằng email và mật khẩu. */
-  login: (email: string, password: string) => request<LoginResponse>(
-    () => axiosClient.post(AUTH_ENDPOINTS.login, { email, password }),
+  /** Đăng nhập bằng email, mật khẩu và mã OTP (tùy chọn khi bật 2FA/MFA). */
+  login: (email: string, password: string, otp?: string) => request<LoginResponse>(
+    () => axiosClient.post(AUTH_ENDPOINTS.login, otp ? { email, password, otp } : { email, password }),
     "Không thể đăng nhập. Vui lòng kiểm tra email và mật khẩu.",
   ),
   /** Bắt đầu đăng ký: gửi mã OTP tới email, kèm khóa idempotency. */
@@ -121,6 +121,8 @@ export function getAuthErrorMessage(error: unknown, fallback: string): Localized
       ? { key: "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau {{seconds}}s.", values: { seconds: apiError.retryAfterSeconds } }
       : { key: "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau." };
   }
+  if (apiError.code === "OTP_REQUIRED") return { key: "Tài khoản này đã bật xác thực 2 bước (MFA). Vui lòng nhập mã 6 chữ số từ ứng dụng xác thực." };
+  if (apiError.code === "INVALID_OTP") return { key: "Mã xác thực 2 bước gồm 6 đến 8 chữ số." };
   if (apiError.status === 410 || apiError.code === "OTP_EXPIRED") return { key: "Mã OTP đã hết hạn. Vui lòng gửi lại mã mới." };
   if (apiError.status === 423 || apiError.code === "OTP_LOCKED") return { key: "Mã OTP đã bị khóa do nhập sai quá nhiều lần." };
   if (apiError.status === 409 || apiError.code === "USER_ALREADY_EXISTS") return { key: "Email này đã được đăng ký. Vui lòng đăng nhập." };
