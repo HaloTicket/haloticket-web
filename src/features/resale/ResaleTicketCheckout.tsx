@@ -35,6 +35,16 @@ const money = (value: number) =>
     maximumFractionDigits: 0,
   }).format(value);
 
+function resalePolicyError(error: unknown, t: (key: string) => string) {
+  const response = (error as { response?: { data?: unknown } })?.response?.data;
+  const code = JSON.stringify(response ?? (error instanceof Error ? error.message : ""));
+  if (code.includes("RESALE_DISABLED_BY_PLATFORM")) return t("Bán lại vé đang bị giới hạn bởi chính sách hệ thống.");
+  if (code.includes("PLATFORM_RESALE_POLICY_UPDATE_REQUIRED") || code.includes("LISTING_POLICY_CHANGED"))
+    return t("Tin đăng tạm ngừng nhận giao dịch mới do thay đổi chính sách chuyển nhượng.");
+  if (code.includes("POLICY_SERVICE_UNAVAILABLE")) return t("Chưa thể kiểm tra chính sách chuyển nhượng. Vui lòng thử lại.");
+  return null;
+}
+
 /** Câu hỏi tùy chỉnh của sự kiện sau khi chuẩn hóa: id, tiêu đề, mô tả, loại, bắt buộc hay không và các lựa chọn. */
 export interface NormalizedCustomQuestion {
   id: string;
@@ -277,7 +287,10 @@ export const ResaleTicketCheckout = () => {
       const status = axiosErr?.response?.status;
       const msg = axiosErr?.response?.data?.message || axiosErr?.message || "";
 
-      if (status === 409 && msg.includes("BUYER_IS_SELLER")) {
+      const policyError = resalePolicyError(err, t);
+      if (policyError) {
+        setError(policyError);
+      } else if (status === 409 && msg.includes("BUYER_IS_SELLER")) {
         setIsOwnerDetected(true);
         setShowOwnerModal(true);
       } else if (status === 409) {
@@ -391,10 +404,12 @@ export const ResaleTicketCheckout = () => {
     if (!listing) return;
     setPaying(true);
     setError("");
+    let hasReservation = Boolean(reservation);
 
     try {
       // Giao dịch marketplace là nguồn dữ liệu gốc cho thanh toán và saga chuyển quyền sở hữu.
       const activeReservation = reservation ?? await marketplaceApi.reserveListing(listing.id, undefined, selectedIds);
+      hasReservation = true;
       if (!reservation) setReservation(activeReservation);
       const paymentInitiation = await marketplaceApi.startResalePayment(activeReservation.transactionId);
       const currentTxId = paymentInitiation.transactionId;
@@ -478,8 +493,9 @@ export const ResaleTicketCheckout = () => {
 
       throw new Error(t("Cổng thanh toán không trả về liên kết thanh toán"));
     } catch (err) {
-      console.error("Payment initiation error:", err);
-      setError(t("Không thể khởi tạo thanh toán. Vé vẫn được giữ cho bạn, vui lòng thử lại."));
+      setError(resalePolicyError(err, t) ?? (hasReservation
+        ? t("Không thể khởi tạo thanh toán. Vé vẫn được giữ cho bạn, vui lòng thử lại.")
+        : t("Không thể giữ vé lúc này. Vui lòng thử lại sau.")));
     } finally {
       setPaying(false);
     }

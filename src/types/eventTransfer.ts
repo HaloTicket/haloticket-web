@@ -28,11 +28,25 @@ export interface GiftPolicyData {
   version: number;
 }
 
+export interface PlatformTransferPolicyData {
+  version: number;
+  resaleEnabled: boolean;
+  minResalePercent: number;
+  maxResalePercent: number;
+  maxServiceFeePercent: number;
+  giftEnabled: boolean;
+  requireGiftEkyc: boolean;
+  maxGiftCount: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
 /** Cài đặt chuyển nhượng vé của sự kiện (bán lại và tặng) và quyền ghi của người xem. */
 export interface TransferSettingsData {
   resale: ResalePolicyData | null;
   gift: GiftPolicyData | null;
   canWrite: boolean;
+  platform: PlatformTransferPolicyData;
 }
 
 /** Thống kê số lượng tin bán lại và quà tặng theo trạng thái. */
