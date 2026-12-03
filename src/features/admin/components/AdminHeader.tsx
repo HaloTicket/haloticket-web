@@ -71,7 +71,7 @@ function AdminAccountDropdown({ label, profile, counts, onLogout }: {
         <AccountAvatar avatarUrl={profile?.avatarUrl} initial={initial} />
         <div>
           <strong>{displayName}</strong>
-          {!preferences.hideEmail && profile?.email && <span className="admin-shell-profile-email">{profile.email}</span>}
+          {!preferences.hideEmail && profile?.email && <span className="admin-shell-profile-email" title={profile.email}>{profile.email}</span>}
           <span className="admin-shell-profile-role"><FiShield aria-hidden="true" />{label("Toàn quyền quản trị", "Full administrator")}</span>
         </div>
         <span className="admin-shell-profile-badge">ADMIN</span>
