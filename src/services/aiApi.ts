@@ -180,7 +180,7 @@ export const aiApi = {
     return response as unknown as AiRiskScoreResponse;
   },
 
-  /** Lấy điểm rủi ro lớp A+B cho hàng đợi duyệt (không gọi mô hình AI). Mỗi lần gọi máy chủ nhận tối đa 100 mã sự kiện; ném lỗi nếu phản hồi sai định dạng. */
+  /** Đọc điểm đã lưu cho hàng đợi duyệt, tối đa 100 mã sự kiện mỗi lần. */
   getRiskBatch: async (eventIds: string[]): Promise<RiskBatchResponse> => {
     const response = (await axiosClient.post('/admin/risk/batch', { event_ids: eventIds })) as unknown as Partial<RiskBatchResponse> | null;
     if (!response || typeof response.assessments !== 'object' || response.assessments === null) throw new Error('Invalid risk batch response');

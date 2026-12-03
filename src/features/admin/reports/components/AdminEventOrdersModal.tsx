@@ -17,6 +17,7 @@ import { ticketApi } from "@/services/ticketApi";
 import { CustomSelect } from "@/components/common/CustomSelect";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { OrderDetailsModal } from "@/features/organizer/event-manage/components/OrderDetailsModal";
+import { formatHcmInstant } from "@/utils/reportUtils";
 import * as XLSX from "xlsx";
 
 /** Props của hộp thoại đơn hàng của một sự kiện: trạng thái mở, hàm đóng, mã và tên sự kiện. */
@@ -322,7 +323,7 @@ export const AdminEventOrdersModal: React.FC<AdminEventOrdersModalProps> = ({
         return sum + count;
       }, 0);
 
-      const generatedTime = new Date().toLocaleString("vi-VN");
+      const generatedTime = formatHcmInstant(new Date().toISOString());
       const metadata = [
         ["BÁO CÁO CHI TIẾT ĐƠN HÀNG SỰ KIỆN - HALOTICKET"],
         [`Tên sự kiện:`, eventTitle || "Không rõ"],
@@ -371,7 +372,7 @@ export const AdminEventOrdersModal: React.FC<AdminEventOrdersModalProps> = ({
           idx + 1,
           o.bookingCode || o.id,
           o.createdAt
-            ? new Date(o.createdAt).toLocaleString("vi-VN")
+            ? formatHcmInstant(o.createdAt)
             : "N/A",
           o.customerName || "N/A",
           o.customerEmail || "N/A",
@@ -671,10 +672,7 @@ export const AdminEventOrdersModal: React.FC<AdminEventOrdersModalProps> = ({
                           <td className="px-4 py-3">{getStatusBadge(o.status)}</td>
                           <td className="px-4 py-3 text-[11px] app-text-muted tabular-nums whitespace-nowrap">
                             {o.createdAt
-                              ? new Date(o.createdAt).toLocaleString("vi-VN", {
-                                  dateStyle: "short",
-                                  timeStyle: "short",
-                                })
+                              ? formatHcmInstant(o.createdAt)
                               : "N/A"}
                           </td>
                           <td className="px-4 py-3 text-right">

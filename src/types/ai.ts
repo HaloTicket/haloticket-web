@@ -234,6 +234,15 @@ export interface RiskReasonItem {
   capped?: boolean;
 }
 
+/** Một tiêu chí kiểm tra không tạo phát hiện vi phạm (đã đánh giá hoặc không áp dụng) do backend trả về. */
+export interface RiskEvaluatedCheck {
+  code: string;
+  layer: 'RULE' | 'SIGNAL';
+  status: 'assessed' | 'not_applicable';
+  weight: number | null;
+  message: string;
+}
+
 /** Độ phủ của việc đánh giá: luật, số tín hiệu đã đánh giá và trạng thái chạy của tầng AI. */
 export interface RiskCoverage {
   rules: boolean;
@@ -245,6 +254,7 @@ export interface RiskCoverage {
     prompt_version?: string;
     model?: string;
     flags_proposed?: number;
+    text_truncated?: boolean;
     /** Lần đọc thứ hai các cờ: đã chạy, thất bại (giữ nguyên các cờ) hoặc bỏ qua (không có cờ nào để kiểm tra). */
     verify?: 'ran' | 'failed' | 'skipped';
     verify_removed?: string[];
@@ -258,6 +268,7 @@ export interface AiRiskScoreResponse {
   risk_level: RiskLevel | string;
   reasons?: string[];
   reason_items?: RiskReasonItem[];
+  evaluated_checks?: RiskEvaluatedCheck[];
   ruleset_version?: string | null;
   assessed_at?: string;
   content_hash?: string;
