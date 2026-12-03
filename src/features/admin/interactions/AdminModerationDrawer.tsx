@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   FiAlertTriangle,
@@ -12,7 +12,9 @@ import {
 import { toast } from "sonner";
 import { getInteractionErrorMessage, interactionApi } from "@/services/interactionApi";
 import { StarRating, formatInteractionDate } from "@/components/interaction";
-import type { AdminInteractionDetail } from "@/types/interaction";
+import { RiskBadge } from "@/features/admin/components/RiskBadge";
+import { SesiScanRiskCard } from "@/features/admin/components/SesiScanRiskCard";
+import type { AdminInteractionDetail, InteractionRiskAssessment } from "@/types/interaction";
 import {
   INTERACTION_STATUS_BADGE,
   MODERATION_ACTION_LABELS,
@@ -29,13 +31,42 @@ interface AdminModerationDrawerProps {
   onModerated: () => void;
 }
 
-export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
+type RiskSlot = "risk" | "replyRisk";
+
+function scanInProgress(assessment?: InteractionRiskAssessment | null) {
+  return assessment?.status === "QUEUED" || assessment?.status === "RUNNING" || assessment?.status === "STALE";
+}
+
+export function AdminModerationDrawer(props: AdminModerationDrawerProps) {
+  const [replyId, setReplyId] = useState<string | null>(null);
+
+  return (
+    <ModerationDrawerContent
+      {...props}
+      key={replyId ? `reply-${replyId}` : `${props.targetType}-${props.targetId}`}
+      targetType={replyId ? "REVIEW_REPLY" : props.targetType}
+      targetId={replyId ?? props.targetId}
+      reportId={replyId ? null : props.reportId}
+      onOpenReply={setReplyId}
+      onBack={replyId ? () => setReplyId(null) : undefined}
+    />
+  );
+}
+
+interface ModerationDrawerContentProps extends AdminModerationDrawerProps {
+  onOpenReply: (id: string) => void;
+  onBack?: () => void;
+}
+
+function ModerationDrawerContent({
   targetType,
   targetId,
   reportId,
   onClose,
   onModerated,
-}) => {
+  onOpenReply,
+  onBack,
+}: ModerationDrawerContentProps) {
   const { t, i18n } = useTranslation();
   const [detail, setDetail] = useState<AdminInteractionDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +74,13 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
   const [reason, setReason] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rescanning, setRescanning] = useState({ risk: false, replyRisk: false });
+  const [rescanErrors, setRescanErrors] = useState<Record<RiskSlot, string | null>>({ risk: null, replyRisk: null });
+  const isRiskPending = scanInProgress(detail?.risk);
+  const isReplyRiskPending = scanInProgress(detail?.replyRisk);
+  const pendingReport = detail?.reports?.some((report) => report.id === reportId && report.status === "PENDING");
+  const actionBusy = busy || rescanning.risk || rescanning.replyRisk;
+  const notifyRiskSettled = useEffectEvent(onModerated);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -61,6 +99,48 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
     void Promise.resolve().then(() => loadDetail());
   }, [loadDetail]);
 
+  useEffect(() => {
+    if ((!isRiskPending && !isReplyRiskPending) || loading || actionBusy) return;
+    let cancelled = false;
+    let timer = window.setTimeout(pollRisk, 1500);
+
+    async function pollRisk() {
+      try {
+        const updated = await interactionApi.adminGetInteractionDetail(targetType, targetId);
+        if (cancelled) return;
+        setDetail(updated);
+        if ((isRiskPending && !scanInProgress(updated.risk)) || (isReplyRiskPending && !scanInProgress(updated.replyRisk))) {
+          notifyRiskSettled();
+        }
+        if (!scanInProgress(updated.risk) && !scanInProgress(updated.replyRisk)) return;
+      } catch {
+        // Khi lỗi đọc tạm thời, vẫn hiển thị kết quả phân tích và biểu mẫu hiện tại.
+      }
+      if (!cancelled) timer = window.setTimeout(pollRisk, 1500);
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [actionBusy, isReplyRiskPending, isRiskPending, loading, targetId, targetType]);
+
+  const rescan = async (slot: RiskSlot, type: string, id: string) => {
+    if (busy || rescanning[slot] || scanInProgress(detail?.[slot])) return;
+    setRescanning((current) => ({ ...current, [slot]: true }));
+    setRescanErrors((current) => ({ ...current, [slot]: null }));
+    try {
+      const risk = await interactionApi.adminRescanInteractionRisk(type, id);
+      setDetail((current) => current ? { ...current, [slot]: risk } : current);
+      onModerated();
+    } catch (err) {
+      const message = getInteractionErrorMessage(err, t("Không thể chấm lại nội dung."));
+      setRescanErrors((current) => ({ ...current, [slot]: message }));
+    } finally {
+      setRescanning((current) => ({ ...current, [slot]: false }));
+    }
+  };
+
   const validateReason = (): string | null => {
     const trimmed = reason.trim();
     if (!trimmed) {
@@ -73,7 +153,7 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
 
   const handleHideOrRestore = async (action: "HIDE" | "RESTORE") => {
     const trimmed = validateReason();
-    if (!trimmed || busy) return;
+    if (!trimmed || actionBusy) return;
     setBusy(true);
     try {
       const updated =
@@ -96,9 +176,9 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
   };
 
   const handleResolveReport = async (action: "HIDE_CONTENT" | "DISMISS") => {
-    if (!reportId) return;
+    if (!reportId || !pendingReport) return;
     const trimmed = validateReason();
-    if (!trimmed || busy) return;
+    if (!trimmed || actionBusy) return;
     setBusy(true);
     try {
       await interactionApi.adminResolveReport(reportId, {
@@ -116,6 +196,20 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
       onModerated();
     } catch (err) {
       toast.error(getInteractionErrorMessage(err, t("Không thể xử lý báo cáo.")));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const markRiskReviewed = async () => {
+    if (detail?.risk?.alertStatus !== "PENDING" || actionBusy) return;
+    setBusy(true);
+    try {
+      const risk = await interactionApi.adminReviewRiskAlert(targetType, targetId, detail.risk.id);
+      setDetail((current) => current ? { ...current, risk } : current);
+      onModerated();
+    } catch (err) {
+      toast.error(getInteractionErrorMessage(err, t("Không thể cập nhật cảnh báo.")));
     } finally {
       setBusy(false);
     }
@@ -158,6 +252,11 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
           </div>
 
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
+            {onBack && (
+              <button type="button" onClick={onBack} className="blog-management-control blog-management-button">
+                {t("Quay lại đánh giá")}
+              </button>
+            )}
             {loading ? (
               <p className="text-center text-sm app-text-muted py-12">{t("Đang tải chi tiết...")}</p>
             ) : loadError || !detail ? (
@@ -250,12 +349,46 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                   {detail.reply && (
                     <div className="rounded-xl border-l-4 border-l-blue-600 border app-border bg-blue-50/40 dark:bg-blue-950/20 p-3 text-xs space-y-1">
                       <p className="font-bold app-text-main">
-                        {t("Phản hồi chính thức từ")}{" "}{detail.reply.organizerName} ({detail.reply.status})
+                        {t("Phản hồi chính thức từ")}{" "}{detail.reply.organizerName} ({t(INTERACTION_STATUS_BADGE[detail.reply.status]?.label ?? detail.reply.status)})
                       </p>
                       <p className="app-text-sub whitespace-pre-line">{detail.reply.content}</p>
                     </div>
                   )}
                 </div>
+
+                <SesiScanRiskCard
+                  domain="interaction"
+                  assessment={detail.risk}
+                  status={detail.risk?.status ?? "UNSCORED"}
+                  loading={false}
+                  refreshing={rescanning.risk}
+                  refreshDisabled={busy || isRiskPending}
+                  error={Boolean(rescanErrors.risk) || detail.risk?.status === "FAILED"}
+                  errorMessage={rescanErrors.risk}
+                  onRefresh={detail.status !== "DELETED" ? () => void rescan("risk", targetType, targetId) : undefined}
+                />
+
+                {detail.reply && (
+                  <div className="space-y-3">
+                    <SesiScanRiskCard
+                      domain="interaction"
+                      title={t("Phân tích rủi ro SesiScan cho phản hồi")}
+                      assessment={detail.replyRisk}
+                      status={detail.replyRisk?.status ?? "UNSCORED"}
+                      loading={false}
+                      refreshing={rescanning.replyRisk}
+                      refreshDisabled={busy || isReplyRiskPending}
+                      error={Boolean(rescanErrors.replyRisk) || detail.replyRisk?.status === "FAILED"}
+                      errorMessage={rescanErrors.replyRisk}
+                      onRefresh={detail.reply.status !== "DELETED" ? () => {
+                        if (detail.reply) void rescan("replyRisk", "REVIEW_REPLY", detail.reply.id);
+                      } : undefined}
+                    />
+                    <button type="button" className="blog-management-control blog-management-button" onClick={() => detail.reply && onOpenReply(detail.reply.id)}>
+                      {t("Kiểm duyệt phản hồi")}
+                    </button>
+                  </div>
+                )}
 
                 {/* Moderation Actions (NO customer rating/text editing!) */}
                 {detail.status !== "DELETED" && (
@@ -282,20 +415,20 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                     )}
 
                     <div className="flex flex-wrap items-center gap-2.5">
-                      {reportId && (
+                      {pendingReport && (
                         <>
                           <button
                             type="button"
-                            disabled={busy}
+                            disabled={actionBusy}
                             onClick={() => void handleResolveReport("HIDE_CONTENT")}
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                           >
                             <FiEyeOff className="w-3.5 h-3.5" />
-                            <span>{t("Ẩn nội dung & Xử lý báo cáo")}</span>
+                            <span>{t(detail.status === "HIDDEN" ? "Xử lý báo cáo" : "Ẩn nội dung & Xử lý báo cáo")}</span>
                           </button>
                           <button
                             type="button"
-                            disabled={busy}
+                            disabled={actionBusy}
                             onClick={() => void handleResolveReport("DISMISS")}
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border app-border app-bg-card hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold app-text-main cursor-pointer"
                           >
@@ -304,10 +437,10 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                         </>
                       )}
 
-                      {detail.status === "PUBLISHED" && (
+                      {detail.status === "PUBLISHED" && !pendingReport && (
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={actionBusy}
                           onClick={() => void handleHideOrRestore("HIDE")}
                           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                         >
@@ -319,12 +452,18 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                       {detail.status === "HIDDEN" && (
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={actionBusy}
                           onClick={() => void handleHideOrRestore("RESTORE")}
                           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                         >
                           <FiEye className="w-3.5 h-3.5" />
                           <span>{t("Khôi phục công khai")}</span>
+                        </button>
+                      )}
+                      {detail.risk?.alertStatus === "PENDING" && (
+                        <button type="button" disabled={actionBusy} onClick={() => void markRiskReviewed()}
+                          className="blog-management-control blog-management-button disabled:opacity-50">
+                          {t("Đánh dấu đã xem")}
                         </button>
                       )}
                     </div>
@@ -408,6 +547,12 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
                             </span>
                           </div>
                           {log.reason && <p className="app-text-sub">{t("Lý do:")}{" "}{log.reason}</p>}
+                          {log.riskId && (
+                            <div className="flex flex-wrap items-center gap-2 app-text-muted">
+                              <span>{t("Điểm rủi ro khi kiểm duyệt")}</span>
+                              <RiskBadge assessment={{ risk_score: log.riskScore, risk_level: log.riskLevel }} showScore />
+                            </div>
+                          )}
                           <p className="text-[11px] app-text-muted">Actor: {log.actorId}</p>
                         </div>
                       ))}
@@ -421,6 +566,6 @@ export const AdminModerationDrawer: React.FC<AdminModerationDrawerProps> = ({
       </Dialog.Portal>
     </Dialog.Root>
   );
-};
+}
 
 export default AdminModerationDrawer;

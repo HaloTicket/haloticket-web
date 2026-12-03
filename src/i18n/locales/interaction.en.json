@@ -317,5 +317,16 @@
   "Logo BTC": "Organizer logo",
   "Đang tải ảnh lên…": "Uploading image...",
   "Đánh giá của tôi": "My reviews",
-  "Chào {{name}}": "Hi, {{name}}"
+  "Chào {{name}}": "Hi, {{name}}",
+  "Đánh dấu đã xem": "Mark as reviewed",
+  "Kết quả phân tích SesiScan": "SesiScan analysis results",
+  "Quét lại": "Rescan",
+  "Dấu hiệu phát hiện": "Findings",
+  "Không thể đánh dấu đã xem.": "Could not mark as reviewed.",
+  "Kết quả đã cũ": "Assessment is out of date",
+  "Không thể chấm lại nội dung.": "Could not re-score this content.",
+  "Quay lại đánh giá": "Back to review",
+  "Kiểm duyệt phản hồi": "Moderate reply",
+  "Phân tích rủi ro SesiScan cho phản hồi": "SesiScan risk analysis for the reply",
+  "Điểm rủi ro khi kiểm duyệt": "Risk score at moderation"
 }

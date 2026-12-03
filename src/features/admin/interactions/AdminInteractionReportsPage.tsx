@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useOutletContext } from "react-router-dom";
 import { FiShield } from "react-icons/fi";
 import { BlogFilterPanel, BlogFilterSearch, BlogFilterSelect } from "@/components/blog/management/BlogManagementTable";
@@ -10,6 +10,8 @@ import { useHighlightTarget } from "@/hooks/useHighlightTarget";
 import { getInteractionErrorMessage, interactionApi } from "@/services/interactionApi";
 import type { ReportItem } from "@/types/interaction";
 import { AdminModerationDrawer } from "./AdminModerationDrawer";
+import { RiskBadge } from "@/features/admin/components/RiskBadge";
+import { InteractionRiskSelect, type RiskFilterSelection } from "./InteractionRiskSelect";
 import {
   REPORT_REASON_LABELS,
   REPORT_STATUS_BADGE,
@@ -25,17 +27,20 @@ const reportStatuses = [
 ] as const;
 type ReportStatusFilter = (typeof reportStatuses)[number]["value"];
 type ReportTargetFilter = "" | "REVIEW" | "REVIEW_REPLY" | "COMMENT";
+type SortColumn = "createdAt" | "riskScore";
 
-export const AdminInteractionReportsPage: React.FC = () => {
+export function AdminInteractionReportsPage() {
   const { t, i18n } = useTranslation();
   const outlet = useOutletContext<AdminInteractionsOutletContext | null>();
   const summary = outlet?.summary ?? null;
 
   const [statusFilter, setStatusFilter] = useState<ReportStatusFilter>("ALL");
   const [targetFilter, setTargetFilter] = useState<ReportTargetFilter>("");
+  const [riskFilter, setRiskFilter] = useState<RiskFilterSelection>("ALL");
   const [keyword, setKeyword] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [sortBy, setSortBy] = useState<SortColumn>("createdAt");
   const [sortDirection, setSortDirection] = useState<"ASC" | "DESC">("DESC");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
@@ -84,6 +89,8 @@ export const AdminInteractionReportsPage: React.FC = () => {
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
         grouped: true,
+        risk: riskFilter === "ALL" ? undefined : riskFilter,
+        sortBy,
         sortDirection,
         page,
         pageSize,
@@ -128,7 +135,7 @@ export const AdminInteractionReportsPage: React.FC = () => {
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [t, dateFrom, dateTo, keyword, page, pageSize, paramKey, paramReportId, paramTargetId, paramTargetType, sortDirection, statusFilter, targetFilter]);
+  }, [t, dateFrom, dateTo, keyword, page, pageSize, paramKey, paramReportId, paramTargetId, paramTargetType, riskFilter, sortBy, sortDirection, statusFilter, targetFilter]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadReports());
@@ -136,6 +143,7 @@ export const AdminInteractionReportsPage: React.FC = () => {
 
   const resetFilters = () => {
     setTargetFilter("");
+    setRiskFilter("ALL");
     setStatusFilter("ALL");
     setKeyword("");
     setDateFrom("");
@@ -148,6 +156,7 @@ export const AdminInteractionReportsPage: React.FC = () => {
       <BlogFilterPanel onClear={resetFilters} dateLabel={t("Ngày gửi báo cáo")}
         onApply={(filters) => {
           setTargetFilter(String(filters.get("targetType") ?? "") as ReportTargetFilter);
+          setRiskFilter(filters.get("risk") as RiskFilterSelection);
           setKeyword(String(filters.get("keyword") ?? "").trim());
           setDateFrom(String(filters.get("fromDate") ?? ""));
           setDateTo(String(filters.get("toDate") ?? ""));
@@ -173,6 +182,7 @@ export const AdminInteractionReportsPage: React.FC = () => {
           onChange={(event) => { setStatusFilter(event.target.value as ReportStatusFilter); setPage(0); }}>
           {reportStatuses.map(({ value, label }) => <option key={value} value={value}>{t(label)}</option>)}
         </BlogFilterSelect>
+        <InteractionRiskSelect />
       </BlogFilterPanel>
 
       {reportHighlight.notFound && !(paramTargetType && paramTargetId) && (
@@ -181,9 +191,9 @@ export const AdminInteractionReportsPage: React.FC = () => {
         </div>
       )}
 
-      <InteractionTable
+      <InteractionTable<SortColumn>
         label={t("Báo cáo vi phạm")}
-        columns={[t("Loại nội dung"), t("Nội dung bị báo cáo"), t("Lý do"), t("Người báo cáo"), t("Trạng thái"), t("Ngày gửi"), t("Thao tác")]}
+        columns={[t("Loại nội dung"), t("Nội dung bị báo cáo"), t("Lý do"), t("Người báo cáo"), t("Rủi ro"), t("Trạng thái"), t("Ngày gửi"), t("Thao tác")]}
         loading={loading}
         error={error}
         empty={t("Không có báo cáo nào trong mục này.")}
@@ -193,11 +203,12 @@ export const AdminInteractionReportsPage: React.FC = () => {
           void loadReports();
         }}
         sort={{
-          columns: { [t("Ngày gửi")]: "createdAt" },
-          active: "createdAt",
+          columns: { [t("Ngày gửi")]: "createdAt", [t("Rủi ro")]: "riskScore" },
+          active: sortBy,
           direction: sortDirection,
-          onSort: () => {
-            setSortDirection((current) => current === "DESC" ? "ASC" : "DESC");
+          onSort: (column) => {
+            setSortDirection(sortBy === column && sortDirection === "DESC" ? "ASC" : "DESC");
+            setSortBy(column);
             setPage(0);
           },
         }}
@@ -248,6 +259,7 @@ export const AdminInteractionReportsPage: React.FC = () => {
               <td className="whitespace-nowrap app-text-sub">
                 {rep.reporterName}
               </td>
+              <td><RiskBadge assessment={rep.risk} compact showScore preserveIncompleteColor /></td>
               <td className="whitespace-nowrap">
                 <span
                   className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badge.className}`}
@@ -294,6 +306,6 @@ export const AdminInteractionReportsPage: React.FC = () => {
       )}
     </div>
   );
-};
+}
 
 export default AdminInteractionReportsPage;

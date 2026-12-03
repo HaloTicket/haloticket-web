@@ -6,20 +6,24 @@ import { getLocale } from "@/i18n";
 import type { AiRiskScoreResponse, RiskEvidence, RiskReasonItem } from "@/types/ai";
 import type { BlogRiskStatus } from "@/types/blog";
 
+type SesiScanStatus = BlogRiskStatus | "STALE";
+
 export type SesiScanAssessment = Omit<Partial<AiRiskScoreResponse>, "risk_level" | "risk_score" | "assessed_at"> & {
   revisionId?: string;
-  status?: BlogRiskStatus;
+  status?: SesiScanStatus;
   risk_level?: string | null;
   risk_score?: number | null;
   assessed_at?: string | null;
 };
 
 export interface SesiScanRiskCardProps {
-  domain: "blog" | "event";
+  domain: "blog" | "event" | "interaction";
+  title?: string;
   assessment?: SesiScanAssessment | null;
-  status: BlogRiskStatus;
+  status: SesiScanStatus;
   loading: boolean;
   refreshing: boolean;
+  refreshDisabled?: boolean;
   error?: boolean;
   errorMessage?: string | null;
   onRefresh?: () => void;
@@ -44,10 +48,12 @@ function isUnavailable(item: RiskReasonItem) {
 
 export function SesiScanRiskCard({
   domain,
+  title,
   assessment,
   status,
   loading,
   refreshing,
+  refreshDisabled = false,
   error = false,
   errorMessage,
   onRefresh,
@@ -56,8 +62,10 @@ export function SesiScanRiskCard({
   const { t } = useTranslation();
   const headingId = useId();
   const isEvent = domain === "event";
+  const isInteraction = domain === "interaction";
   const busy = loading || refreshing || (!error && (status === "QUEUED" || status === "RUNNING"));
-  const refreshLabel = error ? t("Thử lại") : t("ai.risk.rescore");
+  const refreshLabel = error ? t("Thử lại") : isInteraction ? t("Quét lại") : t("ai.risk.rescore");
+  const DetailsContainer = isInteraction ? "details" : "div";
 
   const coverage = assessment?.coverage;
   const items = assessment?.reason_items ?? [];
@@ -79,9 +87,10 @@ export function SesiScanRiskCard({
   const ai = coverage?.ai ?? assessment?.ai_layer;
   const findings = items.filter((item) => !isUnavailable(item));
   const legacyReasons = items.length === 0 ? assessment?.reasons ?? [] : [];
-  const hasEvaluatedChecks = Array.isArray(assessment?.evaluated_checks);
+  const rawChecks = assessment?.evaluated_checks ?? (isInteraction ? coverage?.evaluated_checks : undefined);
+  const hasEvaluatedChecks = Array.isArray(rawChecks);
   const findingCodes = new Set(findings.map((item) => item.code.toLowerCase()));
-  const evaluatedChecks = (assessment?.evaluated_checks ?? []).filter(
+  const evaluatedChecks = (rawChecks ?? []).filter(
     (check) => !findingCodes.has(check.code.toLowerCase()),
   );
   const pointsUnit = t("blog.risk.card.pointsUnit");
@@ -91,8 +100,11 @@ export function SesiScanRiskCard({
     ...(signals?.missing ?? []),
     ...items.filter((item) => item.layer === "SIGNAL" && isUnavailable(item)).map((item) => item.code),
   ].map((code) => code.replace(/^UNAVAILABLE:/, "")))];
+  const showBreakdown = score !== null || (isInteraction && (
+    findings.length > 0 || evaluatedChecks.length > 0 || legacyReasons.length > 0 || missingSignals.length > 0 || rulesUnavailable
+  ));
 
-  const assessedCleanLayers = findings.length === 0 && evaluatedChecks.length === 0 && legacyReasons.length === 0
+  const assessedCleanLayers = !isInteraction && findings.length === 0 && evaluatedChecks.length === 0 && legacyReasons.length === 0
     ? [
         coverage?.rules === true
           ? { key: "RULE", label: t("ai.risk.layer.RULE") }
@@ -108,6 +120,7 @@ export function SesiScanRiskCard({
 
   const checkLabel = (code: string, message?: string) => {
     const clean = code.replace(/^UNAVAILABLE:/, "").toLowerCase();
+    if (isInteraction) return message?.trim() || clean.replace(/_/g, " ");
     if (isEvent) {
       return t(`ai.risk.finding.${clean}`, {
         defaultValue: t(`ai.risk.signal.${clean}`, {
@@ -122,6 +135,7 @@ export function SesiScanRiskCard({
 
   const signalLabel = (code: string) => {
     const clean = code.replace(/^UNAVAILABLE:/, "");
+    if (isInteraction) return clean.replace(/_/g, " ");
     if (isEvent) {
       return t(`ai.risk.signal.${clean}`, { defaultValue: "" })
         || t(`ai.risk.finding.${clean.toLowerCase()}`, { defaultValue: "" })
@@ -157,7 +171,7 @@ export function SesiScanRiskCard({
     (total, check) => total + (check.status === "assessed" && typeof check.weight === "number" && Number.isFinite(check.weight) ? check.weight : 0),
     0,
   );
-  const adjustment = score !== null && hasStructuredBreakdown && legacyReasons.length === 0
+  const adjustment = !isInteraction && score !== null && hasStructuredBreakdown && legacyReasons.length === 0
     ? score - (findingsTotal + evaluatedTotal)
     : 0;
 
@@ -165,7 +179,7 @@ export function SesiScanRiskCard({
     ? t(isEvent ? "ai.risk.analyzing" : "blog.risk.loading")
     : refreshing && status !== "QUEUED"
       ? t("blog.risk.status.RUNNING")
-      : t(`blog.risk.status.${status}`);
+      : status === "STALE" ? t("Kết quả đã cũ") : t(`blog.risk.status.${status}`);
 
   const rulesetLabel = assessment?.ruleset_version
     ? isEvent && /^[0-9.]+$/.test(assessment.ruleset_version.trim())
@@ -174,7 +188,7 @@ export function SesiScanRiskCard({
     : null;
 
   const metadata = [
-    signals && t("blog.risk.card.coverage", { assessed: signals.assessed, total: signals.total }),
+    !isInteraction && signals && t("blog.risk.card.coverage", { assessed: signals.assessed, total: signals.total }),
     t("blog.risk.footerStatus", { status: statusLabel }),
     [
       rulesetLabel,
@@ -207,7 +221,7 @@ export function SesiScanRiskCard({
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-100/80 bg-[#EEF4FC] px-4 py-2.5 dark:border-blue-900/40 dark:bg-blue-950/30">
         <h2 id={headingId} className="flex min-w-0 items-center gap-2 font-extrabold app-text-main">
           <ShieldCheck className="size-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-          <span>{t("blog.risk.card.title")}</span>
+          <span>{title ?? t(isInteraction ? "Kết quả phân tích SesiScan" : "blog.risk.card.title")}</span>
         </h2>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {time && timestamp && (
@@ -219,7 +233,7 @@ export function SesiScanRiskCard({
             <button
               type="button"
               onClick={onRefresh}
-              disabled={busy}
+              disabled={busy || refreshDisabled}
               className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-full border border-blue-200 app-bg-card px-3 text-xs font-semibold text-blue-600 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:cursor-default disabled:opacity-60 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-900/50"
             >
               <RefreshCw className={`size-3 ${busy ? "motion-safe:animate-spin" : ""}`} aria-hidden="true" />
@@ -240,11 +254,11 @@ export function SesiScanRiskCard({
           </p>
         </div>
       ) : (
-        <div className={score !== null ? "grid grid-cols-1 gap-4 px-4 py-3.5 sm:grid-cols-2" : "px-4 py-3.5"}>
+        <div className={showBreakdown ? "grid grid-cols-1 gap-4 px-4 py-3.5 sm:grid-cols-2" : "px-4 py-3.5"}>
           <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold app-text-main">{t("blog.risk.card.score")}</p>
-              <RiskBadge assessment={score !== null ? assessment : null} showScore scoreSuffix="/100" />
+              <RiskBadge assessment={score !== null ? assessment : null} showScore scoreSuffix={isInteraction ? undefined : "/100"} preserveIncompleteColor={isInteraction} />
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap justify-between gap-x-2 text-xs app-text-main">
@@ -255,10 +269,32 @@ export function SesiScanRiskCard({
               {score !== null && (busy || status !== "COMPLETE" || error) && (
                 <p className="text-xs app-text-muted">{t("blog.risk.previousResult")}</p>
               )}
-              {assessment?.complete === false && assessment.risk_level !== "LOW" && (
+              {assessment?.complete === false && (isInteraction || assessment.risk_level !== "LOW") && (
                 <p className="text-xs app-text-muted">{t("blog.risk.partial")}</p>
               )}
             </div>
+            {isInteraction && (coverage || ai) && (
+              <dl className="space-y-1 text-xs app-text-muted">
+                {typeof coverage?.rules === "boolean" && (
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <dt>{t("ai.risk.layer.RULE")}</dt>
+                    <dd>{t(coverage.rules ? "blog.risk.check.assessed" : "ai.risk.notAssessed")}</dd>
+                  </div>
+                )}
+                {signals && (
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <dt>{t("ai.risk.layer.SIGNAL")}</dt>
+                    <dd>{t("blog.risk.card.coverage", { assessed: signals.assessed, total: signals.total })}</dd>
+                  </div>
+                )}
+                {ai && (
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <dt>{t("ai.risk.layer.AI")}</dt>
+                    <dd>{t(`ai.risk.aiStatus.${ai}`, { defaultValue: t("ai.risk.aiStatus.unavailable") })}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
             {ai && (ai !== "ran" || aiTruncated) && (
               <div className="space-y-0.5 text-xs">
                 <p className="font-semibold app-text-muted">{t("blog.risk.aiTitle")}</p>
@@ -287,7 +323,7 @@ export function SesiScanRiskCard({
                 {t("ai.risk.overlapDropped", { count: coverage?.ai_overlap_dropped ?? 0 })}
               </p>
             )}
-            {score !== null && (
+            {(score !== null || (isInteraction && strongestFindings.length > 0)) && (
               <div className="space-y-1.5 text-xs">
                 <p className="font-bold app-text-main">{t("blog.risk.card.summary")}</p>
                 <p className={`rounded-xl border px-3 py-2.5 leading-relaxed app-text-main ${strongestFindings.length
@@ -299,9 +335,11 @@ export function SesiScanRiskCard({
             )}
           </div>
 
-          {score !== null && (
-            <div className="min-w-0 space-y-2 border-t border-slate-100 pt-3 dark:border-zinc-800 sm:border-t-0 sm:pt-0">
-              <h3 className="text-xs font-bold app-text-main">{t("blog.risk.card.details")}</h3>
+          {showBreakdown && (
+            <DetailsContainer className="min-w-0 space-y-2 border-t border-slate-100 pt-3 dark:border-zinc-800 sm:border-t-0 sm:pt-0">
+              {isInteraction
+                ? <summary className="cursor-pointer text-xs font-bold app-text-main">{t("blog.risk.card.details")}</summary>
+                : <h3 className="text-xs font-bold app-text-main">{t("blog.risk.card.details")}</h3>}
               {(findings.length > 0 || evaluatedChecks.length > 0 || assessedCleanLayers.length > 0 || adjustment !== 0) && (
                 <ul key={assessment?.revisionId ?? assessment?.event_id ?? assessment?.assessment_id} className="space-y-1.5 text-xs">
                   {findings.map((item, index) => {
@@ -415,14 +453,16 @@ export function SesiScanRiskCard({
                   })}
                 </p>
               )}
-              <div className="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2 text-xs font-bold app-text-main dark:border-zinc-800">
-                <span>{t("blog.risk.card.total")}</span>
-                <span className="shrink-0 tabular-nums">
-                  <span>{score}</span>
-                  <span className="font-medium app-text-muted">/100</span>
-                </span>
-              </div>
-            </div>
+              {score !== null && (
+                <div className="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2 text-xs font-bold app-text-main dark:border-zinc-800">
+                  <span>{t("blog.risk.card.total")}</span>
+                  <span className="shrink-0 tabular-nums">
+                    <span>{score}</span>
+                    {!isInteraction && <span className="font-medium app-text-muted">/100</span>}
+                  </span>
+                </div>
+              )}
+            </DetailsContainer>
           )}
         </div>
       )}

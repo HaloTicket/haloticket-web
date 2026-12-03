@@ -12,9 +12,9 @@ import {
 import { useResizableColumns } from "@/components/blog/management/useResizableColumns";
 import "@/components/blog/management/blogManagement.css";
 
-export type InteractionSortColumn = "createdAt" | "rating";
+export type InteractionSortColumn = "createdAt" | "rating" | "riskScore" | "assessedAt";
 
-interface InteractionTableProps {
+interface InteractionTableProps<SortColumn extends InteractionSortColumn> {
   label: string;
   columns: string[];
   loading: boolean;
@@ -24,17 +24,17 @@ interface InteractionTableProps {
   onRefresh: () => void;
   pagination: ComponentProps<typeof BlogPagination>;
   sort: {
-    columns: Partial<Record<string, InteractionSortColumn>>;
-    active: InteractionSortColumn;
+    columns: Partial<Record<string, SortColumn>>;
+    active: SortColumn;
     direction: "ASC" | "DESC";
-    onSort: (column: InteractionSortColumn) => void;
+    onSort: (column: SortColumn) => void;
   };
   children: ReactNode;
 }
 
-export function InteractionTable({
+export function InteractionTable<SortColumn extends InteractionSortColumn>({
   label, columns, loading, error, empty, hasRows, onRefresh, pagination, sort, children,
-}: InteractionTableProps) {
+}: InteractionTableProps<SortColumn>) {
   const { t, i18n } = useTranslation();
   const total = new Intl.NumberFormat(i18n.language).format(pagination.total);
   const headers = ["STT", ...columns];

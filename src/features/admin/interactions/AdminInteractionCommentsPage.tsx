@@ -10,6 +10,8 @@ import { getInteractionErrorMessage, interactionApi } from "@/services/interacti
 import { PATHS } from "@/routes/paths";
 import type { AdminCommentItem } from "@/types/interaction";
 import { AdminModerationDrawer } from "./AdminModerationDrawer";
+import { RiskBadge } from "@/features/admin/components/RiskBadge";
+import { InteractionRiskSelect, type RiskFilterSelection } from "./InteractionRiskSelect";
 import {
   INTERACTION_STATUS_BADGE,
   type AdminInteractionsOutletContext,
@@ -17,6 +19,7 @@ import {
 
 type TargetFilter = "" | "BLOG_POST" | "EVENT";
 type StatusFilter = "ALL" | "PUBLISHED" | "HIDDEN" | "DELETED";
+type SortColumn = "createdAt" | "riskScore";
 
 export const AdminInteractionCommentsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -26,9 +29,11 @@ export const AdminInteractionCommentsPage: React.FC = () => {
   const [targetType, setTargetType] = useState<TargetFilter>("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [reportedOnly, setReportedOnly] = useState(false);
+  const [riskFilter, setRiskFilter] = useState<RiskFilterSelection>("ALL");
   const [appliedKeyword, setAppliedKeyword] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [sortBy, setSortBy] = useState<SortColumn>("createdAt");
   const [sortDirection, setSortDirection] = useState<"ASC" | "DESC">("DESC");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
@@ -52,6 +57,8 @@ export const AdminInteractionCommentsPage: React.FC = () => {
         reportedOnly: reportedOnly || undefined,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
+        risk: riskFilter === "ALL" ? undefined : riskFilter,
+        sortBy,
         sortDirection,
         page,
         pageSize,
@@ -71,7 +78,7 @@ export const AdminInteractionCommentsPage: React.FC = () => {
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [t, appliedKeyword, dateFrom, dateTo, page, pageSize, sortDirection, reportedOnly, statusFilter, targetType]);
+  }, [t, appliedKeyword, dateFrom, dateTo, page, pageSize, sortBy, sortDirection, reportedOnly, riskFilter, statusFilter, targetType]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadComments());
@@ -84,6 +91,7 @@ export const AdminInteractionCommentsPage: React.FC = () => {
     setTargetType("");
     setStatusFilter("ALL");
     setReportedOnly(false);
+    setRiskFilter("ALL");
     setPage(0);
   };
 
@@ -120,6 +128,7 @@ export const AdminInteractionCommentsPage: React.FC = () => {
         onApply={(filters) => {
           setAppliedKeyword(String(filters.get("keyword") ?? "").trim());
           setTargetType(String(filters.get("targetType") ?? "") as TargetFilter);
+          setRiskFilter(filters.get("risk") as RiskFilterSelection);
           setDateFrom(String(filters.get("fromDate") ?? ""));
           setDateTo(String(filters.get("toDate") ?? ""));
           setPage(0);
@@ -146,11 +155,12 @@ export const AdminInteractionCommentsPage: React.FC = () => {
           <option value="BLOG_POST">{t("Bài viết Blog")}</option>
           <option value="EVENT">{t("Hỏi đáp")}</option>
         </BlogFilterSelect>
+        <InteractionRiskSelect />
       </BlogFilterPanel>
 
-      <InteractionTable
+      <InteractionTable<SortColumn>
         label={t("Bình luận và hỏi đáp")}
-        columns={[t("Loại"), t("Đối tượng"), t("Người gửi"), t("Nội dung"), t("Trạng thái"), t("Ngày gửi"), t("Kiểm duyệt")]}
+        columns={[t("Loại"), t("Đối tượng"), t("Người gửi"), t("Nội dung"), t("Rủi ro"), t("Trạng thái"), t("Ngày gửi"), t("Kiểm duyệt")]}
         loading={loading}
         error={error}
         empty={t("Không có bình luận nào khớp bộ lọc.")}
@@ -160,11 +170,12 @@ export const AdminInteractionCommentsPage: React.FC = () => {
           void loadComments();
         }}
         sort={{
-          columns: { [t("Ngày gửi")]: "createdAt" },
-          active: "createdAt",
+          columns: { [t("Ngày gửi")]: "createdAt", [t("Rủi ro")]: "riskScore" },
+          active: sortBy,
           direction: sortDirection,
-          onSort: () => {
-            setSortDirection((current) => current === "DESC" ? "ASC" : "DESC");
+          onSort: (column) => {
+            setSortDirection(sortBy === column && sortDirection === "DESC" ? "ASC" : "DESC");
+            setSortBy(column);
             setPage(0);
           },
         }}
@@ -213,6 +224,7 @@ export const AdminInteractionCommentsPage: React.FC = () => {
               <td className="max-w-[260px]">
                 <p className="app-text-sub line-clamp-2">{item.content}</p>
               </td>
+              <td><RiskBadge assessment={item.risk} compact showScore preserveIncompleteColor /></td>
               <td className="whitespace-nowrap">
                 <span
                   className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badge.className}`}

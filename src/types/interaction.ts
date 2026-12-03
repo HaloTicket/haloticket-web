@@ -1,5 +1,6 @@
 import type { EventApiData } from "./event";
 import type { BlogPostSummary } from "./blog";
+import type { AiRiskScoreResponse, RiskLevel } from "./ai";
 
 export interface PageResult<T> {
   items: T[];
@@ -196,6 +197,7 @@ export interface ReportItem {
   resolutionNote?: string | null;
   createdAt: string;
   updatedAt?: string | null;
+  risk?: InteractionRiskAssessment | null;
 }
 
 export type CreatorProfileKind = "ARTIST" | "ORGANIZER";
@@ -315,6 +317,21 @@ export interface AdminInteractionSummaryDto {
   pendingReports: number;
 }
 
+export type InteractionRiskFilter = RiskLevel | "UNSCORED" | "INCOMPLETE";
+export type InteractionRiskStatus = "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED" | "STALE";
+export type InteractionAlertReviewStatus = "PENDING" | "REVIEWED";
+
+export interface InteractionRiskAssessment extends Partial<Omit<AiRiskScoreResponse, "risk_level" | "risk_score" | "assessed_at">> {
+  id: string;
+  status: InteractionRiskStatus;
+  risk_level?: RiskLevel | null;
+  risk_score?: number | null;
+  assessed_at?: string | null;
+  errorCode?: string | null;
+  alertStatus?: InteractionAlertReviewStatus | null;
+  reviewedAt?: string | null;
+}
+
 export interface AdminReviewItem {
   id: string;
   eventId: string;
@@ -330,6 +347,7 @@ export interface AdminReviewItem {
   pendingReportCount: number;
   helpfulCount: number;
   hasReply: boolean;
+  risk?: InteractionRiskAssessment | null;
   createdAt: string;
   updatedAt?: string | null;
 }
@@ -349,6 +367,7 @@ export interface AdminCommentItem {
   status: "PUBLISHED" | "HIDDEN" | "DELETED" | string;
   pendingReportCount: number;
   replyCount: number;
+  risk?: InteractionRiskAssessment | null;
   createdAt: string;
   updatedAt?: string | null;
 }
@@ -362,6 +381,9 @@ export interface ModerationLogItem {
   previousStatus?: string | null;
   newStatus?: string | null;
   reason?: string | null;
+  riskId?: string | null;
+  riskScore?: number | null;
+  riskLevel?: RiskLevel | null;
   createdAt: string;
 }
 
@@ -391,6 +413,8 @@ export interface AdminInteractionDetail {
   attendanceVerified: boolean;
   media: MediaItemDto[];
   reply?: ReviewReplyDto | null;
+  risk?: InteractionRiskAssessment | null;
+  replyRisk?: InteractionRiskAssessment | null;
   reports: ReportItem[];
   revisions: ReviewRevisionItem[];
   auditLogs: ModerationLogItem[];
