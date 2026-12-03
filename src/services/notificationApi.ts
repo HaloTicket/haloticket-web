@@ -18,6 +18,7 @@ export interface AnnouncementRequest {
   message: string;
   priority: NotificationPriority;
   audience: AnnouncementAudience;
+  sendEmail?: boolean;
 }
 
 export interface AnnouncementStatus {
@@ -26,6 +27,9 @@ export interface AnnouncementStatus {
   recipientCount: number;
   deliveredCount: number;
   errorCode?: string;
+  sendEmail?: boolean;
+  emailDeliveredCount?: number;
+  emailFailedCount?: number;
 }
 
 export type OrganizerAnnouncementStatus = "PENDING_REVIEW" | "CHANGES_REQUESTED" | "REJECTED" | "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
@@ -166,7 +170,7 @@ export const notificationApi = {
     return await axiosClient.patch(`/notifications/${encodeURIComponent(id)}/read`);
   },
 
-  /** Mark one notification as unread. */
+  /** Đánh dấu một thông báo là chưa đọc. */
   markNotificationAsUnread: async (id: string): Promise<unknown> => {
     return await axiosClient.patch(`/notifications/${encodeURIComponent(id)}/unread`);
   },

@@ -93,7 +93,7 @@ describe("resolveNotificationTarget", () => {
       .toEqual({ status: "ok", url: "/blog/live-post?commentId=c-1#blog-comments" });
     expect(getBlogComments).toHaveBeenCalledWith("live-post", 0, 10, "newest", "c-1");
 
-    // Visible post, hidden/deleted comment or reply -> unavailable
+    // Bài viết hiển thị nhưng bình luận/phản hồi đã ẩn hoặc xóa -> không khả dụng
     getPostBySlug.mockResolvedValueOnce({ id: "p-1", slug: "live-post" });
     getBlogComments.mockRejectedValueOnce({ response: { status: 404 } });
     const hiddenReply = await resolveNotificationTarget(
@@ -109,6 +109,10 @@ describe("resolveNotificationTarget", () => {
   });
 
   it("checks organizer blog post authorization and returns unavailable on 403", async () => {
+    organizerGetPost.mockResolvedValueOnce({ id: "post-1" });
+    const okRes = await resolveNotificationTarget(item("BLOG_CHANGES_REQUESTED", { postId: "post-1", revisionId: "rev-2" }), "organizer");
+    expect(okRes).toEqual({ status: "ok", url: "/organizer/my-posts/post-1/edit?revisionId=rev-2" });
+
     organizerGetPost.mockRejectedValueOnce({ response: { status: 403 } });
     const res = await resolveNotificationTarget(item("BLOG_REJECTED", { postId: "post-1", revisionId: "rev-1" }), "organizer");
     expect(res.status).toBe("unavailable");
@@ -124,18 +128,18 @@ describe("resolveNotificationTarget", () => {
       .toEqual({ status: "ok", url: "/events/ev-1?tab=qa&questionId=q-1&replyId=r-1#event-qa-section" });
     expect(getEventQuestions).toHaveBeenCalledWith("ev-1", { page: 0, pageSize: 10, focusId: "r-1" });
 
-    // Hidden Q&A under visible event -> 404 -> unavailable
+    // Hỏi đáp đã ẩn trong sự kiện đang hiển thị -> 404 -> không khả dụng
     getEventQuestions.mockRejectedValueOnce({ response: { status: 404 } });
     expect((await resolveNotificationTarget(item("EVENT_QUESTION_CREATED", { eventId: "ev-1", commentId: "q-gone" }), "customer")).status)
       .toBe("unavailable");
 
-    // Hidden review under visible event -> 404 -> unavailable
+    // Đánh giá đã ẩn trong sự kiện đang hiển thị -> 404 -> không khả dụng
     getEventReviews.mockRejectedValueOnce({ response: { status: 404 } });
     expect((await resolveNotificationTarget(item("REVIEW_HELPFUL", { eventId: "ev-1", reviewId: "rev-gone" }), "customer")).status)
       .toBe("unavailable");
     expect(getEventReviews).toHaveBeenCalledWith("ev-1", { page: 0, pageSize: 10, focusId: "rev-gone" });
 
-    // Customer My Reviews deleted -> 404 -> unavailable
+    // Đánh giá của tôi (khách hàng) đã xóa -> 404 -> không khả dụng
     getMyReviews.mockRejectedValueOnce({ response: { status: 404 } });
     expect((await resolveNotificationTarget(item("REVIEW_HIDDEN", { reviewId: "my-rev-gone" }), "customer")).status)
       .toBe("unavailable");
@@ -209,5 +213,16 @@ describe("resolveNotificationTarget", () => {
     adminModerationDetail.mockRejectedValueOnce({ response: { status: 500 } });
     expect(await resolveNotificationTarget(item("BLOG_SUBMITTED", { revisionId: "rev-9" }), "admin"))
       .toEqual({ status: "ok", url: "/admin/blog/moderation/rev-9" });
+  });
+
+  it("checks the exact high-risk blog revision before navigating", async () => {
+    const notice = item("BLOG_RISK_HIGH", { revisionId: "rev-7" });
+    expect(await resolveNotificationTarget(notice, "admin"))
+      .toEqual({ status: "ok", url: "/admin/blog/moderation/rev-7" });
+    expect(adminModerationDetail).toHaveBeenCalledWith("rev-7");
+
+    adminModerationDetail.mockRejectedValueOnce({ response: { status: 404 } });
+    expect((await resolveNotificationTarget(notice, "admin")).status).toBe("unavailable");
+    expect(await resolveNotificationTarget(notice, "organizer")).toEqual({ status: "none" });
   });
 });

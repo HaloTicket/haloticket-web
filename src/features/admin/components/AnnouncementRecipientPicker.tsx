@@ -35,7 +35,7 @@ export function AnnouncementRecipientPicker({ kind, selected, onSelect, disabled
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const data = await adminUserApi.getUsers({ query: search || undefined, status: "ACTIVE", page: page + 1, size: pageSize }); // /users/admin is 1-based; UI state stays 0-based
+        const data = await adminUserApi.getUsers({ query: search || undefined, status: "ACTIVE", page: page + 1, size: pageSize }); // API /users/admin đếm trang từ 1; trạng thái UI giữ từ 0
         if (!cancelled) setUsers({
           key,
           options: data.content.map((user) => ({ id: user.id, label: user.fullName || user.email, detail: user.email })),
@@ -51,7 +51,7 @@ export function AnnouncementRecipientPicker({ kind, selected, onSelect, disabled
   useEffect(() => {
     if (isUser) return;
     let cancelled = false;
-    // The existing admin approvals API includes events in every state and returns a single list.
+    // API duyệt sự kiện của admin hiện trả về một danh sách gồm sự kiện ở mọi trạng thái.
     eventApi.getApprovalEvents().then((items) => {
       if (cancelled) return;
       setEvents(items.flatMap((item) => typeof item.id === "string" && typeof item.title === "string"

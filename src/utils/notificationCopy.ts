@@ -17,7 +17,7 @@ const reportTargets: Record<string, string> = {
   COMMENT: "a comment",
 };
 
-/** Localize generated messages without changing the stored notice or its original user content. */
+/** Bản địa hóa thông điệp sinh tự động mà không làm thay đổi thông báo đã lưu hay nội dung gốc của người dùng. */
 export function notificationCopy(item: NotificationItem, locale: string): { title: string; message: string } {
   const original = { title: item.title, message: item.message };
   if (!locale.startsWith("en")) return original;
@@ -49,12 +49,19 @@ export function notificationCopy(item: NotificationItem, locale: string): { titl
       return edit
         ? { title: "Blog revision awaiting review", message: `An organizer submitted an edit to ${post} for moderation.` }
         : { title: "Blog post awaiting review", message: `An organizer submitted ${post} for moderation.` };
+    case "BLOG_RISK_HIGH":
+      return { title: "High-risk blog submission", message: `Open the assessed revision of ${post} to review it.` };
     case "BLOG_APPROVED":
       return edit
         ? { title: "Blog revision approved", message: `Your edit to ${post} was approved and published.${noteText(reason)}` }
         : { title: "Blog post approved and published", message: `Your post ${post} was approved and published.${noteText(reason)}` };
     case "BLOG_REJECTED":
       return { title: edit ? "Blog revision rejected" : "Blog post rejected", message: `${edit ? "Your edit to" : "Your post"} ${post} was not approved.${reasonText}` };
+    case "BLOG_CHANGES_REQUESTED":
+      return {
+        title: edit ? "Changes requested for blog revision" : "Changes requested for blog post",
+        message: `${edit ? "An admin requested changes to your edit of" : "An admin requested changes to"} ${post}.${reason ? ` Request: ${reason}` : ""}`,
+      };
     case "BLOG_UNPUBLISHED":
       return { title: "Blog post unpublished", message: `Your post ${post} is no longer public.${reasonText}` };
     case "BLOG_RESTORED":

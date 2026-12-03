@@ -83,7 +83,7 @@ export async function playNotificationChime() {
 }
 
 const recentNotificationKeys = new Map<string, number>();
-// A late delivery must stay hidden even when navigation remounts the inbox.
+// Thông báo tới trễ vẫn phải giữ ẩn ngay cả khi hộp thư được mount lại sau điều hướng.
 const deletedNotificationIds = new Set<string>();
 
 /** Tạo khóa nhận diện nội dung của thông báo (người nhận, loại, tiêu đề, nội dung; ưu tiên phần trong dấu nháy kép) để phát hiện thông báo trùng. */
@@ -262,7 +262,7 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
       activeScope.current = null;
     };
 
-    // Polling also keeps the inbox usable when a proxy blocks WebSocket.
+    // Polling giúp hộp thư vẫn hoạt động khi proxy chặn kết nối WebSocket.
     const pollInterval = setInterval(loadNotifications, 3000);
     const syncDeletion = (event: Event) => {
       const id = (event as CustomEvent<string>).detail;
@@ -543,7 +543,7 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
     setMarkingAll(true);
     setReadError(null);
     try {
-      // The personal endpoint resolves every verified alias with one server-side cutoff.
+      // Endpoint cá nhân tự gộp mọi bí danh đã xác thực theo cùng một mốc thời gian phía máy chủ.
       const targets = [scope.userIds.find((id) => id === "ADMIN"), scope.userIds.find((id) => id !== "ADMIN")]
         .filter((id): id is string => Boolean(id));
       const results = await Promise.allSettled(

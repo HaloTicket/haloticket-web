@@ -1,5 +1,5 @@
 import type { IconType } from "react-icons";
-import { FiAlertCircle, FiAlertTriangle, FiBell, FiCalendar, FiCheckCircle, FiClock, FiCornerUpLeft, FiCreditCard, FiEyeOff, FiFileText, FiHelpCircle, FiInfo, FiMessageSquare, FiShield, FiStar, FiTag, FiThumbsUp, FiXCircle } from "react-icons/fi";
+import { FiAlertCircle, FiAlertTriangle, FiBell, FiCalendar, FiCheckCircle, FiClock, FiCornerUpLeft, FiCreditCard, FiEdit3, FiEyeOff, FiFileText, FiHelpCircle, FiInfo, FiMessageSquare, FiShield, FiStar, FiTag, FiThumbsUp, FiXCircle } from "react-icons/fi";
 import { LuMegaphone, LuTicket } from "react-icons/lu";
 import type { NotificationInboxCategory, NotificationItem } from "@/types";
 import type { Label } from "./useLabel";
@@ -124,9 +124,13 @@ export function itemVisual(item: NotificationItem): { Icon: IconType; tone: stri
       case "BLOG_COMMENT_LIKED": return { Icon: FiThumbsUp, tone };
       case "BLOG_SUBMITTED":
         return { Icon: FiClock, tone: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" };
+      case "BLOG_RISK_HIGH":
+        return { Icon: FiAlertTriangle, tone: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300" };
       case "BLOG_APPROVED":
       case "BLOG_RESTORED":
         return { Icon: FiCheckCircle, tone: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300" };
+      case "BLOG_CHANGES_REQUESTED":
+        return { Icon: FiEdit3, tone: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" };
       case "BLOG_REJECTED":
       case "BLOG_UNPUBLISHED":
         return {
@@ -170,7 +174,7 @@ export function organizerDisplayName(item: NotificationItem): string | undefined
         return parsed.organizerName.trim();
       }
     } catch {
-      // ignore malformed json
+      // bỏ qua chuỗi JSON không hợp lệ
     }
   }
   return undefined;
@@ -188,7 +192,7 @@ export function moderationReasonOf(item: NotificationItem): { text: string; kind
       return { text: parsed.note.trim(), kind: "note" };
     }
   } catch {
-    // ignore malformed json
+    // bỏ qua chuỗi JSON không hợp lệ
   }
   return null;
 }

@@ -520,11 +520,11 @@ describe("useHighlightTarget and destination deep-link highlighting", () => {
       expect(document.getElementById("comment-c-page2")).toHaveAttribute("data-highlighted", "true");
     });
 
-    // Only 1 initial call with focusId (no extra reload loop when page syncs to 2)
+    // Chỉ gọi 1 lần ban đầu với focusId (không lặp tải lại khi trang đồng bộ sang trang 2)
     expect(interactionApi.getBlogComments).toHaveBeenCalledTimes(1);
     expect(interactionApi.getBlogComments).toHaveBeenCalledWith("post-1", 0, 10, "newest", "c-page2");
 
-    // Manual pagination to page 1 (0-indexed page 0) omits focusId
+    // Chuyển trang thủ công về trang 1 (page chỉ số 0) sẽ bỏ focusId
     fireEvent.click(screen.getByRole("button", { name: "1" }));
     await waitFor(() => {
       expect(screen.getByText("Bình luận ở trang 1")).toBeInTheDocument();
@@ -535,7 +535,7 @@ describe("useHighlightTarget and destination deep-link highlighting", () => {
     cleanup();
     vi.clearAllMocks();
 
-    // 404 on focusId falls back to page 0 without focusId and shows non-blocking notice
+    // Lỗi 404 với focusId sẽ lùi về trang 0 không kèm focusId và hiển thị thông báo nhẹ không chặn thao tác
     vi.mocked(interactionApi.getEventQuestions)
       .mockRejectedValueOnce({ response: { status: 404 } })
       .mockResolvedValueOnce({

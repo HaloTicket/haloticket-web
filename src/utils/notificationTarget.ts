@@ -87,7 +87,7 @@ function adminTarget(notice: Notice): string | null {
       targetId: plainNotificationField(notice, "targetId"),
     });
   }
-  if (type === "BLOG_SUBMITTED") {
+  if (type === "BLOG_SUBMITTED" || type === "BLOG_RISK_HIGH") {
     const revisionId = plainNotificationField(notice, "revisionId");
     return revisionId ? PATHS.ADMIN_BLOG_MODERATION_DETAIL(revisionId) : PATHS.ADMIN_BLOG_MODERATION;
   }
@@ -95,7 +95,7 @@ function adminTarget(notice: Notice): string | null {
     const slug = plainNotificationField(notice, "slug", PLAIN_SLUG);
     return slug ? PATHS.BLOG_DETAIL(slug) : PATHS.ADMIN_BLOG_POSTS;
   }
-  if (type === "BLOG_REJECTED" || type === "BLOG_UNPUBLISHED" || type === "BLOG_RESTORED") {
+  if (type === "BLOG_REJECTED" || type === "BLOG_CHANGES_REQUESTED" || type === "BLOG_UNPUBLISHED" || type === "BLOG_RESTORED") {
     const slug = plainNotificationField(notice, "slug", PLAIN_SLUG);
     if (type === "BLOG_RESTORED" && slug) return PATHS.BLOG_DETAIL(slug);
     const postId = plainNotificationField(notice, "postId");
@@ -177,11 +177,13 @@ export function notificationTarget(notice: Notice, role: NotificationRole): stri
     resolved = role === "organizer"
       ? (postId ? buildPath(PATHS.ORGANIZER_POST_EDIT(postId), { revisionId }) : PATHS.ORGANIZER_POSTS)
       : null;
+  } else if (type === "BLOG_APPROVED" && role === "organizer" && postId && revisionId) {
+    resolved = buildPath(PATHS.ORGANIZER_POST_EDIT(postId), { revisionId });
   } else if (type === "BLOG_APPROVED" || type === "BLOG_PUBLISHED") {
     resolved = postSlug
       ? PATHS.BLOG_DETAIL(postSlug)
       : (role === "organizer" ? PATHS.ORGANIZER_POSTS : null);
-  } else if (type === "BLOG_REJECTED" || type === "BLOG_UNPUBLISHED") {
+  } else if (type === "BLOG_REJECTED" || type === "BLOG_CHANGES_REQUESTED" || type === "BLOG_UNPUBLISHED") {
     resolved = role === "organizer"
       ? (postId ? buildPath(PATHS.ORGANIZER_POST_EDIT(postId), { revisionId }) : PATHS.ORGANIZER_POSTS)
       : null;
