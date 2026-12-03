@@ -24,6 +24,7 @@ export type PayoutReasonCode =
   | "RECONCILIATION_REQUIRED"
   | "NO_SETTLED_REVENUE"
   | "PAYOUT_ACCOUNT_MISSING"
+  | "ORGANIZER_SUSPENDED"
   | "PAYOUT_ACCOUNT_UNVERIFIED"
   | "FINANCIAL_PERMISSION_REQUIRED"
   | "FUNDS_ON_HOLD"
@@ -38,6 +39,7 @@ export interface PayoutResponse {
   id: string;
   eventId: string;
   eventName?: string;
+  organizerName?: string;
   requestType?: PayoutType;
   organizerUserId: string;
   grossAmount: number;

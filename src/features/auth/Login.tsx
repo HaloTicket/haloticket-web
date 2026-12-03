@@ -17,13 +17,16 @@ export interface LoginCredentials {
 interface LoginProps {
   onSubmit: (credentials: LoginCredentials, onSuccess?: () => void) => Promise<void>;
   onGoogleLogin: () => Promise<void>;
+  onAdminLogin?: () => Promise<void>;
 }
 
 /** Trang đăng nhập bằng email và mật khẩu hoặc Google; hiện cảnh báo khi phiên hết hạn (tham số {@code session_expired=true}). */
-export default function Login({ onSubmit, onGoogleLogin }: LoginProps) {
-  const { t } = useTranslation();
+export default function Login({ onSubmit, onGoogleLogin, onAdminLogin }: LoginProps) {
+  const { t, i18n } = useTranslation();
   const [searchParams] = useSearchParams();
   const isSessionExpired = searchParams.get("session_expired") === "true";
+  const adminLogin = searchParams.get("admin") === "true";
+  const isEnglish = i18n.resolvedLanguage === "en";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<LocalizedError>();
@@ -128,6 +131,15 @@ export default function Login({ onSubmit, onGoogleLogin }: LoginProps) {
         </div>
 
         <GoogleAuthButton onClick={onGoogleLogin} />
+        {adminLogin && onAdminLogin && <button className="auth-google-button" type="button"
+          disabled={isSubmitting} onClick={() => {
+            setError(undefined);
+            setIsSubmitting(true);
+            void onAdminLogin().catch((err) => {
+              setError(getAuthErrorMessage(err, t("Không thể đăng nhập. Vui lòng thử lại.")));
+              setIsSubmitting(false);
+            });
+          }}>{isEnglish ? "Sign in with Keycloak (supports OTP)" : "Đăng nhập qua Keycloak (hỗ trợ OTP)"}</button>}
 
         <div className="auth-switch">
           {translate("Chưa có tài khoản?")}{" "}

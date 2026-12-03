@@ -1,0 +1,66 @@
+.blog-management-table-scroll.venue-table-scroll {
+  scrollbar-width: thin;
+}
+
+.venue-table {
+  --blog-table-cell-padding-inline: 0.4rem;
+  --blog-resize-header-padding: 1.25rem;
+  --venue-index-width: 3.15rem;
+  --venue-capacity-width: 5.95rem;
+  --venue-events-width: 6.55rem;
+  --venue-format-width: 6.2rem;
+  --venue-type-width: 8.15rem;
+  --venue-verification-width: 6.75rem;
+  --venue-action-gap: 0.25rem;
+  --venue-action-width: 11rem;
+
+  /* Chỉ bật cuộn ngang ở màn hình hẹp; desktop mặc định hiển thị đủ toàn bộ cột. */
+  min-inline-size: 58rem;
+  table-layout: fixed;
+}
+
+.venue-table.blog-management-table-resizable {
+  min-inline-size: 0;
+}
+
+.venue-table col.venue-col-index { inline-size: var(--venue-index-width); }
+.venue-table col.venue-col-capacity { inline-size: var(--venue-capacity-width); }
+.venue-table col.venue-col-events { inline-size: var(--venue-events-width); }
+.venue-table col.venue-col-format { inline-size: var(--venue-format-width); }
+.venue-table col.venue-col-type { inline-size: var(--venue-type-width); }
+.venue-table col.venue-col-verified { inline-size: var(--venue-verification-width); }
+.venue-table col.venue-col-actions { inline-size: var(--venue-action-width); }
+
+.venue-table th.venue-col-index { text-align: center; }
+.venue-table th.venue-col-actions {
+  min-inline-size: var(--venue-action-width);
+  text-align: end;
+}
+
+.venue-table :is(th, td):is(.venue-col-capacity, .venue-col-events) {
+  text-align: end;
+}
+
+.venue-table th:is([aria-sort="ascending"], [aria-sort="descending"]) > button {
+  color: var(--color-brand-primary);
+}
+
+.venue-table th[aria-sort] > button:focus-visible {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: 2px;
+}
+
+.venue-row-actions {
+  gap: var(--venue-action-gap);
+}
+
+.venue-row-actions .blog-management-icon {
+  min-width: 1.75rem;
+  min-height: 1.85rem;
+}
+
+@container (max-width: 34rem) {
+  .venue-management-workspace .blog-filter-fields > :is(.blog-filter-search, .blog-filter-select) {
+    flex-basis: 100%;
+  }
+}

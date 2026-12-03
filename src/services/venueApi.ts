@@ -3,8 +3,8 @@ import type { VenueApiData } from "@/types";
 
 export const venueApi = {
   /** Màn hình admin cần phân biệt cơ sở dữ liệu rỗng với yêu cầu bị lỗi, nên hàm này ném lỗi khi phản hồi không hợp lệ. */
-  getAdminVenues: async (): Promise<VenueApiData[]> => {
-    const response: unknown = await axiosClient.get("/events/venues");
+  getAdminVenues: async (signal?: AbortSignal): Promise<VenueApiData[]> => {
+    const response: unknown = await axiosClient.get("/events/venues/admin", ...(signal ? [{ signal }] : []));
     if (!Array.isArray(response)) throw new Error("Invalid venue response");
     return response as VenueApiData[];
   },

@@ -1,0 +1,36 @@
+.admin-finance-table {
+  --finance-cell-insets: calc(2 * var(--blog-table-cell-padding-inline));
+  --finance-action-width: calc(3.75rem + var(--finance-cell-insets));
+  min-inline-size: 49rem;
+  table-layout: fixed;
+}
+
+.admin-finance-table.blog-management-table-resizable {
+  min-inline-size: 0;
+}
+
+.admin-finance-table col.finance-col-index { inline-size: 3.75rem; }
+.admin-finance-table col.finance-col-id { inline-size: 15%; }
+.admin-finance-table col.finance-col-amount { inline-size: 13%; }
+.admin-finance-table col.finance-col-created { inline-size: 17%; }
+.admin-finance-table col.finance-col-status { inline-size: 18%; }
+.admin-finance-table col.finance-col-action { inline-size: var(--finance-action-width); }
+
+.admin-finance-table th.finance-col-index,
+.admin-finance-table th.finance-col-action { text-align: center; }
+.admin-finance-table th.finance-col-amount { text-align: end; }
+.admin-finance-table th.finance-col-action { min-inline-size: var(--finance-action-width); }
+.admin-finance-table th:is([aria-sort="ascending"], [aria-sort="descending"]) > button {
+  color: var(--color-brand-primary);
+}
+
+.finance-status-orange {
+  color: var(--color-orange-800);
+  background-color: var(--color-orange-50);
+  border-color: color-mix(in srgb, var(--color-orange-500) 30%, transparent);
+}
+
+.dark .finance-status-orange {
+  color: var(--color-orange-300);
+  background-color: color-mix(in srgb, var(--color-orange-500) 14%, transparent);
+}

@@ -10,6 +10,7 @@ export interface UserProfile {
   status?: "ACTIVE" | "INACTIVE" | "BANNED";
   roles?: string[];
   createdAt?: string;
+  lastLoginAt?: string;
 }
 
 /** Dữ liệu cập nhật hồ sơ cá nhân. */
@@ -32,6 +33,8 @@ export interface JwtPayload {
   };
   resource_access?: Record<string, { roles?: string[] }>;
 }
+
+export type AdminAccountStatus = "ACTIVE" | "INACTIVE" | "BANNED";
 
 /** Một dòng trong danh sách người dùng của admin. */
 export interface AdminUserListItem {

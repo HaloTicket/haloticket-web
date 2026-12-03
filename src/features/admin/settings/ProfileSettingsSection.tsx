@@ -1,334 +1,163 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { LuCamera, LuCheck, LuInfo, LuShieldCheck, LuUser } from "react-icons/lu";
-import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Camera, Copy, Layers, Pencil, ShieldCheck, UserRound } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
+import { PATHS } from '@/routes/paths';
+import { parseJwt, userApi } from '@/services/userApi';
+import { mediaApi } from '@/services/mediaApi';
+import { adminSettingsApi } from '@/services/adminSettingsApi';
+import { getKeycloakSession } from '@/services/keycloakSession';
+import { sanitizeImageUrl } from '@/utils/blogRichText';
+import type { UserProfile, UserProfileUpdateRequest } from '@/types';
+import type { EkycStatusResponse } from '@/types/ekyc';
+import { SettingsCard } from './settingsShared';
+import { dateText, identityText, primary, secondary } from './settingsPresentation';
 
-import { userApi } from "@/services/userApi";
-import { mediaApi } from "@/services/mediaApi";
-import { ekycApi } from "@/services/ekycApi";
-import type { EkycStatusResponse } from "@/types/ekyc";
-import type { UserProfile, UserProfileUpdateRequest } from "@/types";
-import { CustomSelect } from "@/components/common/CustomSelect";
-
-/** Props của mục hồ sơ: hồ sơ hiện tại và cờ che email cá nhân. */
-interface ProfileSettingsSectionProps {
-  profile: UserProfile | null;
-  hideEmail: boolean;
+function toForm(profile: UserProfile) {
+  const parts = profile.fullName?.trim().split(/\s+/) ?? [];
+  const gender: NonNullable<UserProfileUpdateRequest['gender']> | '' = profile.gender ?? '';
+  return { familyName: parts.slice(0, -1).join(' '), givenName: parts.at(-1) ?? '',
+    phone: profile.phoneNumber ?? '', gender, avatarUrl: profile.avatarUrl ?? '' };
 }
 
-const fieldClass = "w-full min-h-9 px-3.5 bg-slate-50 dark:bg-[#1E1E20] focus:bg-white dark:focus:bg-[#171719] rounded-md border app-border focus:border-blue-500 text-[11px] sm:text-xs app-text-main outline-none transition-all";
-/** Tách họ tên thành họ (các từ đầu) và tên (từ cuối cùng). */
-const splitName = (value: string) => {
-  const parts = value.trim().split(/\s+/).filter(Boolean);
-  return { familyName: parts.slice(0, -1).join(" "), givenName: parts.at(-1) || "" };
-};
-
-/** Mục "Hồ sơ" của cài đặt quản trị: sửa họ tên, giới tính, số điện thoại, ảnh đại diện và hiển thị trạng thái xác minh danh tính. */
-export default function ProfileSettingsSection({ profile, hideEmail }: ProfileSettingsSectionProps) {
-  const { i18n } = useTranslation();
-  const en = i18n.resolvedLanguage === "en";
-  /** Chọn chuỗi tiếng Việt hoặc tiếng Anh theo ngôn ngữ đang dùng. */
-  const copy = (vi: string, english: string) => en ? english : vi;
-  const [current, setCurrent] = useState<UserProfile | null>(profile);
-  const [verified, setVerified] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const avatarInput = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [form, setForm] = useState<UserProfileUpdateRequest>({ fullName: "", phoneNumber: "", gender: "OTHER", avatarUrl: "" });
-  const [nameParts, setNameParts] = useState({ familyName: "", givenName: "" });
-  const [identity, setIdentity] = useState<EkycStatusResponse | null>(null);
-
+export default function ProfileSettingsSection({ lang }: { lang: 'vi' | 'en' }) {
+  const t = (vi: string, en: string) => lang === 'en' ? en : vi;
+  const [profile, setProfile] = useState<UserProfile>();
+  const [form, setForm] = useState<ReturnType<typeof toForm>>();
+  const [identity, setIdentity] = useState<EkycStatusResponse>();
+  const [loadError, setLoadError] = useState(false);
+  const [identityError, setIdentityError] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [busy, setBusy] = useState<'save' | 'avatar'>();
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const { hash } = useLocation();
+  const avatar = useRef<HTMLInputElement>(null);
+  const givenName = useRef<HTMLInputElement>(null);
+  const identityDetails = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (editing) givenName.current?.focus();
+  }, [editing]);
+  useEffect(() => {
+    if (hash === '#dinh-danh') identityDetails.current?.scrollIntoView?.({ block: 'start' });
+  }, [hash, profile]);
   useEffect(() => {
     let active = true;
-    userApi.syncCurrentUser().then((value) => {
-      if (!active) return;
-      setCurrent(value);
-      setForm({ fullName: value.fullName || "", phoneNumber: value.phoneNumber || "", gender: value.gender || "OTHER", avatarUrl: value.avatarUrl || "" });
-      setNameParts(splitName(value.fullName || ""));
-      setVerified(true);
-      setError("");
-    }).catch(() => {
-      if (active) setError(en ? "Could not load your profile from the server. Please try again later." : "Không thể tải hồ sơ từ máy chủ. Vui lòng thử lại sau.");
-    }).finally(() => { if (active) setLoading(false); });
+    userApi.getProfile().then(value => { if (active) { setProfile(value); setForm(toForm(value)); setLoadError(false); } })
+      .catch(() => { if (active) setLoadError(true); });
+    adminSettingsApi.identity().then(value => { if (active) { setIdentity(value); setIdentityError(false); } })
+      .catch(() => { if (active) setIdentityError(true); });
     return () => { active = false; };
-  }, [en]);
+  }, [attempt]);
 
-  useEffect(() => {
-    let active = true;
-    ekycApi.getStatus().then((value) => { if (active) setIdentity(value); }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+  if (!profile || !form) return <SettingsCard title={t('Hồ sơ tài khoản', 'Account profile')} icon={<UserRound />}>
+    <p role={loadError ? 'alert' : 'status'}>{loadError ? t('Không thể tải hồ sơ.', 'Could not load your profile.') : t('Đang tải hồ sơ…', 'Loading profile…')}</p>
+    {loadError && <button type="button" className={secondary} onClick={() => retry(attempt + 1)}>{t('Thử lại', 'Retry')}</button>}
+  </SettingsCard>;
+  const current = toForm(profile);
+  const fullName = [form.familyName.trim(), form.givenName.trim()].filter(Boolean).join(' ');
+  const dirty = form.familyName.trim() !== current.familyName || form.givenName.trim() !== current.givenName
+    || form.gender !== current.gender || form.avatarUrl !== current.avatarUrl;
+  const valid = !!form.givenName.trim() && fullName.length <= 120;
+  const verified = identity?.status === 'APPROVED';
+  const token = getKeycloakSession().getCurrentToken();
+  const username = token ? (parseJwt(token) as { preferred_username?: string } | null)?.preferred_username : undefined;
+  const roles = (profile.roles ?? []).map(role => /^(ROLE_)?ADMIN$/i.test(role) ? t('Quản trị viên', 'Administrator') : role).join(', ');
+  const states = { ACTIVE: t('Đang hoạt động', 'Active'), BANNED: t('Đình chỉ', 'Suspended'), INACTIVE: t('Ngừng hoạt động', 'Inactive') };
+  const status = states[profile.status as keyof typeof states] ?? '—';
 
-  /** Kiểm tra họ tên rồi gửi cập nhật hồ sơ lên máy chủ; chỉ chạy khi hồ sơ đã đồng bộ và không có tác vụ đang chạy. */
-  async function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent) {
     event.preventDefault();
-    if (!verified || saving || uploading) return;
-    setMessage("");
-    setError("");
-    const payload = { ...form, fullName: [nameParts.familyName.trim(), nameParts.givenName.trim()].filter(Boolean).join(" "), phoneNumber: form.phoneNumber?.trim() || "", avatarUrl: form.avatarUrl?.trim() || "" };
-    if (!payload.fullName) {
-      setError(copy("Vui lòng nhập họ tên.", "Please enter your name."));
-      return;
-    }
-    setSaving(true);
+    if (!profile || !form || !editing || !valid || !dirty || busy) return;
+    const payload: UserProfileUpdateRequest = { fullName, phoneNumber: profile.phoneNumber,
+      gender: form.gender || undefined, avatarUrl: form.avatarUrl };
+    setBusy('save'); setError('');
     try {
       const updated = await userApi.updateProfile(payload);
-      setCurrent(updated);
-      setForm({ fullName: updated.fullName || "", phoneNumber: updated.phoneNumber || "", gender: updated.gender || "OTHER", avatarUrl: updated.avatarUrl || "" });
-      setNameParts(splitName(updated.fullName || ""));
-      setMessage(copy("Đã lưu thông tin hồ sơ.", "Profile saved."));
-      toast.success(copy("Đã lưu thông tin hồ sơ.", "Profile saved."));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : copy("Không thể lưu hồ sơ.", "Could not save profile."));
-    } finally {
-      setSaving(false);
-    }
+      setProfile(updated); setForm(toForm(updated)); setEditing(false);
+      toast.success(t('Đã lưu hồ sơ.', 'Profile saved.'));
+    } catch { setError(t('Không thể lưu hồ sơ. Vui lòng thử lại.', 'Could not save your profile. Please try again.')); }
+    finally { setBusy(undefined); }
   }
 
-  /** Kiểm tra loại tệp (JPG, PNG, WebP) và dung lượng (tối đa 5 MB), tải ảnh lên thư mục {@code avatars} và gán URL vào biểu mẫu; chưa lưu hồ sơ. */
-  async function uploadAvatar(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || !verified || uploading) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      setError(copy("Vui lòng chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB.", "Choose a JPG, PNG or WebP image up to 5 MB."));
-      return;
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file || busy) return;
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError(t('Chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB.', 'Choose a JPG, PNG or WebP image up to 5 MB.')); return;
     }
-    setError("");
-    setMessage("");
-    setUploading(true);
+    setBusy('avatar'); setError('');
     try {
-      const result = await mediaApi.uploadImage(file, "avatars");
-      if (!result?.imageUrl) throw new Error(copy("Không thể tải ảnh lên.", "Could not upload image."));
-      setForm((previous) => ({ ...previous, avatarUrl: result.imageUrl }));
-      setMessage(copy("Ảnh đã tải lên. Chọn Lưu thay đổi để đặt làm ảnh đại diện.", "Image uploaded. Select Save changes to set it as your avatar."));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : copy("Không thể tải ảnh lên.", "Could not upload image."));
-    } finally {
-      setUploading(false);
-    }
+      const value = await mediaApi.uploadImage(file, 'avatars');
+      if (!value?.imageUrl) throw new Error('Invalid upload response');
+      setForm(previous => previous && ({ ...previous, avatarUrl: value.imageUrl }));
+      setEditing(true);
+      toast.info(t('Ảnh đã tải lên. Chọn Lưu thay đổi để áp dụng.', 'Image uploaded. Use Save changes to apply it.'));
+    } catch { setError(t('Không thể tải ảnh đại diện.', 'Could not upload your avatar.')); }
+    finally { setBusy(undefined); }
   }
-
-  const name = current?.fullName || copy("Tài khoản quản trị", "Admin account");
-  const email = hideEmail ? "••••••" : current?.email || "—";
-  const isVerified = identity?.status === "APPROVED";
-  const labelAdmin = copy("QUẢN TRỊ VIÊN", "ADMINISTRATOR");
-
-  return (
-    <div className="space-y-6 text-sm">
-      {/* 1. Profile Header Card */}
-      <div className="app-bg-card rounded-lg border app-border p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4 shadow-xs">
-        <div className="relative group">
-          <input
-            ref={avatarInput}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(event) => void uploadAvatar(event)}
-            className="sr-only"
-            aria-label={copy("Chọn ảnh đại diện", "Choose avatar image")}
-          />
-          <div className="relative h-18 w-18 sm:h-20 sm:w-20 rounded-full border border-border bg-[color-mix(in_srgb,var(--color-brand-primary)_12%,var(--bg-card))] flex items-center justify-center overflow-hidden text-2xl font-bold text-[var(--color-brand-primary)]">
-            {form.avatarUrl ? (
-              <img src={form.avatarUrl} alt="" className="h-full w-full object-cover" />
-            ) : (
-              name[0]?.toUpperCase() || <LuUser />
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => avatarInput.current?.click()}
-            disabled={!verified || uploading || saving}
-            aria-label={copy("Thay ảnh đại diện", "Change avatar")}
-            className="absolute bottom-0 right-0 p-1.5 rounded-full app-bg-card border app-border app-text-main hover:text-blue-500 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <LuCamera className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="flex-1 text-center sm:text-left space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-            <h3 className="font-bold text-[15px] app-text-main">{name}</h3>
-            <span className="text-[10px] font-bold uppercase tracking-wide text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full">
-              {labelAdmin}
-            </span>
-          </div>
-          <p className="text-[11px] app-text-muted">{email}</p>
-          {uploading && (
-            <p role="status" className="text-xs text-muted-foreground">
-              {copy("Đang tải ảnh…", "Uploading…")}
-            </p>
-          )}
-          {isVerified && (
-            <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200">
-              <LuShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>{copy("Tài khoản này đã xác minh danh tính", "This account is identity verified")}</span>
-            </div>
-          )}
-        </div>
+  const image = sanitizeImageUrl(form.avatarUrl);
+  const accountDetails = [[t('Mã tài khoản','Account ID'), profile.id], ...(username ? [[t('Tên đăng nhập','Username'), username]] : []),
+    [t('Vai trò','Roles'), roles], [t('Trạng thái','Status'), status], [t('Ngày tạo','Created'), dateText(profile.createdAt, lang)],
+    ...(profile.lastLoginAt ? [[t('Đăng nhập gần nhất','Last sign-in'), dateText(profile.lastLoginAt, lang, true)]] : [])];
+  return <div className="settings-stack">
+    <section className="settings-card settings-account-summary app-bg-card" aria-label={t('Hồ sơ tài khoản', 'Account profile')}>
+      <div className="settings-avatar">{image ? <img src={image} alt="" /> : (profile.fullName?.[0] ?? 'A').toUpperCase()}</div>
+      <div>
+        <h2>{profile.fullName || t('Tài khoản quản trị','Admin account')}</h2>
+        <p>{profile.email}</p>
+        <div className="settings-summary-badges"><span className="settings-badge">{roles}</span><span className="settings-badge">{status}</span>
+          <span className="settings-badge" data-verified={verified}>{identityText(identity?.status, t)}</span></div>
       </div>
-
-      {/* 2. Form Card */}
-      <form onSubmit={save} className="app-bg-card rounded-lg border app-border p-4 sm:p-5 space-y-4 shadow-xs">
-        <div>
-          <h3 className="text-[13px] font-bold app-text-main">{copy("Thông tin cá nhân", "Personal information")}</h3>
-          <p className="text-[11px] app-text-muted">
-            {copy(
-              "Các trường có thể chỉnh sửa được lưu vào tài khoản HaloTicket.",
-              "Editable fields are saved to your HaloTicket account."
-            )}
-          </p>
-        </div>
-        <div className="grid gap-3.5 sm:grid-cols-2">
-          <label className="grid gap-1.5 font-medium app-text-main text-[11px] sm:text-xs">
-            {copy("Tên", "Given name")}
-            <input
-              className={fieldClass}
-              value={nameParts.givenName}
-              onChange={(e) => setNameParts({ ...nameParts, givenName: e.target.value })}
-              maxLength={120}
-              disabled={!verified || saving}
-              required
-            />
-          </label>
-          <label className="grid gap-1.5 font-medium app-text-main text-[11px] sm:text-xs">
-            {copy("Họ và tên đệm", "Family and middle name")}
-            <input
-              className={fieldClass}
-              value={nameParts.familyName}
-              onChange={(e) => setNameParts({ ...nameParts, familyName: e.target.value })}
-              maxLength={120}
-              disabled={!verified || saving}
-            />
-          </label>
-          <label className="grid gap-1.5 font-medium app-text-main text-[11px] sm:text-xs">
-            {copy("Tên đăng nhập", "Username")}
-            <input
-              className={fieldClass}
-              value=""
-              placeholder={copy("Không được API cung cấp", "Not provided by API")}
-              readOnly
-            />
-          </label>
-          <label className="grid gap-1.5 font-medium app-text-main text-[11px] sm:text-xs">
-            {copy("Số điện thoại", "Phone number")}
-            <input
-              className={fieldClass}
-              type="tel"
-              value={form.phoneNumber || ""}
-              onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
-              maxLength={30}
-              disabled={!verified || saving}
-            />
-          </label>
-          <label className="grid gap-1.5 font-medium app-text-main text-[11px] sm:text-xs">
-            Email
-            <input className={fieldClass} value={email} readOnly />
-          </label>
-          <label className="grid gap-1.5 font-medium app-text-main text-[11px] sm:text-xs">
-            {copy("Ngày sinh", "Birth date")}
-            <input
-              className={fieldClass}
-              value={identity?.birthDate || ""}
-              placeholder={copy("Chưa xác minh", "Not verified")}
-              readOnly
-            />
-          </label>
-          <div className="grid gap-1.5 font-medium app-text-main text-[11px] sm:text-xs">
-            {copy("Giới tính", "Gender")}
-            <div className="h-9">
-              <CustomSelect
-                value={form.gender || "OTHER"}
-                onChange={(value) =>
-                  setForm({ ...form, gender: value as UserProfileUpdateRequest["gender"] })
-                }
-                disabled={!verified || saving}
-                options={[
-                  { value: "OTHER", label: copy("Khác / chưa chọn", "Other / unspecified") },
-                  { value: "MALE", label: copy("Nam", "Male") },
-                  { value: "FEMALE", label: copy("Nữ", "Female") }
-                ]}
-              />
-            </div>
-          </div>
-          <label className="grid gap-1.5 font-medium app-text-main text-[11px] sm:text-xs">
-            {copy("Số CCCD", "Identity document number")}
-            <input
-              className={fieldClass}
-              value={identity?.documentNumber || ""}
-              placeholder={copy("Chưa xác minh", "Not verified")}
-              readOnly
-            />
-          </label>
-        </div>
-
-        {error && <p role="alert" className="admin-settings-error">{error}</p>}
-        {message && (
-          <p role="status" className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
-            <LuCheck className="w-4 h-4" />
-            {message}
-          </p>
-        )}
-
-        <div className="flex justify-end pt-1">
-          <button
-            type="submit"
-            disabled={!verified || saving || loading || uploading}
-            className="inline-flex items-center gap-2 px-6 py-2 min-h-9 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-50"
-          >
-            <LuCheck className="w-4 h-4" />
-            <span>{saving ? copy("Đang lưu…", "Saving…") : copy("Cập nhật thông tin", "Update information")}</span>
-          </button>
-        </div>
-      </form>
-
-      {/* 3. System Info Card */}
-      <div className="app-bg-card rounded-lg border app-border p-4 sm:p-5 shadow-xs">
-        <h3 className="font-bold app-text-main">{copy("Thông tin hệ thống", "System information")}</h3>
-        <p className="mb-3 text-xs app-text-muted">
-          {copy("Những thông tin này do hệ thống danh tính quản lý.", "These details are managed by the identity system.")}
-        </p>
-        <dl className="grid gap-3 sm:grid-cols-2">
-          {[
-            [copy("Tên đăng nhập", "Username"), "—"],
-            ["Email", email],
-            [copy("Mã tài khoản", "Account ID"), current?.id || "—"],
-            [copy("Trạng thái", "Status"), current?.status || "—"],
-            [copy("Vai trò", "Roles"), current?.roles?.join(", ") || "—"],
-            [
-              copy("Ngày tạo", "Created"),
-              current?.createdAt
-                ? new Date(current.createdAt).toLocaleDateString(en ? "en-US" : "vi-VN")
-                : "—",
-            ],
-          ].map(([fieldLabel, value]) => (
-            <div key={fieldLabel} className="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-3">
-              <dt className="text-xs text-muted-foreground">{fieldLabel}</dt>
-              <dd className="mt-1 break-all font-semibold text-foreground">{value}</dd>
-            </div>
-          ))}
-        </dl>
+      <input ref={avatar} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={event => void upload(event)} />
+      <div className="settings-actions">
+        <button className={secondary} type="button" onClick={() => avatar.current?.click()} disabled={!!busy}>
+          <Camera size={16} />{busy === 'avatar' ? t('Đang tải ảnh…','Uploading…') : t('Đổi ảnh đại diện','Change avatar')}
+        </button>
+        <button className={secondary} type="button" onClick={() => { setEditing(true); givenName.current?.focus(); }} disabled={!!busy}>
+          <Pencil size={16} />{t('Chỉnh sửa hồ sơ','Edit profile')}
+        </button>
       </div>
-
-      {/* 4. Address Card */}
-      <div className="app-bg-card rounded-lg border app-border p-4 sm:p-5 shadow-xs">
-        <h3 className="font-bold app-text-main">{copy("Địa chỉ", "Address")}</h3>
-        <p className="mb-3 text-xs app-text-muted">
-          {copy("Địa chỉ được trích xuất từ giấy tờ eKYC đã xác minh.", "Address is extracted from your verified eKYC document.")}
-        </p>
-        <div className="rounded-lg border app-border bg-slate-50 dark:bg-[#1E1E20] p-3 font-medium app-text-main text-xs sm:text-sm">
-          {identity?.address || copy("Chưa có địa chỉ xác minh", "No verified address available")}
-        </div>
-        <p className="mt-3 flex items-start gap-2 text-xs app-text-muted">
-          <LuInfo className="w-3.5 h-3.5 mt-0.5 shrink-0 app-text-muted" />
-          {copy(
-            "HaloTicket chưa hỗ trợ chỉnh sửa địa chỉ trong hồ sơ.",
-            "HaloTicket does not yet support editing profile addresses."
-          )}
-        </p>
+    </section>
+    <div className="settings-two-columns">
+      <SettingsCard title={t('Thông tin cá nhân','Personal information')} icon={<UserRound />}>
+        <form onSubmit={save} className="settings-stack">
+          <div className="settings-fields">
+            <label>{t('Họ và tên đệm','Family and middle name')}<input maxLength={120} value={form.familyName} readOnly={!editing || !!busy} onChange={event => setForm({ ...form, familyName: event.target.value })} /></label>
+            <label>{t('Tên','Given name')}<input ref={givenName} maxLength={120} value={form.givenName} readOnly={!editing || !!busy} required onChange={event => setForm({ ...form, givenName: event.target.value })} /></label>
+            <label>Email<input type="email" value={profile.email} readOnly /></label>
+            <label>{t('Số điện thoại','Phone number')}<input type="tel" value={form.phone} readOnly /></label>
+            <label>{t('Giới tính','Gender')}<select value={form.gender} disabled={!editing || !!busy} onChange={event => setForm({ ...form, gender: event.target.value as typeof form.gender })}>
+              <option value="">{t('Chưa cung cấp','Unspecified')}</option><option value="OTHER">{t('Khác','Other')}</option><option value="MALE">{t('Nam','Male')}</option><option value="FEMALE">{t('Nữ','Female')}</option>
+            </select></label>
+          </div>
+          {error && <p className="settings-error" role="alert">{error}</p>}
+          <div className="settings-actions"><button type="button" className={secondary} disabled={!editing || !!busy} onClick={() => { setForm(current); setError(''); setEditing(false); }}>{t('Hủy thay đổi','Discard changes')}</button>
+            <button className={primary} disabled={!editing || !dirty || !valid || !!busy}>{busy === 'save' ? t('Đang lưu…','Saving…') : t('Lưu thay đổi','Save changes')}</button></div>
+        </form>
+      </SettingsCard>
+      <div className="min-w-0" ref={identityDetails} id="dinh-danh">
+      <SettingsCard title={t('Thông tin định danh (eKYC)','Verified identity (eKYC)')} description={t('Thông tin đồng bộ từ xác minh và chỉ được đọc.','Information comes from verification and is read-only.')} icon={<ShieldCheck />}>
+        <span className="settings-badge" data-verified={verified}>{identityText(identity?.status, t)}</span>
+        {verified && <dl className="settings-details">
+          <div><dt>{t('Họ và tên theo CCCD','Legal name')}</dt><dd>{identity.legalName || '—'}</dd></div>
+          <div><dt>{t('Số CCCD','Document number')}</dt><dd>{identity.documentNumber || '—'}</dd></div>
+          <div><dt>{t('Ngày sinh','Date of birth')}</dt><dd>{identity.birthDate || '—'}</dd></div>
+          <div><dt>{t('Địa chỉ theo giấy tờ','Document address')}</dt><dd>{identity.address || '—'}</dd></div>
+          <div><dt>{t('Thời gian xác minh','Verified at')}</dt><dd>{dateText(identity.verifiedAt, lang, true)}</dd></div>
+        </dl>}
+        {identityError && <p role="alert" className="settings-error">{t('Không thể tải trạng thái eKYC.','Could not load verification status.')}</p>}
+        {identityError ? <button type="button" className={secondary} onClick={() => retry(attempt + 1)}>{t('Thử lại','Retry')}</button> : identity && !verified &&
+          <Link className={secondary} to={PATHS.ADMIN_SETTINGS_SECTION('account-security')}>{t('Xác minh danh tính','Verify identity')}</Link>}
+      </SettingsCard>
       </div>
     </div>
-  );
+    <SettingsCard title={t('Thông tin hệ thống','System information')} icon={<Layers />}>
+      <dl className="settings-account-details">{accountDetails.map(([label, value], index) => <div key={label}><dt>{label}</dt><dd>
+        <span>{value || '—'}</span>{index === 0 && value && <button type="button" aria-label={t('Sao chép mã tài khoản','Copy account ID')}
+          onClick={() => void navigator.clipboard.writeText(value).then(() => toast.success(t('Đã sao chép mã tài khoản','Account ID copied'))).catch(() => toast.error(t('Không thể sao chép','Could not copy')))}><Copy size={15} /></button>}
+      </dd></div>)}</dl>
+    </SettingsCard>
+  </div>;
 }

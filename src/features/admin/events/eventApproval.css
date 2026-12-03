@@ -1,0 +1,43 @@
+.event-approval-workspace .blog-filter-dates > div {
+  flex: 0 1 16rem;
+  min-width: min(100%, 15rem);
+}
+
+.event-approval-workspace .blog-filter-dates .blog-filter-select {
+  width: 100%;
+}
+
+@media (max-width: 639px) {
+  .event-approval-workspace .blog-filter-search {
+    flex: 1 0 100%;
+  }
+
+  .event-approval-workspace .blog-filter-dates > div {
+    flex: 1 0 100%;
+  }
+}
+
+.event-approval-workspace .blog-management-table-scroll {
+  scrollbar-width: thin;
+}
+
+.event-approval-table {
+  table-layout: fixed;
+  min-inline-size: 69rem;
+}
+
+.event-approval-table.blog-management-table-resizable {
+  min-inline-size: 0;
+}
+
+.event-approval-table .event-approval-col-index { width: 3.25rem; }
+.event-approval-table .event-approval-col-category { width: 10rem; }
+.event-approval-table .event-approval-col-schedule { width: 11.5rem; }
+.event-approval-table .event-approval-col-price { width: 7rem; }
+.event-approval-table .event-approval-col-risk { width: 7.75rem; }
+.event-approval-table .event-approval-col-status { width: 10rem; }
+.event-approval-table .event-approval-col-action { width: 8.5rem; }
+
+.event-approval-table thead th:last-child {
+  min-inline-size: 8.5rem;
+}

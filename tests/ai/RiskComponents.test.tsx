@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import "@/i18n";
+import { BlogRiskCell } from "@/features/admin/blog/BlogRiskControls";
 import { RiskBadge } from "@/features/admin/components/RiskBadge";
 import { RiskReasonsPanel } from "@/features/admin/components/RiskReasonsPanel";
 import { evidenceQuotes, highlightEvidence } from "@/utils/riskHighlight";
@@ -39,6 +40,24 @@ describe("RiskBadge", () => {
     expect(screen.getByTestId("risk-ai-chip")).toBeTruthy();
     rerender(<RiskBadge assessment={{ risk_level: "HIGH", risk_score: 70, complete: true, coverage: coverage("ran") }} />);
     expect(screen.queryByTestId("risk-ai-chip")).toBeNull();
+  });
+
+  it("does not display previous scores for an unscored, running or failed Blog revision", () => {
+    const score = { revisionId: "r1", risk_level: "LOW", risk_score: 0, complete: false } as const;
+    const { rerender } = render(<BlogRiskCell risk={{ ...score, status: "UNSCORED" }} />);
+    expect(screen.getByText("Chưa chấm")).toBeTruthy();
+    expect(screen.queryByText("0")).toBeNull();
+    rerender(<BlogRiskCell risk={{ ...score, status: "RUNNING" }} />);
+    expect(screen.getByText("Đang chấm")).toBeTruthy();
+    expect(screen.queryByText("0")).toBeNull();
+    rerender(<BlogRiskCell risk={{ ...score, status: "FAILED" }} />);
+    expect(screen.getByText("Chấm thất bại")).toBeTruthy();
+    expect(screen.queryByText("0")).toBeNull();
+    rerender(<BlogRiskCell risk={{ ...score, status: "COMPLETE" }} />);
+    expect(screen.getByText("0")).toBeTruthy();
+    expect(screen.getByText("Chưa đủ lớp")).toBeTruthy();
+    rerender(<BlogRiskCell risk={{ ...score, status: "COMPLETE", risk_score: null }} />);
+    expect(screen.getByText("Chưa chấm")).toBeTruthy();
   });
 
   it("shows 'Chưa chấm' without an assessment", () => {

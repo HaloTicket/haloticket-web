@@ -59,7 +59,7 @@ function getShowtimeSaleState(showtime: ScheduleShowtime, event: EventDetailData
   const saleEnd = parseSaleTimestamp(showtime.saleEndTime) ?? parseSaleTimestamp(event.ticketSaleEndDate);
   const isUpcoming = saleStart !== null && nowMs < saleStart;
   const isEnded = saleEnd !== null && nowMs > saleEnd;
-  return { isUpcoming, isEnded, isOnSale: !isUpcoming && !isEnded };
+  return { isUpcoming, isEnded, isOnSale: !event.organizerSalesPaused && !isUpcoming && !isEnded };
 }
 
 /** Props của phần lịch diễn: dữ liệu sự kiện và hàm gọi khi chọn một loại vé của một suất. */
@@ -373,13 +373,13 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
                       </div>
                     </div>
 
-                    {isEnded ? (
+                    {isEnded || event.organizerSalesPaused ? (
                       <button
                         type="button"
                         disabled
                         className="px-5 py-2.5 bg-slate-200 dark:bg-zinc-800 text-slate-400 font-extrabold text-xs md:text-sm rounded-xl border border-slate-300 dark:border-zinc-700 cursor-not-allowed shrink-0"
                       >
-                        {translate("NGƯNG BÁN ONLINE")}
+                        {translate(event.organizerSalesPaused && !isEnded ? "Tạm dừng bán vé" : "NGƯNG BÁN ONLINE")}
                       </button>
                     ) : isUpcoming ? (
                       <button
@@ -570,13 +570,13 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
                         </div>
                       </div>
 
-                      {isEnded ? (
+                      {isEnded || event.organizerSalesPaused ? (
                         <button
                           type="button"
                           disabled
                           className="px-4 py-2 bg-slate-200 dark:bg-zinc-800 text-slate-400 font-extrabold text-xs rounded-xl shadow-none cursor-not-allowed border border-slate-300 dark:border-zinc-700"
                         >
-                          {translate("Ngừng Bán vé")}
+                          {translate(event.organizerSalesPaused && !isEnded ? "Tạm dừng bán vé" : "Ngừng Bán vé")}
                         </button>
                       ) : isUpcoming ? (
                         <button

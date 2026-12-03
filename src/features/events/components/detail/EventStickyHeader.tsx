@@ -47,6 +47,7 @@ export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
   }, []);
 
   const salesStatus = React.useMemo(() => {
+    if (event.organizerSalesPaused) return { isClosed: true, buttonText: translate("Tạm dừng bán vé") };
     const now = new Date();
     
     /** Chuyển giá trị ngày (mảng [năm, tháng, ngày, giờ, phút, giây] hoặc chuỗi) thành {@code Date}; trả về {@code null} nếu rỗng hoặc không hợp lệ. */

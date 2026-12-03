@@ -66,6 +66,7 @@ export interface EventOrganizerInfo {
 /** Dữ liệu chi tiết sự kiện đã chuẩn hóa cho trang chi tiết: áp phích, suất diễn, thời gian mở bán, nghệ sĩ. */
 export interface EventDetailData {
   id: string;
+  organizerSalesPaused?: boolean;
   eventStatus?: string;
   title: string;
   primaryOrganizerId?: string;
@@ -134,6 +135,16 @@ export interface DestinationItem {
   count: number;
 }
 
+/** Một mục trong lịch sử kiểm duyệt sự kiện do backend trả về. */
+export interface EventModerationHistoryEntry {
+  action: string;
+  fromStatus?: string | null;
+  actor?: string | null;
+  decidedAt?: string | null;
+  reason?: string | null;
+  notes?: string | null;
+}
+
 /** Sự kiện trong màn hình duyệt của admin, gồm thông tin sự kiện, tài khoản nhận tiền, thông tin thuế và lý do từ chối. */
 export interface ApprovalEventItem {
   id: string;
@@ -141,6 +152,7 @@ export interface ApprovalEventItem {
   categoryName?: string;
   organizerName?: string;
   registerNewOrganizer?: boolean;
+  organizerSuspended?: boolean;
   organizerInfo?: string;
   organizerContact?: string;
   organizerLogo?: string;
@@ -175,6 +187,7 @@ export interface ApprovalEventItem {
   taxCode?: string;
   rejectionReason?: string;
   rejectionNotes?: string;
+  moderationHistory?: EventModerationHistoryEntry[];
   organizer?: {
     id?: string;
     userId?: string;

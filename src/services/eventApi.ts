@@ -221,9 +221,9 @@ export const eventApi = {
   },
 
   /** Lấy danh sách sự kiện chờ duyệt theo trạng thái (`ALL` là tất cả); ném lỗi nếu phản hồi không phải mảng. */
-  getApprovalEvents: async (status: string = "ALL"): Promise<Record<string, unknown>[]> => {
+  getApprovalEvents: async (status: string = "ALL", signal?: AbortSignal): Promise<Record<string, unknown>[]> => {
     const url = status && status !== "ALL" ? `/events/approvals?status=${encodeURIComponent(status)}` : "/events/approvals";
-    const response: unknown = await axiosClient.get(url);
+    const response: unknown = await axiosClient.get(url, ...(signal ? [{ signal }] : []));
     if (!Array.isArray(response)) throw new Error("Invalid approval events response");
     return response as Record<string, unknown>[];
   },
