@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Calendar, Clock, Monitor, Smartphone, Tag, X } from "lucide-react";
+import { Calendar, ChevronDown, ChevronUp, Clock, List, Monitor, Smartphone, Tag, X } from "lucide-react";
 import type {
   BlogAuthorType,
   BlogLinkedEvent,
@@ -23,6 +23,8 @@ export interface BlogPreviewContentProps {
   content: BlogRichTextDoc;
   authorType: BlogAuthorType;
   authorName?: string;
+  authorAvatarUrl?: string | null;
+  organizerProfileId?: string | null;
   category?: BlogTerm | null;
   tags?: BlogTerm[];
   coverUrl?: string | null;
@@ -36,6 +38,13 @@ export interface BlogPreviewContentProps {
   relatedEventIds: string[];
   eventsById: ReadonlyMap<string, BlogLinkedEvent>;
   compact?: boolean;
+  bodyHeading?: string;
+  bodyContainerId?: string;
+  bodyContainerRef?: React.Ref<HTMLDivElement>;
+  collapsedBody?: boolean;
+  bodyClipped?: boolean;
+  onBodyFocusExpand?: () => void;
+  onToggleBodyExpand?: () => void;
 }
 
 /**
@@ -48,6 +57,8 @@ export const BlogPreviewArticle: React.FC<BlogPreviewContentProps> = ({
   content,
   authorType,
   authorName,
+  authorAvatarUrl,
+  organizerProfileId,
   category,
   tags = [],
   coverUrl,
@@ -61,6 +72,13 @@ export const BlogPreviewArticle: React.FC<BlogPreviewContentProps> = ({
   relatedEventIds,
   eventsById,
   compact = false,
+  bodyHeading,
+  bodyContainerId,
+  bodyContainerRef,
+  collapsedBody = false,
+  bodyClipped = false,
+  onBodyFocusExpand,
+  onToggleBodyExpand,
 }) => {
   const { t } = useTranslation();
   const headings = useMemo(() => extractBlogHeadings(content), [content]);
@@ -77,19 +95,21 @@ export const BlogPreviewArticle: React.FC<BlogPreviewContentProps> = ({
     <article className="space-y-5">
       <header className="space-y-3">
         <div>
-          <span className="inline-flex items-center rounded-full bg-brand-primary px-3 py-1 text-xs font-semibold text-white">
+          <span className="inline-flex items-center rounded-full bg-blue-600 px-3 py-0.5 text-xs font-semibold text-white">
             {category?.name ?? t("Khác")}
           </span>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight app-text-main">
+        <h1 data-blog-risk-field="title" className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight app-text-main">
           {title || t("(Chưa có tiêu đề)")}
         </h1>
-        {excerpt && <p className="text-sm sm:text-base leading-relaxed app-text-muted">{excerpt}</p>}
+        {excerpt && <p data-blog-risk-field="excerpt" className="text-sm sm:text-base leading-relaxed app-text-muted">{excerpt}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-y app-border py-3">
           <BlogAuthorBadge
             author={{
               name: authorName || (authorType === "ADMIN" ? "HaloTicket" : t("Ban tổ chức")),
               type: authorType,
+              avatarUrl: authorAvatarUrl,
+              organizerProfileId,
             }}
             variant="detailed"
           />
@@ -123,35 +143,85 @@ export const BlogPreviewArticle: React.FC<BlogPreviewContentProps> = ({
         </figure>
       )}
 
-      {!compact && headings.length > 0 && <BlogTableOfContents headings={headings} defaultCollapsed />}
-
-      <BlogRichTextRenderer
-        content={content}
-        media={media}
-        localMedia={localMedia}
-        allowedEventIds={relatedEventIds}
-        eventsById={eventsById}
-      />
-
-      <div className="flex flex-wrap items-center gap-2 border-t app-border pt-4">
-        <Tag className="h-3.5 w-3.5 app-text-muted" aria-hidden="true" />
-        {(tags.length ? tags : [{ id: "", name: t("Khác") }]).map((tag) => (
-          <span key={tag.id} className="rounded-full border app-border app-bg-card px-3 py-1 text-xs font-semibold app-text-muted">
-            #{tag.name}
-          </span>
-        ))}
-      </div>
-
-      {linkedEvents.length > 0 && (
-        <div className="space-y-2.5 border-t app-border pt-4">
-          <h3 className="text-sm font-extrabold app-text-main">{t("Sự kiện liên quan")}</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {linkedEvents.map((ev) => (
-              <BlogEventCard key={ev.id} event={ev} variant="sidebar" />
-            ))}
-          </div>
+      {bodyHeading && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/50">
+          <h4 className="inline-flex items-center gap-2 text-xs font-extrabold app-text-main">
+            <List className="size-4 shrink-0 text-slate-600 dark:text-zinc-300" aria-hidden="true" />
+            <span>{bodyHeading}</span>
+          </h4>
+          {onToggleBodyExpand && (bodyClipped || !collapsedBody) && (
+            <button
+              type="button"
+              onClick={onToggleBodyExpand}
+              className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-blue-600 hover:underline dark:text-blue-400"
+            >
+              <span>{t(collapsedBody ? "blog.moderation.expandShort" : "blog.moderation.collapseShort")}</span>
+              {collapsedBody ? (
+                <ChevronDown className="size-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronUp className="size-3.5" aria-hidden="true" />
+              )}
+            </button>
+          )}
         </div>
       )}
+      {!compact && headings.length > 0 && (
+        <BlogTableOfContents
+          headings={headings}
+          defaultCollapsed
+          onSelectHeading={collapsedBody ? onBodyFocusExpand : undefined}
+        />
+      )}
+
+      <div className="relative">
+        <div
+          id={bodyContainerId}
+          ref={bodyContainerRef}
+          className={collapsedBody ? "max-h-[15rem] overflow-clip" : undefined}
+          onFocusCapture={(event) => {
+            if (collapsedBody && bodyClipped && onBodyFocusExpand
+              && event.target.getBoundingClientRect().bottom > event.currentTarget.getBoundingClientRect().bottom) {
+              onBodyFocusExpand();
+            }
+          }}
+        >
+          <div className="space-y-5">
+            <BlogRichTextRenderer
+              content={content}
+              media={media}
+              localMedia={localMedia}
+              allowedEventIds={relatedEventIds}
+              eventsById={eventsById}
+            />
+
+            <div className="flex flex-wrap items-center gap-2 border-t app-border pt-4">
+              <Tag className="h-3.5 w-3.5 app-text-muted" aria-hidden="true" />
+              {(tags.length ? tags : [{ id: "", name: t("Khác") }]).map((tag) => (
+                <span key={tag.id} data-blog-risk-field={tag.id ? "tag" : undefined} className="rounded-full border app-border app-bg-card px-3 py-1 text-xs font-semibold app-text-muted">
+                  #{tag.name}
+                </span>
+              ))}
+            </div>
+
+            {linkedEvents.length > 0 && (
+              <div className="space-y-2.5 border-t app-border pt-4">
+                <h3 className="text-sm font-extrabold app-text-main">{t("Sự kiện liên quan")}</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {linkedEvents.map((ev) => (
+                    <BlogEventCard key={ev.id} event={ev} variant="sidebar" />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        {collapsedBody && bodyClipped && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[var(--bg-card)] via-[var(--bg-card)]/85 to-transparent"
+          />
+        )}
+      </div>
     </article>
   );
 };

@@ -7,6 +7,7 @@ interface BlogTableOfContentsProps {
   headings: BlogTocHeading[];
   /** Hiển thị dạng thu gọn mặc định cho mobile. */
   defaultCollapsed?: boolean;
+  onSelectHeading?: () => void;
   className?: string;
 }
 
@@ -17,6 +18,7 @@ interface BlogTableOfContentsProps {
 export const BlogTableOfContents: React.FC<BlogTableOfContentsProps> = ({
   headings,
   defaultCollapsed = false,
+  onSelectHeading,
   className = "",
 }) => {
   const { t } = useTranslation();
@@ -59,6 +61,7 @@ export const BlogTableOfContents: React.FC<BlogTableOfContentsProps> = ({
 
   const handleJump = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
     e.preventDefault();
+    onSelectHeading?.();
     const target = document.getElementById(id);
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "start" });

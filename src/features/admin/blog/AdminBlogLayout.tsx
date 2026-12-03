@@ -86,7 +86,9 @@ export function AdminBlogLayout() {
         )}
       </div>
 
-      <Outlet context={setPendingCount} />
+      <div key={activePath} className="admin-tab-panel-transition">
+        <Outlet context={setPendingCount} />
+      </div>
     </section>
   );
 }

@@ -9,7 +9,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { BLOG_OTHER_ID } from "@/types/blog";
-import type { BlogCategoryAdmin, BlogModerationItem } from "@/types/blog";
+import type { BlogCategoryAdmin, BlogModerationItem, BlogRiskFilters } from "@/types/blog";
 import { PATHS } from "@/routes/paths";
 import { blogManagementApi, extractBlogApiError } from "@/services/blogManagementApi";
 import { formatBlogDate } from "@/utils/blogRichText";
@@ -23,10 +23,11 @@ import {
   BlogRefresh,
   BlogResizeHandle,
   BlogRowMenu,
+  BlogSortHeader,
   BlogTableState,
 } from "@/components/blog/management/BlogManagementTable";
 import { useResizableColumns } from "@/components/blog/management/useResizableColumns";
-import { AdminBlogModerationDecision, type BlogDecision } from "./AdminBlogModerationDecision";
+import { BlogRiskCell, BlogRiskLevelFilter, BlogRiskStatusFilter } from "./BlogRiskControls";
 
 /**
  * Trang hàng đợi kiểm duyệt bài viết Blog phía Admin (`/admin/blog/moderation`).
@@ -39,6 +40,9 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
   const [items, setItems] = useState<BlogModerationItem[]>([]);
   const [categories, setCategories] = useState<BlogCategoryAdmin[]>([]);
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
+  const [sort, setSort] = useState<"risk">();
+  const [riskLevel, setRiskLevel] = useState<BlogRiskFilters["riskLevel"]>();
+  const [riskStatus, setRiskStatus] = useState<BlogRiskFilters["riskStatus"]>();
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(5);
   const [total, setTotal] = useState(0);
@@ -47,11 +51,10 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
   const [requestType, setRequestType] = useState<BlogModerationItem["requestType"] | "">("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [decision, setDecision] = useState<BlogDecision | null>(null);
-  const hasFilters = Boolean(q || categoryId || requestType || fromDate || toDate);
+  const hasFilters = Boolean(q || categoryId || requestType || fromDate || toDate || riskLevel || riskStatus);
   const { tableRef, widths, tableClassName, tableStyle, resizeHandleProps } = useResizableColumns(
-    7,
-    [52, 180, 120, 115, 115, 120, 140],
+    8,
+    [52, 180, 120, 115, 115, 128, 120, 140],
   );
   const requests = useRef({ version: 0 });
   const timeFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" }), [i18n.language]);
@@ -72,7 +75,7 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
     setError(null);
     try {
       const data = await blogManagementApi.adminModerationQueue({
-        direction, page, size, q: q || undefined,
+        sort, direction, riskLevel, riskStatus, page, size, q: q || undefined,
         categoryId: categoryId || undefined, requestType: requestType || undefined,
         fromDate: fromDate || undefined, toDate: toDate || undefined,
       });
@@ -97,7 +100,7 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
     } finally {
       if (request === requests.current.version) setLoading(false);
     }
-  }, [categoryId, direction, fromDate, hasFilters, page, q, requestType, size, setPendingCount, toDate]);
+  }, [categoryId, direction, fromDate, hasFilters, page, q, requestType, riskLevel, riskStatus, sort, size, setPendingCount, toDate]);
 
   useEffect(() => {
     const queueRequests = requests.current;
@@ -120,12 +123,15 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
     <div className="space-y-3">
       <BlogFilterPanel
         dateLabel={t("Ngày gửi duyệt")}
+        advancedFilters={{ riskLevel: <BlogRiskLevelFilter />, riskStatus: <BlogRiskStatusFilter /> }}
         onApply={(filters) => {
           setQuery(String(filters.get("keyword") ?? "").trim());
           setCategoryId(String(filters.get("category") ?? ""));
           setRequestType(String(filters.get("requestType") ?? "") as typeof requestType);
           setFromDate(String(filters.get("fromDate") ?? ""));
           setToDate(String(filters.get("toDate") ?? ""));
+          setRiskLevel((filters.get("riskLevel") || undefined) as typeof riskLevel);
+          setRiskStatus((filters.get("riskStatus") || undefined) as typeof riskStatus);
           setPage(0);
         }}
         onClear={() => {
@@ -134,6 +140,9 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
           setRequestType("");
           setFromDate("");
           setToDate("");
+          setRiskLevel(undefined);
+          setRiskStatus(undefined);
+          setSort(undefined);
           setDirection("asc");
           setPage(0);
         }}
@@ -159,13 +168,14 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+                setDirection(sort || direction === "desc" ? "asc" : "desc");
+                setSort(undefined);
                 setPage(0);
               }}
               className="blog-management-control blog-management-button"
             >
               <ArrowUpDown size={15} className="text-brand-primary" aria-hidden="true" />
-              {t(direction === "asc" ? "Chờ lâu nhất trước" : "Mới gửi trước")}
+              {t(sort || direction === "asc" ? "Chờ lâu nhất trước" : "Mới gửi trước")}
             </button>
             <BlogRefresh loading={loading} onRefresh={() => void loadQueue()} />
           </div>
@@ -196,9 +206,20 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
                   {t("Loại yêu cầu")}
                   <BlogResizeHandle {...resizeHandleProps(4, t("Loại yêu cầu"))} />
                 </th>
+                <BlogSortHeader
+                  direction={sort === "risk" ? direction : undefined}
+                  onSort={() => {
+                    setDirection(sort === "risk" && direction === "desc" ? "asc" : "desc");
+                    setSort("risk");
+                    setPage(0);
+                  }}
+                  resizeHandle={<BlogResizeHandle {...resizeHandleProps(5, t("blog.risk.column"))} />}
+                >
+                  {t("blog.risk.column")}
+                </BlogSortHeader>
                 <th scope="col">
                   {t("Trạng thái")}
-                  <BlogResizeHandle {...resizeHandleProps(5, t("Trạng thái"))} />
+                  <BlogResizeHandle {...resizeHandleProps(6, t("Trạng thái"))} />
                 </th>
                 <th scope="col" className="text-right">
                   {t("Thao tác")}
@@ -207,7 +228,7 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
             </thead>
             <tbody>
               {loading || error || items.length === 0 ? (
-                <BlogTableState columns={7} loading={loading} error={error}
+                <BlogTableState columns={8} loading={loading} error={error}
                   title={t(hasFilters ? "Không có bài viết nào phù hợp" : "Không có bài viết nào đang chờ kiểm duyệt")}>
                   {error ? (
                     <button type="button" onClick={() => void loadQueue()} className="blog-management-control blog-management-button">{t("Thử lại")}</button>
@@ -240,6 +261,7 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
                         {item.requestType === "EDIT" ? t("Bản chỉnh sửa") : t("Bài viết mới")}
                       </span>
                     </td>
+                    <td><BlogRiskCell risk={item.risk} /></td>
                     <td className="whitespace-nowrap">
                       <span data-blog-tone="warning" className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
                         {t("Chờ kiểm duyệt")}
@@ -254,17 +276,12 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
                         {t("Kiểm duyệt")}
                       </Link>
                       <BlogRowMenu>
-                        <button type="button" className="blog-management-action" onClick={() => setDecision({
-                          revisionId: item.revisionId, version: item.version, title: item.title, approve: true,
-                          featuredRequested: item.featuredRequested,
-                        })}>
-                          <CheckCircle2 size={15} aria-hidden="true" />{t("Duyệt nhanh")}
-                        </button>
-                        <button type="button" className="blog-management-action text-rose-600 dark:text-rose-300" onClick={() => setDecision({
-                          revisionId: item.revisionId, version: item.version, title: item.title, approve: false,
-                        })}>
+                        <Link to={PATHS.ADMIN_BLOG_MODERATION_DETAIL(item.revisionId)} className="blog-management-action">
+                          <CheckCircle2 size={15} aria-hidden="true" />{t("Duyệt bài viết")}
+                        </Link>
+                        <Link to={PATHS.ADMIN_BLOG_MODERATION_DETAIL(item.revisionId)} className="blog-management-action text-rose-600 dark:text-rose-300">
                           <XCircle size={15} aria-hidden="true" />{t("Từ chối")}
-                        </button>
+                        </Link>
                       </BlogRowMenu>
                     </div></td>
                   </tr>
@@ -274,12 +291,9 @@ export const AdminBlogModerationQueuePage: React.FC = () => {
           </table>
         </div>
 
-        {!loading && !error && <BlogPagination page={page} size={size} total={total} itemsLabel={t("bài viết")}
+        {!loading && !error && <BlogPagination compact page={page} size={size} total={total} itemsLabel={t("bài viết")}
           onPage={setPage} onSize={(value) => { setSize(value); setPage(0); }} />}
       </section>
-      {decision && (
-        <AdminBlogModerationDecision decision={decision} onClose={() => setDecision(null)} onRefresh={() => void loadQueue()} />
-      )}
     </div>
   );
 };

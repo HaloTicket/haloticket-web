@@ -1,3 +1,5 @@
+import type { AiRiskScoreResponse, RiskLevel } from "@/types/ai";
+
 export interface BlogTerm {
   id: string;
   name: string;
@@ -164,6 +166,7 @@ export interface BlogManagePost {
   createdAt?: string | null;
   updatedAt?: string | null;
   hasPendingRevision: boolean;
+  risk?: BlogRiskAssessment | null;
   /** Bản đồ mediaId -> URL ảnh nếu backend trả kèm. */
   media?: Record<string, string>;
 }
@@ -178,6 +181,12 @@ export interface BlogAuditEntry {
   newStatus?: string | null;
   performedBy?: string | null;
   reason?: string | null;
+  riskAttempt?: number | null;
+  errorCode?: string | null;
+  riskLevel?: RiskLevel | null;
+  riskScore?: number | null;
+  rulesetVersion?: string | null;
+  overrideReason?: string | null;
   createdAt: string;
 }
 
@@ -200,6 +209,23 @@ export interface BlogModerationItem {
   submittedAt: string;
   requestType: "NEW_POST" | "EDIT";
   postStatus: BlogPostStatus;
+  risk?: BlogRiskAssessment | null;
+}
+
+export type BlogRiskStatus = "UNSCORED" | "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED";
+
+export interface BlogRiskAssessment extends Partial<Omit<AiRiskScoreResponse, "risk_level" | "risk_score" | "assessed_at">> {
+  revisionId: string;
+  status: BlogRiskStatus;
+  risk_level?: RiskLevel | null;
+  risk_score?: number | null;
+  assessed_at?: string | null;
+  errorCode?: string | null;
+}
+
+export interface BlogRiskFilters {
+  riskLevel?: RiskLevel;
+  riskStatus?: BlogRiskStatus;
 }
 
 export const BLOG_OTHER_ID = "__other__";
@@ -269,6 +295,9 @@ export interface BlogModerationRequest {
   expectedVersion: number;
   reason?: string;
   featured?: boolean;
+  confirmHighRisk?: true;
+  overrideReason?: string;
+  requestChanges?: boolean;
 }
 
 export interface BlogDetachTermsRequest {
@@ -325,7 +354,7 @@ export interface BlogMediaUrlResponse {
 }
 
 /** Bộ lọc truy vấn danh sách bài viết trong giao diện quản trị. */
-export interface BlogManageListParams {
+export interface BlogManageListParams extends BlogRiskFilters {
   q?: string;
   status?: BlogPostStatus | "";
   revisionStatus?: BlogRevisionStatus | "";

@@ -8,7 +8,9 @@ function measureHeaderWidth(cell: HTMLTableCellElement) {
 
   const contentWidth = label.getBoundingClientRect?.().width ?? 0;
   const style = getComputedStyle(cell);
-  return Math.ceil(contentWidth + (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0));
+  const minWidth = Math.max(parseFloat(style.minWidth) || 0, parseFloat(style.minInlineSize) || 0);
+  const headerWidth = contentWidth + (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  return Math.ceil(Math.max(headerWidth, minWidth));
 }
 
 function resizeColumn(source: number[], minimums: number[], index: number, delta: number) {
@@ -23,10 +25,28 @@ function resizeColumn(source: number[], minimums: number[], index: number, delta
   return next;
 }
 
-/** Hook hỗ trợ kéo mở rộng / thu hẹp độ rộng từng cột trong bảng quản lý Blog. */
-export function useResizableColumns(columnCount: number, minWidths: readonly number[] = []) {
+/** Hook hỗ trợ kéo mở rộng / thu hẹp độ rộng từng cột trong bảng quản lý. */
+export function useResizableColumns(
+  columnCount: number,
+  minWidths: readonly number[] = [],
+  options?: {
+    initialWidths?: number[] | null;
+    onWidthsChange?: (widths: number[] | null) => void;
+  },
+) {
   const tableRef = useRef<HTMLTableElement>(null);
-  const [widths, setWidths] = useState<number[] | null>(null);
+  const [widths, setWidthsState] = useState<number[] | null>(() =>
+    options?.initialWidths && options.initialWidths.length === columnCount ? options.initialWidths : null,
+  );
+  const onWidthsChangeRef = useRef(options?.onWidthsChange);
+  useEffect(() => { onWidthsChangeRef.current = options?.onWidthsChange; });
+  const setWidths = useCallback((next: number[] | null | ((prev: number[] | null) => number[] | null)) => {
+    setWidthsState((prev) => {
+      const resolved = typeof next === "function" ? next(prev) : next;
+      onWidthsChangeRef.current?.(resolved);
+      return resolved;
+    });
+  }, []);
   const [resizingIndex, setResizingIndex] = useState<number | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
 

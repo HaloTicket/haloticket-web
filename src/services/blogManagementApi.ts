@@ -16,6 +16,8 @@ import type {
   BlogModerationItem,
   BlogModerationRequest,
   BlogRevision,
+  BlogRiskAssessment,
+  BlogRiskFilters,
   BlogSpringPage,
   BlogTerm,
   BlogTermRequest,
@@ -87,6 +89,8 @@ function buildListQuery(params: BlogManageListParams = {}): string {
   if (params.eventId?.trim()) query.set("eventId", params.eventId.trim());
   if (params.fromDate?.trim()) query.set("fromDate", params.fromDate.trim());
   if (params.toDate?.trim()) query.set("toDate", params.toDate.trim());
+  if (params.riskLevel) query.set("riskLevel", params.riskLevel);
+  if (params.riskStatus) query.set("riskStatus", params.riskStatus);
   if (params.sort?.trim()) query.set("sort", params.sort.trim());
   if (params.direction) query.set("direction", params.direction);
   if (params.page !== undefined) query.set("page", String(params.page));
@@ -283,9 +287,9 @@ export const blogManagementApi = {
 
   // ----- Admin Posts API ---------------------------------------------------------------
 
-  adminListPosts: async (params: BlogManageListParams = {}): Promise<BlogSpringPage<BlogManagePost>> => {
+  adminListPosts: async (params: BlogManageListParams = {}, signal?: AbortSignal): Promise<BlogSpringPage<BlogManagePost>> => {
     const qs = buildListQuery(params);
-    const raw = await axiosClient.get(qs ? `/admin/blog/posts?${qs}` : "/admin/blog/posts");
+    const raw = await axiosClient.get(qs ? `/admin/blog/posts?${qs}` : "/admin/blog/posts", ...(signal ? [{ signal }] : []));
     const page = normalizePage<BlogManagePost>(unwrapEnvelope(raw), params.page, params.size);
     return { ...page, content: page.content.map(normalizeManagePost) };
   },
@@ -346,17 +350,12 @@ export const blogManagementApi = {
 
   adminModerationQueue: async (
     params: { q?: string; categoryId?: string; requestType?: BlogModerationItem["requestType"];
-      fromDate?: string; toDate?: string; direction?: "asc" | "desc"; page?: number; size?: number } = {},
+      fromDate?: string; toDate?: string; sort?: "risk"; direction?: "asc" | "desc"; page?: number; size?: number } & BlogRiskFilters = {},
   ): Promise<BlogSpringPage<BlogModerationItem>> => {
-    const query = new URLSearchParams();
-    query.set("direction", params.direction ?? "asc");
-    query.set("page", String(params.page ?? 0));
-    query.set("size", String(params.size ?? 20));
-    if (params.q?.trim()) query.set("q", params.q.trim());
-    if (params.categoryId) query.set("categoryId", params.categoryId);
+    const query = new URLSearchParams(buildListQuery({
+      ...params, direction: params.direction ?? "asc", page: params.page ?? 0, size: params.size ?? 20,
+    }));
     if (params.requestType) query.set("requestType", params.requestType);
-    if (params.fromDate?.trim()) query.set("fromDate", params.fromDate.trim());
-    if (params.toDate?.trim()) query.set("toDate", params.toDate.trim());
     const raw = await axiosClient.get(`/admin/blog/moderation?${query.toString()}`);
     return normalizePage<BlogModerationItem>(unwrapEnvelope(raw), params.page, params.size);
   },
@@ -371,6 +370,16 @@ export const blogManagementApi = {
       publishedRevision: detail.publishedRevision ? normalizeRevision(detail.publishedRevision) : null,
       history: Array.isArray(detail.history) ? detail.history : [],
     };
+  },
+
+  adminGetRevisionRisk: async (revisionId: string): Promise<BlogRiskAssessment> => {
+    const raw = await axiosClient.get(`/admin/blog/moderation/${encodeURIComponent(revisionId)}/risk`);
+    return unwrapEnvelope<BlogRiskAssessment>(raw);
+  },
+
+  adminRecheckRevisionRisk: async (revisionId: string): Promise<BlogRiskAssessment> => {
+    const raw = await axiosClient.post(`/admin/blog/moderation/${encodeURIComponent(revisionId)}/risk`);
+    return unwrapEnvelope<BlogRiskAssessment>(raw);
   },
 
   adminApproveRevision: async (revisionId: string, request: BlogModerationRequest): Promise<BlogManagePost> => {

@@ -1038,15 +1038,28 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
         );
       })()}
 
-      {post?.latestRevision.status === "REJECTED" && post.latestRevision.rejectionReason && highlightedRevisionId !== post.latestRevision.id && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 dark:border-rose-500/40 bg-rose-50/80 dark:bg-rose-950/30 px-4 py-3 text-xs text-rose-800 dark:text-rose-200">
-          <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
-          <div>
-            <div className="font-bold">{t("Lý do từ chối từ Admin:")}</div>
-            <p className="mt-0.5">{post.latestRevision.rejectionReason}</p>
+      {post?.latestRevision.status === "REJECTED" && post.latestRevision.rejectionReason && highlightedRevisionId !== post.latestRevision.id && (() => {
+        const latestAction = [...history]
+          .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+          .find((entry) => entry.revisionId === post.latestRevision.id && (entry.action === "REQUEST_CHANGES" || entry.action === "REJECT"))
+          ?.action;
+        const isChangesRequested = latestAction === "REQUEST_CHANGES";
+        return (
+          <div className={`flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-xs ${
+            isChangesRequested
+              ? "border-amber-200 dark:border-amber-500/40 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200"
+              : "border-rose-200 dark:border-rose-500/40 bg-rose-50/80 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200"
+          }`}>
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold">
+                {t(isChangesRequested ? "Yêu cầu chỉnh sửa từ Admin:" : "Lý do từ chối từ Admin:")}
+              </div>
+              <p className="mt-0.5">{post.latestRevision.rejectionReason}</p>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Bố cục chính 2 cột: 70% nội dung / 30% thiết lập */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12" inert={actionPending}>
@@ -1370,14 +1383,18 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
 
           {/* Phiên bản & lịch sử kiểm duyệt */}
           {post && (
-            <div className="rounded-2xl border app-border app-bg-card p-4">
-              <BlogRevisionHistory
-                revisions={revisions}
-                history={history}
-                publishedRevisionId={post.publishedRevisionId}
-                latestRevisionId={post.latestRevision.id}
-              />
-            </div>
+            <BlogRevisionHistory
+              collapsible
+              revisions={revisions}
+              history={history}
+              publishedRevisionId={post.publishedRevisionId}
+              latestRevisionId={post.latestRevision.id}
+              versionNumbers={{
+                ...Object.fromEntries(revisions.map((r) => [r.id, r.versionNumber])),
+                [post.latestRevision.id]: post.latestRevision.versionNumber,
+                ...(post.publishedRevision && { [post.publishedRevision.id]: post.publishedRevision.versionNumber }),
+              }}
+            />
           )}
         </aside>
       </div>
@@ -1391,6 +1408,7 @@ export const BlogEditorWorkspace: React.FC<BlogEditorWorkspaceProps> = ({
         content={content}
         authorType={scope === "admin" ? "ADMIN" : "ORGANIZER"}
         authorName={selectedOrganizer?.name || post?.author?.name}
+        authorAvatarUrl={post?.author?.avatarUrl}
         category={selectedCategory}
         tags={selectedTagObjects}
         coverUrl={coverMediaId ? mediaMap[coverMediaId] : null}

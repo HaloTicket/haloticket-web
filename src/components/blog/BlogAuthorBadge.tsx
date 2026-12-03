@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Building2, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -25,6 +25,8 @@ export const BlogAuthorBadge: React.FC<BlogAuthorBadgeProps> = ({
   const { t } = useTranslation();
   const isOfficial = author.type === "ADMIN";
   const safeAvatar = sanitizeImageUrl(author.avatarUrl);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const showAvatar = Boolean(safeAvatar && failedAvatarUrl !== safeAvatar);
   const initial = (author.name || "H").trim().charAt(0).toUpperCase();
 
   if (variant === "compact") {
@@ -53,10 +55,11 @@ export const BlogAuthorBadge: React.FC<BlogAuthorBadgeProps> = ({
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900">
-        {safeAvatar ? (
+        {showAvatar && safeAvatar ? (
           <img
             src={safeAvatar}
             alt={author.name}
+            onError={() => setFailedAvatarUrl(safeAvatar)}
             className="h-full w-full object-cover"
           />
         ) : isOfficial ? (
