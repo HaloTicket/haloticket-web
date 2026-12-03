@@ -105,6 +105,23 @@ it('blocks Admin features when the backend requires identity verification', asyn
   expect(screen.queryByText('Admin dashboard')).not.toBeInTheDocument();
 });
 
+it('guides an unverified admin through security setup and explains a previous identity conflict', async () => {
+  api.access.mockResolvedValue({ state: 'VERIFICATION_REQUIRED' });
+  api.identity.mockResolvedValue({ status: 'REJECTED', reasonCode: 'DUPLICATE_IDENTITY' });
+  render(<MemoryRouter initialEntries={['/admin/dashboard']}><AdminAccessBoundary>
+    <p>Admin dashboard</p>
+  </AdminAccessBoundary></MemoryRouter>);
+
+  await userEvent.click(await screen.findByRole('link', { name: 'Mở thiết lập bảo mật' }));
+  expect(await screen.findByRole('heading', { name: 'Tài khoản & bảo mật' })).toBeVisible();
+  expect(await screen.findByRole('alert')).toHaveTextContent('CCCD đã được liên kết với tài khoản khác');
+  expect(screen.getByRole('link', { name: 'Xác minh danh tính' })).toHaveAttribute(
+    'href', '/admin/identity-verification?returnUrl=%2Fadmin%2Fsettings%2Faccount-security',
+  );
+  expect(screen.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+  expect(screen.queryByText('Admin dashboard')).not.toBeInTheDocument();
+});
+
 it('updates an editable profile and avatar without modifying sign-in identifiers', async () => {
   api.uploadImage.mockResolvedValue({ imageUrl: 'https://example.test/avatar.png' });
   api.updateProfile.mockImplementation(payload => Promise.resolve({ ...profile, ...payload }));

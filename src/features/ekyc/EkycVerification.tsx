@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ekycApi } from "@/services/ekycApi";
 import { PATHS } from "@/routes/paths";
@@ -20,15 +20,18 @@ import { ImageUploadStep } from "./components/ImageUploadStep";
 import { FaceCaptureStep } from "./components/FaceCaptureStep";
 import { ReviewSubmitStep } from "./components/ReviewSubmitStep";
 import { EkycConfirmationStep } from "./components/EkycConfirmationStep";
+import { DuplicateIdentityNotice } from "./components/DuplicateIdentityNotice";
 import { userApi, type UserProfile } from "@/services/userApi";
 import { rotateImageFile, readImageMetadata, type ImageMetadata } from "@/utils/imageUtils";
 
 /** Trang xác minh danh tính (eKYC) qua VNPT: chọn ảnh CCCD mặt trước, mặt sau, chụp khuôn mặt, xem lại, gửi xác minh và xác nhận thông tin sau khi được duyệt. */
 export default function EkycVerification() {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
+  const isAdmin = pathname === PATHS.ADMIN_IDENTITY_VERIFICATION;
   const returnUrl =
-    params.get("returnUrl") === PATHS.ADMIN_SETTINGS_SECTION("account-security")
+    isAdmin || params.get("returnUrl") === PATHS.ADMIN_SETTINGS_SECTION("account-security")
       ? PATHS.ADMIN_SETTINGS_SECTION("account-security")
       : params.get("returnUrl") === PATHS.CREATE_EVENT
       ? PATHS.CREATE_EVENT
@@ -59,7 +62,8 @@ export default function EkycVerification() {
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([ekycApi.getStatus(), userApi.getProfile()]).then(([ekycRes, profileRes]) => {
+    const profile = isAdmin ? Promise.resolve(null) : userApi.getProfile();
+    Promise.allSettled([ekycApi.getStatus(), profile]).then(([ekycRes, profileRes]) => {
       if (!active) return;
       if (ekycRes.status === "fulfilled") {
         const val = ekycRes.value;
@@ -76,7 +80,7 @@ export default function EkycVerification() {
       setLoading(false);
     });
     return () => { active = false; };
-  }, [refresh, params, t]);
+  }, [refresh, params, t, isAdmin]);
 
   // Giải phóng các object URL khi unmount
   useEffect(() => {
@@ -199,6 +203,7 @@ export default function EkycVerification() {
 
       // Nếu bị từ chối, hiển thị thông báo lỗi theo mã lý do trong verifyResult
       if (verifyResult.status === "REJECTED") {
+        if (verifyResult.reasonCode === "DUPLICATE_IDENTITY") return;
         if (verifyResult.reasonCode === "OCR_DATA_INCOMPLETE") {
           setError(t("Không đọc được đầy đủ thông tin từ CCCD. Vui lòng chụp rõ nét hơn."));
         } else if (verifyResult.reasonCode === "DOCUMENT_EXPIRED") {
@@ -233,7 +238,9 @@ export default function EkycVerification() {
         return;
       }
 
-      setParams((prev) => { const next = new URLSearchParams(prev); next.delete("mode"); return next; });
+      if (params.has("mode")) {
+        setParams((prev) => { const next = new URLSearchParams(prev); next.delete("mode"); return next; });
+      }
       setFiles([null, null, null]);
       previewUrls.current.forEach((url) => { if (url) URL.revokeObjectURL(url); });
       previewUrls.current = [null, null, null];
@@ -243,8 +250,10 @@ export default function EkycVerification() {
       setUploadVersion((v) => v + 1);
       // Hiển thị thông báo thành công theo trạng thái trả về và chuyển sang bước 5
       if (finalStatus.status === "APPROVED") {
-        void userApi.getProfile().then(setUserProfile);
-        setSuccessMessage(t("Xác minh CCCD & Khuôn mặt thành công! Vui lòng kiểm tra lại thông tin cá nhân và tài khoản nhận tiền."));
+        if (!isAdmin) {
+          void userApi.getProfile().then(setUserProfile);
+          setSuccessMessage(t("Xác minh CCCD & Khuôn mặt thành công! Vui lòng kiểm tra lại thông tin cá nhân và tài khoản nhận tiền."));
+        }
         setCurrentStep(5);
       } else if (finalStatus.status === "PENDING") {
         setSuccessMessage(t("Hồ sơ đã được gửi thành công. Chờ VNPT eKYC đối soát (thường 5–15 phút)."));
@@ -272,6 +281,19 @@ export default function EkycVerification() {
   const activateStep = (step: 1 | 2 | 3 | 4 | 5) => {
     setCurrentStep(step);
   };
+
+  if (!loading && isAdmin && status?.status === "APPROVED") {
+    return (
+      <section aria-labelledby="admin-verification-complete" className="app-bg-card mx-auto my-8 w-[calc(100%-2rem)] max-w-lg rounded-3xl border p-6 shadow-sm sm:my-12 sm:p-9">
+        <FiCheckCircle className="mb-5 size-9 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+        <h1 id="admin-verification-complete" className="text-2xl font-bold tracking-tight">{t("Đã xác minh danh tính")}</h1>
+        <p className="app-text-muted mt-2 text-sm leading-6">{t("Danh tính của tài khoản quản trị đã được xác nhận.")}</p>
+        <Link to={PATHS.ADMIN_DASHBOARD} className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-blue-700 px-5 font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600">
+          {t("Vào bảng điều khiển")}
+        </Link>
+      </section>
+    );
+  }
 
   return (
     <div className="app-bg-page app-text-main py-8 sm:py-12 px-4 sm:px-6 lg:px-8 selection:bg-blue-500 selection:text-white">
@@ -313,7 +335,9 @@ export default function EkycVerification() {
             )}
           </div>
           <p className="text-xs sm:text-sm app-text-muted">
-            {t("Xác minh thông tin CCCD để kích hoạt các tính năng dành cho nhà tổ chức.")}
+            {isAdmin
+              ? t("Xác minh thông tin CCCD để truy cập khu vực quản trị.")
+              : t("Xác minh thông tin CCCD để kích hoạt các tính năng dành cho nhà tổ chức.")}
           </p>
         </div>
 
@@ -452,6 +476,7 @@ export default function EkycVerification() {
           )}
 
           {/* BANNER LỖI (gửi xác minh thất bại) */}
+          {status?.status === "REJECTED" && status.reasonCode === "DUPLICATE_IDENTITY" && <DuplicateIdentityNotice admin={isAdmin} />}
           {error && status && (
             <div role="alert" className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs sm:text-sm flex items-start gap-3 shadow-xs animate-in fade-in">
               <FiAlertCircle className="w-5 h-5 shrink-0 text-rose-500 mt-0.5" />
