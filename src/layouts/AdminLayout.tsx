@@ -18,6 +18,7 @@ import { transferChangedEvent } from "@/features/admin/transfers/transferPresent
 import { aiApi } from "@/services/aiApi";
 import { eventApi } from "@/services/eventApi";
 import { getKeycloakSession } from "@/services/keycloakSession";
+import { monitoringApi, monitoringIssuesChanged, resolveMonitoringError } from "@/services/monitoringApi";
 import { payoutApi } from "@/services/payoutApi";
 import { getCachedUserProfile, parseJwt, userApi } from "@/services/userApi";
 import type { NotificationItem, UserProfile } from "@/types";
@@ -74,6 +75,37 @@ function useAdminConnection(admin: boolean): AdminConnection {
 
 function useAdminCounts(admin: boolean, notificationCount: number) {
   const [counts, setCounts] = useState<AdminCounts>({});
+  const [monitoringIssues, setMonitoringIssues] = useState(0);
+  useEffect(() => {
+    if (!admin) return;
+    const controller = new AbortController();
+    let request = 0;
+    const refresh = async () => {
+      if (document.hidden) return;
+      const version = ++request;
+      try {
+        const { count } = await monitoringApi.getIssueCount(controller.signal);
+        if (!controller.signal.aborted && version === request) setMonitoringIssues(count);
+      } catch (error) {
+        const result = resolveMonitoringError(error);
+        if (!controller.signal.aborted && version === request
+            && (result.code === "MONITORING_DISABLED" || result.status === 401 || result.status === 403)) {
+          setMonitoringIssues(0);
+        }
+      }
+    };
+    const update = () => void refresh();
+    update();
+    const timer = window.setInterval(update, 30_000);
+    document.addEventListener("visibilitychange", update);
+    window.addEventListener(monitoringIssuesChanged, update);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+      window.removeEventListener(monitoringIssuesChanged, update);
+    };
+  }, [admin]);
   useEffect(() => {
     if (!admin) return;
     let version = 0;
@@ -108,7 +140,7 @@ function useAdminCounts(admin: boolean, notificationCount: number) {
       window.removeEventListener(transferChangedEvent, update);
     };
   }, [admin, notificationCount]);
-  return admin ? counts : {};
+  return admin ? { ...counts, [PATHS.ADMIN_SYSTEM_MONITORING]: monitoringIssues } : {};
 }
 
 export const AdminLayout = () => {
