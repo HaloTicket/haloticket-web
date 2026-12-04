@@ -767,15 +767,15 @@ export const router = createBrowserRouter([
       },
       {
         path: "/admin/monitoring/services",
-        element: <Navigate to={PATHS.ADMIN_SYSTEM_HEALTH} replace />,
+        element: <Navigate to={`${PATHS.ADMIN_SYSTEM_MONITORING}?tab=services`} replace />,
       },
       {
         path: PATHS.ADMIN_AUDIT_LOGS,
-        element: <Navigate to={PATHS.ADMIN_SYSTEM_MONITORING} replace />,
+        element: <Navigate to={`${PATHS.ADMIN_SYSTEM_MONITORING}?tab=logs&source=audit`} replace />,
       },
       {
         path: "/admin/monitoring/audit-logs",
-        element: <Navigate to={PATHS.ADMIN_AUDIT_LOGS} replace />,
+        element: <Navigate to={`${PATHS.ADMIN_SYSTEM_MONITORING}?tab=logs&source=audit`} replace />,
       },
       {
         path: "/admin/ai-analytics",

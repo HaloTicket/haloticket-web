@@ -133,7 +133,9 @@ export function AdminAuditLogs() {
       if (timerRef.current) clearTimeout(timerRef.current);
       void tick();
     };
-    void fetchLogs(true).then(schedule); // tải ngay khi mount, có hiển thị trạng thái đang tải
+    void Promise.resolve().then(() => {
+      if (!cancelled) return fetchLogs(true);
+    }).then(schedule);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelled = true;
