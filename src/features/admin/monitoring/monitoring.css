@@ -1,0 +1,70 @@
+.monitoring-panel h2 {
+  font-size: 1.0625rem;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.monitoring-panel thead > tr {
+  background: color-mix(in srgb, var(--color-brand-primary) 4%, var(--bg-card));
+}
+
+.monitoring-panel thead th {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.monitoring-switch {
+  appearance: none;
+  position: relative;
+  width: 2rem;
+  height: 1.05rem;
+  vertical-align: middle;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--text-muted) 45%, var(--bg-card));
+}
+
+.monitoring-switch::before {
+  content: "";
+  position: absolute;
+  top: 0.13rem;
+  left: 0.13rem;
+  width: 0.79rem;
+  height: 0.79rem;
+  border-radius: 50%;
+  background: white;
+}
+
+.monitoring-switch:checked {
+  background: var(--color-brand-primary);
+}
+
+.monitoring-switch:checked::before {
+  left: 1.08rem;
+}
+
+.monitoring-metrics > div {
+  min-width: 0;
+}
+
+.monitoring-metrics > div > :first-child,
+.monitoring-metrics > div > :first-child > span {
+  font-size: 0.8125rem;
+  color: var(--text-main);
+}
+
+.monitoring-metrics > div > :first-child svg {
+  box-sizing: content-box;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  padding: 0.4875rem;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
+@media (max-width: 639px) {
+  .monitoring-metrics .monitoring-sparkline {
+    display: none;
+  }
+}
