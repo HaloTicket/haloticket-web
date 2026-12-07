@@ -391,7 +391,7 @@ function SystemHealthView({
   const tabIssues: Partial<Record<MonitoringTabId, number>> = {
     services: Math.max(serviceIssues.size, (overviewData?.servicesDown ?? 0) + (overviewData?.servicesDegraded ?? 0)),
     performance: Number(disconnected.has("prometheus")),
-    logs: (overviewData?.errorCount ?? 0) + Number(disconnected.has("loki")),
+    logs: Number(!overviewEnv?.isStale && (overviewData?.errorCount ?? 0) > 0),
     ssl: certificateStatus?.client === monitoringApi ? certificateStatus.count : 0,
     alerts: (overviewData?.alerts ?? [])
       .filter((alert) => !alert.acknowledgedAt && (alert.status === "FIRING" || alert.status === "ERROR")).length
@@ -601,7 +601,7 @@ function SystemHealthView({
           const isActive = activeTab === tab.id;
           const issues = tabIssues[tab.id] ?? 0;
           const issueLabel = tab.id === "logs"
-            ? label(`${issues} lỗi nhật ký trong 24 giờ hoặc sự cố nguồn`, `${issues} log errors in 24 hours or source issues`)
+            ? label("Có lỗi trong nhật ký 24 giờ qua", "Log errors in the last 24 hours")
             : label(`${issues} bất thường`, `${issues} issues`);
           return (
             <button
@@ -646,10 +646,15 @@ function SystemHealthView({
               {tab.icon}
               <span>{tab.text}</span>
               {issues > 0 && (
-                <span id={`monitoring-issues-${tab.id}`} aria-label={issueLabel} title={issueLabel}
-                  className="inline-grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-rose-600 px-1 text-[10px] leading-none font-bold tabular-nums text-white">
-                  {issues > 99 ? "99+" : issues}
-                </span>
+                tab.id === "logs" ? (
+                  <span id="monitoring-issues-logs" role="img" aria-label={issueLabel} title={issueLabel}
+                    className="size-2.5 shrink-0 rounded-full bg-rose-600" />
+                ) : (
+                  <span id={`monitoring-issues-${tab.id}`} aria-label={issueLabel} title={issueLabel}
+                    className="inline-grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-rose-600 px-1 text-[10px] leading-none font-bold tabular-nums text-white">
+                    {issues > 99 ? "99+" : issues}
+                  </span>
+                )
               )}
             </button>
           );
@@ -728,7 +733,7 @@ function SystemHealthView({
         )}
         {activeTab === "ssl" && <SslTab refreshKey={refreshKey} onCertificateStatus={updateCertificateStatus} />}
         {activeTab === "alerts" && (
-          <AlertsTab refreshKey={refreshKey} servicesCatalog={servicesCatalog} />
+          <AlertsTab refreshKey={refreshKey} servicesCatalog={servicesCatalog} demoMode={Boolean(scenario)} />
         )}
       </div>
       </>}

@@ -220,6 +220,7 @@ export function ServicesTab({
         r.scrapeStatus === "DOWN",
     );
   }, [rows]);
+  const { rows: visibleAttentionItems, ...attentionPagination } = useMonitoringPagination(attentionItems, undefined, 5);
 
   const renderEurekaBadge = (eurekaStatus: MonitoredServiceRow["eurekaStatus"]) => {
     switch (eurekaStatus) {
@@ -618,8 +619,8 @@ export function ServicesTab({
             )}
           </section>
 
-          <section className="app-bg-card border app-border rounded-xl p-4 shadow-xs space-y-2.5">
-            <h2 className="text-sm font-bold app-text-main flex items-center gap-1.5">
+          <section aria-labelledby="monitoring-attention-title" className="app-bg-card border app-border rounded-xl p-4 shadow-xs space-y-2.5">
+            <h2 id="monitoring-attention-title" className="text-sm font-bold app-text-main flex items-center gap-1.5">
               <FiAlertTriangle className="w-4 h-4 text-amber-500" aria-hidden="true" />
               {label("Sự cố cần chú ý", "Attention Needed")}
             </h2>
@@ -629,7 +630,7 @@ export function ServicesTab({
               </p>
             ) : (
               <div className="space-y-2">
-                {attentionItems.map((svc) => (
+                {visibleAttentionItems.map((svc) => (
                   <button
                     key={svc.id}
                     type="button"
@@ -651,6 +652,9 @@ export function ServicesTab({
                     </p>
                   </button>
                 ))}
+                {attentionPagination.total > 5 && (
+                  <BlogPagination compact {...attentionPagination} itemsLabel={label("sự cố", "issues")} />
+                )}
               </div>
             )}
           </section>
