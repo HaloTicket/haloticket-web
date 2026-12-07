@@ -74,5 +74,8 @@
   "Không tạo được liên kết thanh toán. Vui lòng thử lại hoặc chọn phương thức khác.": "Could not create the payment link. Please try again or choose another payment method.",
   "Giao dịch đang được xử lý. Nếu tài khoản của bạn đã bị trừ tiền, đơn sẽ được cập nhật trong ít phút và bạn không cần thanh toán lại. Hãy kiểm tra lại trong mục Vé của tôi.": "Your transaction is being processed. If your account has already been charged, the order will be updated within a few minutes and you do not need to pay again. Please check My Tickets later.",
   "Giao dịch đang được xử lý": "Transaction is being processed",
+  "Chưa thể xác nhận giao dịch VNPay với HaloTicket. Nếu tài khoản đã bị trừ tiền, hãy kiểm tra lại giao dịch này và giữ mã giao dịch để đối soát.": "HaloTicket could not verify this VNPay transaction yet. If your account was charged, check this transaction again and keep its reference for reconciliation.",
+  "Chưa tìm thấy đơn tương ứng trong phiên hiện tại. Hãy đăng nhập bằng tài khoản đã đặt vé để kiểm tra lại. Nếu đã bị trừ tiền, hãy giữ mã giao dịch để đối soát.": "We could not find the matching order in this session. Sign in with the account that placed the order and check again. If you were charged, keep the transaction reference for reconciliation.",
+  "Giao dịch chuyển vé không hoàn tất. Hãy kiểm tra trạng thái hoàn tiền.": "The ticket transfer did not complete. Check your refund status.",
   "Xem vé của tôi": "View my tickets"
 }

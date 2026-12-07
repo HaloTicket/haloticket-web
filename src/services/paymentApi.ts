@@ -7,9 +7,10 @@ import type {
 } from "@/types";
 
 export const paymentApi = {
-  /** Xác nhận kết quả VNPay trả về (IPN) bằng cách chuyển nguyên các tham số query sang backend để kiểm tra chữ ký. */
+  /** Chuyển các tham số của VNPay sang backend để kiểm tra chữ ký. */
   confirmVnPayReturn: async (params: URLSearchParams): Promise<Record<string, string>> => {
-    return axiosClient.get<unknown, Record<string, string>>(`/payments/vnpay/ipn?${params.toString()}`);
+    const vnpayParams = new URLSearchParams([...params].filter(([key]) => key.startsWith("vnp_")));
+    return axiosClient.get<unknown, Record<string, string>>(`/payments/vnpay/ipn?${vnpayParams.toString()}`);
   },
   /** Tạo bản ghi thanh toán mới. Ném lại lỗi nếu gọi API thất bại; trả về `null` nếu phản hồi không hợp lệ. */
   createPayment: async (request: PaymentCreateRequest): Promise<PaymentResponse | null> => {
