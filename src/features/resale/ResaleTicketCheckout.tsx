@@ -21,6 +21,8 @@ import VietQrModal from "@/features/tickets/components/VietQrModal";
 import { eventApi } from "@/services/eventApi";
 import { marketplaceApi } from "@/services/marketplaceApi";
 import { paymentApi } from "@/services/paymentApi";
+import vnpayLogo from "@/assets/payment/vnpay.svg";
+import sepayLogo from "@/assets/payment/sepay.svg";
 import { isPaymentMethodEnabled } from "@/config/paymentMethods";
 import { getKeycloakSession } from "@/services/keycloakSession";
 import { PATHS } from "@/routes/paths";
@@ -888,9 +890,7 @@ export const ResaleTicketCheckout = () => {
                         onChange={() => setPaymentMethod("VNPAY")}
                         className="accent-blue-600 w-4 h-4 cursor-pointer"
                       />
-                      <span className="w-10 h-10 rounded-xl bg-blue-600/10 text-blue-600 font-black text-xs flex items-center justify-center shrink-0 border border-blue-500/20">
-                        VNPay
-                      </span>
+                      <img src={vnpayLogo} alt="" className="h-9 w-14 shrink-0 rounded-lg border app-border bg-white object-contain p-1.5 sm:w-16" />
                       <div className="min-w-0">
                         <span className="text-sm font-extrabold app-text-main block">
                           {t("Cổng VNPAY (Thẻ ATM nội địa / Mã QR Ngân hàng / Internet Banking)")}
@@ -915,9 +915,7 @@ export const ResaleTicketCheckout = () => {
                         onChange={() => setPaymentMethod("VIETQR")}
                         className="accent-blue-600 w-4 h-4 cursor-pointer"
                       />
-                      <span className="w-10 h-10 rounded-xl bg-rose-600/10 text-rose-600 font-black text-xs flex items-center justify-center shrink-0 border border-rose-500/20">
-                        VietQR
-                      </span>
+                      <img src={sepayLogo} alt="" className="h-9 w-14 shrink-0 rounded-lg border app-border bg-white object-contain p-1.5 sm:w-16" />
                       <div className="min-w-0">
                         <span className="text-sm font-extrabold app-text-main block">
                           {t("SePay - Chuyển khoản VietQR Nhanh 24/7")}

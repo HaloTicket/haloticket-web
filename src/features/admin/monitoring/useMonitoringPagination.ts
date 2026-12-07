@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-export function useMonitoringPagination<T>(rows: T[], resetKey?: string) {
-  const [pagination, setPagination] = useState({ page: 0, size: 10, resetKey });
+export function useMonitoringPagination<T>(rows: T[], resetKey?: string, initialSize = 10) {
+  const [pagination, setPagination] = useState({ page: 0, size: initialSize, resetKey });
   const { size } = pagination;
   const total = rows.length;
   const lastPage = Math.max(0, Math.ceil(total / size) - 1);

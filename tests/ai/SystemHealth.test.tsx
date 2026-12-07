@@ -455,7 +455,7 @@ afterEach(() => {
 });
 
 describe("SystemHealth PLG 6-Tab Monitoring", () => {
-  it("shows an issue count on each affected tab and leaves healthy tabs unmarked", async () => {
+  it("counts affected tabs without flagging log errors when Loki alone is disconnected", async () => {
     mockMonitoringApi.getOverview.mockResolvedValue(env(overviewData({
       servicesDown: 1,
       servicesDegraded: 0,
@@ -470,7 +470,7 @@ describe("SystemHealth PLG 6-Tab Monitoring", () => {
 
     const services = screen.getByRole("tab", { name: "Dịch vụ" });
     expect(await within(services).findByText("1")).toBeTruthy();
-    expect(within(screen.getByRole("tab", { name: "Nhật ký" })).getByText("1")).toBeTruthy();
+    expect(within(screen.getByRole("tab", { name: "Nhật ký" })).queryByLabelText(/Có lỗi trong nhật ký/)).toBeNull();
     expect(within(screen.getByRole("tab", { name: "Cảnh báo" })).getByText("1")).toBeTruthy();
     expect(await within(screen.getByRole("tab", { name: "SSL/TLS" })).findByText("1")).toBeTruthy();
     expect(within(screen.getByRole("tab", { name: "Hiệu năng" })).queryByText(/\d/)).toBeNull();
@@ -493,19 +493,31 @@ describe("SystemHealth PLG 6-Tab Monitoring", () => {
   });
 
   it("pauses and restores monitoring using the server control state", async () => {
-    mockMonitoringApi.setEnabled.mockImplementation(async (enabled: boolean) => ({
-      enabled, canChange: true, restart: { available: false, serviceIds: [] },
-    }));
-    render(<SystemHealth />);
+    let enabled = true;
+    const controlState = () => ({ enabled, canChange: true, restart: { available: false, serviceIds: [] } });
+    mockMonitoringApi.getControl.mockImplementation(async () => controlState());
+    mockMonitoringApi.setEnabled.mockImplementation(async (nextEnabled: boolean) => {
+      enabled = nextEnabled;
+      return controlState();
+    });
+    render(<MemoryRouter initialEntries={["/admin/monitoring?tab=overview"]}><SystemHealth /></MemoryRouter>);
 
     const control = await screen.findByRole("switch", { name: "Bật giám sát hệ thống" });
     fireEvent.click(control);
+    const dialog = await screen.findByRole("alertdialog", { name: "Tắt giám sát hệ thống?" });
+    expect(within(dialog).getByText(/Admin sẽ ngừng cập nhật dữ liệu mới/)).toBeTruthy();
+    expect(mockMonitoringApi.setEnabled).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tắt giám sát" }));
     await screen.findByText("Giám sát đã tắt");
     expect(mockMonitoringApi.setEnabled).toHaveBeenCalledWith(false);
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getByText("Bạn đang xem dữ liệu đã lưu.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Nhật ký" }));
+    await screen.findByRole("button", { name: "corr-999" });
+    const realtime = screen.getByRole<HTMLButtonElement>("switch", { name: "Realtime" });
+    expect(realtime.disabled).toBe(true);
 
     fireEvent.click(control);
-    await screen.findByRole("tablist");
+    await screen.findByText("Đang bật");
     expect(mockMonitoringApi.setEnabled).toHaveBeenCalledWith(true);
   });
 
@@ -737,8 +749,8 @@ describe("SystemHealth PLG 6-Tab Monitoring", () => {
     );
 
     // Cập nhật danh sách người nhận qua API.
-    fireEvent.click(screen.getByRole("button", { name: "Sửa kênh EMAIL" }));
-    const recipientInput = screen.getByLabelText("Người nhận EMAIL");
+    fireEvent.click(screen.getByRole("button", { name: "Cài đặt kênh" }));
+    const recipientInput = screen.getByLabelText("Email nhận cảnh báo");
     fireEvent.change(recipientInput, { target: { value: "noc@haloticket.vn" } });
     fireEvent.click(screen.getByRole("button", { name: /Lưu cấu hình/ }));
     await waitFor(() =>
@@ -751,6 +763,8 @@ describe("SystemHealth PLG 6-Tab Monitoring", () => {
     expect(localStorage.getItem("haloticket_alert_emails")).toBeNull();
 
     // Gửi thử hiển thị trạng thái nhà cung cấp đã tiếp nhận yêu cầu.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Cài đặt kênh nhận cảnh báo" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Cài đặt kênh" }));
     fireEvent.click(screen.getByRole("button", { name: /Gửi thử EMAIL/ }));
     await screen.findByText("Provider đã chấp nhận");
   });

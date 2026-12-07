@@ -9,6 +9,8 @@ import type { CustomQuestionItem } from "@/types/organizer";
 import { eventApi } from "@/services/eventApi";
 import { bookingApi } from "@/services/bookingApi";
 import { paymentApi } from "@/services/paymentApi";
+import vnpayLogo from "@/assets/payment/vnpay.svg";
+import sepayLogo from "@/assets/payment/sepay.svg";
 import { isPaymentMethodEnabled } from "@/config/paymentMethods";
 import { userApi } from "@/services/userApi";
 import { CancelOrderModal } from "@/features/resale/components/CancelOrderModal";
@@ -923,9 +925,7 @@ export default function Checkout() {
                       readOnly
                       className="accent-blue-600 w-4 h-4"
                     />
-                    <span className="w-9 h-9 rounded-xl bg-blue-600/10 text-blue-600 font-black text-xs flex items-center justify-center shrink-0 border border-blue-500/20">
-                      VNPAY
-                    </span>
+                    <img src={vnpayLogo} alt="" className="h-9 w-14 shrink-0 rounded-lg border app-border bg-white object-contain p-1.5 sm:w-16" />
                     <div className="min-w-0">
                       <span className="text-xs md:text-sm font-extrabold app-text-main block">
                         {t("Cổng VNPAY (Thẻ ATM nội địa / Mã QR Ngân hàng / Internet Banking)")}
@@ -950,9 +950,7 @@ export default function Checkout() {
                       readOnly
                       className="accent-blue-600 w-4 h-4"
                     />
-                    <span className="w-9 h-9 rounded-xl bg-rose-600/10 text-rose-600 font-black text-xs flex items-center justify-center shrink-0 border border-rose-500/20">
-                      SePay
-                    </span>
+                    <img src={sepayLogo} alt="" className="h-9 w-14 shrink-0 rounded-lg border app-border bg-white object-contain p-1.5 sm:w-16" />
                     <div className="min-w-0">
                       <span className="text-xs md:text-sm font-extrabold app-text-main block">
                         {t("SePay - Chuyển khoản VietQR Nhanh 24/7")}
