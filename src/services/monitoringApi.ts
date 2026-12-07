@@ -152,6 +152,7 @@ export const monitoringIssuesChanged = "monitoring-issues-changed";
 export interface MonitoringControl {
   enabled: boolean;
   canChange: boolean;
+  pausedAt?: string;
   restart: { available: boolean; serviceIds: string[]; supportedServiceIds?: string[] };
   power?: { serviceIds: string[]; supportedServiceIds: string[] };
 }

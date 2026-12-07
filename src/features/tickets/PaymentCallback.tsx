@@ -14,43 +14,73 @@ export default function PaymentCallback() {
   const [searchParams] = useSearchParams();
 
   const vnpResponseCode = searchParams.get("vnp_ResponseCode");
-  const vnpTxnRef = searchParams.get("vnp_TxnRef");
-  const bookingIdParam = searchParams.get("bookingId") || vnpTxnRef;
+  const vnpTransactionStatus = searchParams.get("vnp_TransactionStatus");
+  const isVnPay = vnpResponseCode !== null || searchParams.has("vnp_TxnRef");
+  const bookingIdParam = isVnPay ? searchParams.get("vnp_TxnRef") : searchParams.get("bookingId");
 
   const [status, setStatus] = useState<"verifying" | "success" | "pending" | "error">("verifying");
   const [message, setMessage] = useState(t("Hệ thống đang xác thực giao dịch thanh toán..."));
 
   useEffect(() => {
     let isMounted = true;
+    const showPending = (detail: string) => {
+      if (isMounted) {
+        setStatus("pending");
+        setMessage(detail);
+      }
+    };
+    const reconciliationMessage = t("Chưa thể xác nhận giao dịch VNPay với HaloTicket. Nếu tài khoản đã bị trừ tiền, hãy kiểm tra lại giao dịch này và giữ mã giao dịch để đối soát.");
 
     /** Thực hiện chuỗi xác thực thanh toán (thăm dò tối đa 10 lần, và 20 lần cho chuyển vé), cập nhật trạng thái và thông báo; không cập nhật nếu component đã gỡ. */
     async function processCallback() {
       try {
         let isResale = false;
         try {
-          isResale = JSON.parse(localStorage.getItem("haloticket_pending_order") || "{}").kind === "RESALE";
+          const pending = JSON.parse(localStorage.getItem("haloticket_pending_order") || "{}");
+          isResale = pending.kind === "RESALE" && pending.bookingId === bookingIdParam;
         } catch {
           isResale = false;
         }
 
-        if (vnpResponseCode) {
-          if (vnpResponseCode !== "00") {
-            if (isMounted) {
-              setStatus("error");
-              setMessage(t("Thanh toán không thành công. Mã lỗi từ VNPay: {{code}}", { code: vnpResponseCode }));
-            }
-            return;
+        if (isVnPay && vnpResponseCode && vnpResponseCode !== "00") {
+          if (isMounted) {
+            setStatus("error");
+            setMessage(t("Thanh toán không thành công. Mã lỗi từ VNPay: {{code}}", { code: vnpResponseCode }));
           }
-          const confirmation = await paymentApi.confirmVnPayReturn(searchParams);
-          if (confirmation.RspCode !== "00") {
-            throw new Error(confirmation.Message || t("VNPay không xác nhận giao dịch"));
-          }
+          return;
         }
 
         if (!bookingIdParam) throw new Error(t("Thiếu mã giao dịch thanh toán"));
 
-        let paymentCompleted = false;
-        for (let attempt = 0; attempt < 10 && !paymentCompleted; attempt += 1) {
+        let targetCode = bookingIdParam;
+        if (isVnPay) {
+          if (vnpResponseCode !== "00" || vnpTransactionStatus !== "00") {
+            showPending(reconciliationMessage);
+            return;
+          }
+          const booking = await bookingApi.getBookingById(bookingIdParam);
+          if (booking?.id === bookingIdParam) {
+            isResale = false;
+            targetCode = booking.bookingCode || bookingIdParam;
+          } else {
+            const purchase = await marketplaceApi.getResalePurchaseStatus(bookingIdParam).catch(() => null);
+            if (purchase?.transactionId !== bookingIdParam) {
+              showPending(t("Chưa tìm thấy đơn tương ứng trong phiên hiện tại. Hãy đăng nhập bằng tài khoản đã đặt vé để kiểm tra lại. Nếu đã bị trừ tiền, hãy giữ mã giao dịch để đối soát."));
+              return;
+            }
+            isResale = true;
+          }
+          if (!isMounted) return;
+          const confirmation = await paymentApi.confirmVnPayReturn(searchParams);
+          if (confirmation?.RspCode !== "00" && confirmation?.RspCode !== "02") {
+            showPending(reconciliationMessage);
+            return;
+          }
+        }
+
+        // Với vé bán lại, trạng thái giao dịch do marketplace-service xác nhận.
+        let paymentCompleted = isVnPay && isResale;
+        for (let attempt = 0; attempt < 10 && !paymentCompleted && isMounted; attempt += 1) {
           const verification = await paymentApi.verifyPaymentStatus(bookingIdParam);
           paymentCompleted = Boolean(verification && ["COMPLETED", "PAID", "SUCCESS"].includes(verification.status));
           if (!paymentCompleted) await new Promise((resolve) => window.setTimeout(resolve, 1000));
@@ -67,10 +97,11 @@ export default function PaymentCallback() {
         if (isResale) {
           if (isMounted) setMessage(t("Thanh toán thành công. Đang chuyển quyền sở hữu vé..."));
           let transferCompleted = false;
-          for (let attempt = 0; attempt < 20 && !transferCompleted; attempt += 1) {
+          for (let attempt = 0; attempt < 20 && !transferCompleted && isMounted; attempt += 1) {
             const purchase = await marketplaceApi.getResalePurchaseStatus(bookingIdParam);
             if (["REFUND_PENDING", "REFUNDED", "CANCELLED", "EXPIRED"].includes(purchase.status)) {
-              throw new Error(t("Giao dịch chuyển vé không hoàn tất và đang được xử lý hoàn tiền"));
+              showPending(t("Giao dịch chuyển vé không hoàn tất. Hãy kiểm tra trạng thái hoàn tiền."));
+              return;
             }
             transferCompleted = purchase.status === "COMPLETED";
             if (!transferCompleted) await new Promise((resolve) => window.setTimeout(resolve, 1000));
@@ -84,14 +115,9 @@ export default function PaymentCallback() {
           }
         }
 
-        let targetCode = bookingIdParam;
-        try {
+        if (!isVnPay && !isResale && isMounted) {
           const bookingResp = await bookingApi.getBookingById(bookingIdParam);
-          if (bookingResp?.bookingCode) {
-            targetCode = bookingResp.bookingCode;
-          }
-        } catch {
-          // dùng bookingIdParam nếu không tra được mã đặt chỗ
+          targetCode = bookingResp?.bookingCode || bookingIdParam;
         }
 
         if (isMounted) {
@@ -104,8 +130,11 @@ export default function PaymentCallback() {
         }, 1200);
 
       } catch (err) {
-        console.error("Payment callback verification error:", err);
         if (isMounted) {
+          if (isVnPay && vnpResponseCode === "00") {
+            showPending(reconciliationMessage);
+            return;
+          }
           setStatus("error");
           setMessage(err instanceof Error ? err.message : t("Không thể xác thực giao dịch. Vui lòng thử lại."));
         }
@@ -116,7 +145,7 @@ export default function PaymentCallback() {
     return () => {
       isMounted = false;
     };
-  }, [searchParams, vnpResponseCode, bookingIdParam, navigate, t]);
+  }, [searchParams, isVnPay, vnpResponseCode, vnpTransactionStatus, bookingIdParam, navigate, t]);
 
   return (
     <div className="min-h-screen w-full flex flex-col items-center justify-center p-6 app-bg-page app-text-main font-sans">

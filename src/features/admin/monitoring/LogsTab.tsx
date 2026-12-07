@@ -53,6 +53,7 @@ interface LogPage {
 
 interface LogsTabProps {
   demoMode?: boolean;
+  monitoringPaused?: boolean;
   refreshKey: number;
   initialServiceId?: string;
   initialSource?: string;
@@ -63,6 +64,7 @@ interface LogsTabProps {
 
 export function LogsTab({
   demoMode = false,
+  monitoringPaused = false,
   refreshKey,
   initialServiceId,
   initialSource,
@@ -87,6 +89,8 @@ export function LogsTab({
   const [showMoreFilters, setShowMoreFilters] = useState(Boolean(initialCorrelationId || initialSource && initialSource !== "audit"));
 
   const [isRealtime, setIsRealtime] = useState(false);
+  const realtimeAvailable = !demoMode && !monitoringPaused;
+  const realtimeActive = realtimeAvailable && isRealtime;
   const [pageResult, setPageResult] = useState<LogPage | null>(null);
   const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -192,10 +196,10 @@ export function LogsTab({
       cancelled = true;
       activeFetchRef.current?.abort();
     };
-  }, [fetchLogsAndStats, refreshKey, liveAudit]);
+  }, [fetchLogsAndStats, refreshKey, liveAudit, monitoringPaused]);
 
   useEffect(() => {
-    if (!isRealtime || liveAudit || demoMode || pageIndex !== 0) return;
+    if (!realtimeActive || liveAudit || pageIndex !== 0) return;
     let cancelled = false;
     const schedule = () => {
       if (cancelled) return;
@@ -223,7 +227,7 @@ export function LogsTab({
       document.removeEventListener("visibilitychange", onVisibility);
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [isRealtime, liveAudit, demoMode, pageIndex, fetchLogsAndStats]);
+  }, [realtimeActive, liveAudit, pageIndex, fetchLogsAndStats]);
 
   const navigatePage = (direction: -1 | 1) => {
     if (!page || isLoading) return;
@@ -386,7 +390,7 @@ export function LogsTab({
       </div>
 
       {liveAudit ? (
-        <AdminAuditLogs />
+        <AdminAuditLogs monitoringPaused={monitoringPaused} />
       ) : (
         <>
           <MonitoringStatusBanner
@@ -462,17 +466,17 @@ export function LogsTab({
               <button
                 type="button"
                 role="switch"
-                aria-checked={isRealtime}
-                disabled={demoMode}
-                title={demoMode ? label("Realtime khả dụng với nguồn nhật ký trực tiếp", "Realtime is available with a live log source") : undefined}
+                aria-checked={realtimeActive}
+                disabled={!realtimeAvailable}
+                title={!realtimeAvailable ? label("Realtime chỉ khả dụng khi xem nhật ký trực tiếp", "Realtime is only available for live logs") : undefined}
                 onClick={() => setIsRealtime((prev) => !prev)}
                 className={`inline-flex items-center gap-1.5 min-h-9 px-2.5 rounded-md border text-xs font-semibold cursor-pointer disabled:cursor-default disabled:opacity-50 ${
-                  isRealtime
+                  realtimeActive
                     ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
                     : "app-border app-bg-card app-text-main"
                 }`}
               >
-                {isRealtime ? <FiPause className="w-3.5 h-3.5" aria-hidden="true" /> : <FiPlay className="w-3.5 h-3.5" aria-hidden="true" />}
+                {realtimeActive ? <FiPause className="w-3.5 h-3.5" aria-hidden="true" /> : <FiPlay className="w-3.5 h-3.5" aria-hidden="true" />}
                 <span>Realtime</span>
               </button>
 

@@ -429,8 +429,8 @@ export const aiApi = {
   },
 
   /** Lấy nhật ký hệ thống kèm trạng thái nguồn log; chấp nhận cả định dạng mảng cũ. */
-  getSystemLogs: async (): Promise<SystemLogsResponse> => {
-    const response = (await axiosClient.get('/admin/system-logs')) as unknown;
+  getSystemLogs: async (signal?: AbortSignal): Promise<SystemLogsResponse> => {
+    const response = (await axiosClient.get('/admin/system-logs', signal ? { signal } : undefined)) as unknown;
     if (Array.isArray(response)) {
             // Chấp nhận dạng mảng cũ mà không tự suy ra trạng thái nguồn.
       return { entries: response as SystemLogEntry[], source: { status: response.length ? 'ok' : 'empty' } };

@@ -9,6 +9,7 @@ import {
   FiLock,
   FiMail,
   FiPlus,
+  FiRotateCcw,
   FiSave,
   FiSend,
   FiTrash2,
@@ -17,6 +18,7 @@ import { SiZalo } from "react-icons/si";
 import { toast } from "sonner";
 import { AdminConfirmModal } from "@/components/admin/AdminConfirmModal";
 import { AdminDataState } from "@/components/admin/AdminDataState";
+import { AdminModal } from "@/components/admin/AdminModal";
 import { BlogPagination } from "@/components/blog/management/BlogManagementTable";
 import { useMonitoringApi } from "./monitoringClientContext";
 import { isAbortError, resolveMonitoringError, type MonitoringErrorInfo } from "@/services/monitoringApi";
@@ -39,9 +41,17 @@ import { formatTimestamp, useMonitoringLabel } from "./monitoringUtils";
 interface AlertsTabProps {
   refreshKey: number;
   servicesCatalog: MonitoredServiceRow[];
+  demoMode: boolean;
+  readOnly?: boolean;
 }
 
-export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
+const legacyRecipientKeys = {
+  EMAIL: "haloticket_alert_emails",
+  TELEGRAM: "haloticket_alert_telegram_chat_id",
+  ZALO: "haloticket_alert_zalo_user_id",
+};
+
+export function AlertsTab({ refreshKey, servicesCatalog, demoMode, readOnly = false }: AlertsTabProps) {
   const monitoringApi = useMonitoringApi();
   const { label, locale } = useMonitoringLabel();
   const [alertView, setAlertView] = useState<"active" | "history">("active");
@@ -55,8 +65,8 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<MonitoringErrorInfo | null>(null);
 
-  const [channelDrafts, setChannelDrafts] = useState<Record<string, { label: string; recipientsText: string; enabled: boolean }>>({});
-  const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
+  const [channelDrafts, setChannelDrafts] = useState<Record<string, { recipientsText: string; enabled: boolean }>>({});
+  const [channelSettingsOpen, setChannelSettingsOpen] = useState(false);
   const [showAllDeliveries, setShowAllDeliveries] = useState(false);
   const [savingChannels, setSavingChannels] = useState(false);
   const [testingChannelId, setTestingChannelId] = useState<string | null>(null);
@@ -68,18 +78,6 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
   const [savingRule, setSavingRule] = useState(false);
   const [deletingRule, setDeletingRule] = useState<AlertRuleRow | null>(null);
   const [deletingPending, setDeletingPending] = useState(false);
-
-  const syncChannelDrafts = useCallback((rows: AlertChannelRow[]) => {
-    const next: Record<string, { label: string; recipientsText: string; enabled: boolean }> = {};
-    for (const row of rows) {
-      next[row.id] = {
-        label: row.label,
-        recipientsText: row.recipients.join(", "),
-        enabled: row.enabled,
-      };
-    }
-    setChannelDrafts(next);
-  }, []);
 
   const loadAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -109,7 +107,6 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
 
       if (cRes.status === "fulfilled") {
         setChannelsEnv(cRes.value);
-        syncChannelDrafts(cRes.value.data ?? []);
       } else {
         captureError(cRes.reason);
       }
@@ -121,7 +118,7 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [monitoringApi, syncChannelDrafts]);
+  }, [monitoringApi]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -133,6 +130,7 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
   const alertHistory = useMemo(() => historyEnv?.data ?? [], [historyEnv?.data]);
   const rules = useMemo(() => rulesEnv?.data ?? [], [rulesEnv?.data]);
   const channels = useMemo(() => channelsEnv?.data ?? [], [channelsEnv?.data]);
+  const canEditChannels = !readOnly && channels.length > 0 && channelsEnv?.isStale === false;
   const deliveries = useMemo(() => deliveriesEnv?.data ?? [], [deliveriesEnv?.data]);
 
   const criticalOpenCount = activeAlerts.filter((a) => {
@@ -242,26 +240,63 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
     }
   };
 
+  const channelDraft = (channel: AlertChannelRow) => channelDrafts[channel.id] ?? {
+    recipientsText: channel.recipients.join(", "),
+    enabled: channel.enabled,
+  };
+
+  const openChannelSettings = () => {
+    setChannelDrafts({});
+    setChannelSettingsOpen(true);
+  };
+
+  const restoreLegacyRecipients = () => {
+    const restored = { ...channelDrafts };
+    let count = 0;
+    try {
+      for (const channel of channels) {
+        const draft = channelDraft(channel);
+        if (channel.recipients.length || draft.recipientsText.trim()) continue;
+        const key = legacyRecipientKeys[channel.type];
+        const recipientsText = key ? localStorage.getItem(key)?.trim() : "";
+        if (!recipientsText) continue;
+        restored[channel.id] = { ...draft, recipientsText };
+        count++;
+      }
+    } catch {
+      toast.error(label("Không đọc được cài đặt cũ trên trình duyệt.", "Could not read previous settings from this browser."));
+      return;
+    }
+    if (!count) {
+      toast.info(label("Không có người nhận cũ cho các kênh đang trống.", "No previous recipients found for empty channels."));
+      return;
+    }
+    setChannelDrafts(restored);
+    toast.info(label("Đã điền người nhận cũ. Kiểm tra lại rồi bấm Lưu cấu hình.", "Previous recipients filled in. Review them before saving."));
+  };
+
   const handleSaveChannels = async () => {
+    if (savingChannels || !canEditChannels) return;
     setSavingChannels(true);
     try {
-      const payload: AlertChannelInput[] = channels.map((ch) => {
-        const draft = channelDrafts[ch.id];
-        const recipients = (draft?.recipientsText ?? "")
+      const payload: AlertChannelInput[] = channels.filter((ch) => channelDrafts[ch.id]).map((ch) => {
+        const draft = channelDraft(ch);
+        const recipients = draft.recipientsText
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean);
         return {
           id: ch.id,
           type: ch.type,
-          label: draft?.label.trim() || ch.label,
+          label: ch.label,
           recipients,
-          enabled: draft?.enabled ?? ch.enabled,
+          enabled: draft.enabled,
         };
       });
       const res = await monitoringApi.updateAlertChannels(payload);
+      if (!res.data) throw new Error("Channel settings unavailable");
       setChannelsEnv(res);
-      if (res.data) syncChannelDrafts(res.data);
+      setChannelSettingsOpen(false);
       toast.success(label("Đã lưu cấu hình kênh thông báo trên máy chủ.", "Saved notification channels to backend."));
     } catch {
       toast.error(label("Lưu cấu hình kênh thông báo thất bại.", "Failed to save notification channels."));
@@ -304,6 +339,7 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
   };
 
   const handleTestChannel = async (channelId: string) => {
+    if (readOnly) return;
     setTestingChannelId(channelId);
     try {
       const res = await monitoringApi.testAlertChannel(channelId);
@@ -467,7 +503,8 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
                 setEditingRule(null);
                 setRuleModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border app-border app-bg-card hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-blue-600 dark:text-blue-400 cursor-pointer"
+              disabled={readOnly}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border app-border app-bg-card hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-blue-600 dark:text-blue-400 cursor-pointer disabled:opacity-50"
             >
               <FiPlus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{label("Thêm quy tắc", "Add Rule")}</span>
@@ -494,7 +531,7 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
                           type="checkbox"
                           aria-label={label(`Bật tắt ${rule.name}`, `Toggle ${rule.name}`)}
                           checked={rule.enabled}
-                          disabled={rule.managed}
+                          disabled={readOnly || rule.managed}
                           onChange={() => void handleToggleRule(rule)}
                           className="monitoring-switch cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                         />
@@ -529,7 +566,7 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            disabled={rule.managed}
+                            disabled={readOnly || rule.managed}
                             aria-label={label(`Chỉnh sửa ${rule.name}`, `Edit ${rule.name}`)}
                             onClick={() => {
                               setEditingRule(rule);
@@ -541,7 +578,7 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
                           </button>
                           <button
                             type="button"
-                            disabled={rule.managed}
+                            disabled={readOnly || rule.managed}
                             aria-label={label(`Xóa ${rule.name}`, `Delete ${rule.name}`)}
                             onClick={() => setDeletingRule(rule)}
                             className="p-1.5 rounded border app-border hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
@@ -561,130 +598,44 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
 
         <div className="space-y-4">
           <section className="app-bg-card border app-border rounded-xl p-5 shadow-xs space-y-3">
-            <h2 className="text-sm font-bold app-text-main">
-              {label("Kênh nhận cảnh báo", "Notification Channels")}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold app-text-main">
+                {label("Kênh nhận cảnh báo", "Notification Channels")}
+              </h2>
+              <button type="button" onClick={openChannelSettings} disabled={!channels.length || (!readOnly && !canEditChannels)}
+                className="inline-flex items-center gap-1.5 rounded-md border app-border px-2.5 py-1.5 text-xs font-bold app-text-brand cursor-pointer disabled:cursor-not-allowed disabled:opacity-45">
+                <FiEdit2 className="size-3.5" aria-hidden="true" />
+                {readOnly ? label("Xem cài đặt kênh", "View channel settings") : label("Cài đặt kênh", "Channel settings")}
+              </button>
+            </div>
             {channels.length === 0 ? (
-              <AdminDataState state="empty" message={label("Chưa có kênh thông báo từ máy chủ.", "No notification channels configured.")} />
+              <AdminDataState state="empty" message={label("Chưa tải được cấu hình kênh từ máy chủ.", "Channel settings unavailable from the server.")} />
             ) : (
-              <div className="space-y-2">
-                {channels.map((ch) => {
-                  const draft = channelDrafts[ch.id] ?? {
-                    label: ch.label,
-                    recipientsText: ch.recipients.join(", "),
-                    enabled: ch.enabled,
-                  };
-                  return (
-                    <div
-                      key={ch.id}
-                      className="border-b app-border py-1.5 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex w-[5.5rem] shrink-0 items-center gap-2 font-bold app-text-main">
-                          {channelIcon(ch.type)}
-                          {ch.label}
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-wrap gap-1">
-                          {ch.recipients.slice(0, 2).map((recipient, index) => (
-                            <span key={`${recipient}-${index}`} title={recipient}
-                              className="max-w-full truncate rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] app-text-main">
-                              {recipient}
-                            </span>
-                          ))}
-                          {ch.recipients.length > 2 && <span className="rounded-full app-bg-subnav px-2 py-0.5">+{ch.recipients.length - 2}</span>}
-                        </span>
-                        <span className="shrink-0">{channelStatusBadge(ch.status)}</span>
-                        <button type="button" aria-expanded={editingChannelId === ch.id}
-                          onClick={() => setEditingChannelId(editingChannelId === ch.id ? null : ch.id)}
-                          aria-label={label(`Sửa kênh ${ch.type}`, `Edit ${ch.type} channel`)}
-                          className="shrink-0 cursor-pointer rounded p-1.5 app-text-brand hover:bg-blue-500/10">
-                          <FiEdit2 className="size-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                      {editingChannelId === ch.id && (
-                        <div className="my-2 space-y-2 rounded-md app-bg-subnav p-2">
-                        <label className="inline-flex items-center gap-2 font-bold app-text-main cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={draft.enabled}
-                            onChange={(e) =>
-                              setChannelDrafts((prev) => ({
-                                ...prev,
-                                [ch.id]: { ...draft, enabled: e.target.checked },
-                              }))
-                            }
-                            className="accent-blue-600"
-                          />
-                          <span>{label("Bật kênh", "Enable channel")}</span>
-                        </label>
-
-                      <input
-                        type="text"
-                        aria-label={label(`Người nhận ${ch.type}`, `${ch.type} recipients`)}
-                        value={draft.recipientsText}
-                        onChange={(e) =>
-                          setChannelDrafts((prev) => ({
-                            ...prev,
-                            [ch.id]: { ...draft, recipientsText: e.target.value },
-                          }))
-                        }
-                        placeholder={label("Người nhận (cách nhau dấu phẩy)", "Recipients (comma-separated)")}
-                        className="w-full px-2.5 py-1.5 rounded border app-border app-bg-card font-mono text-[11px] app-text-main outline-none focus:border-blue-500"
-                      />
-
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => void handleTestChannel(ch.id)}
-                          disabled={testingChannelId === ch.id}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border app-border app-bg-card hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold app-text-brand cursor-pointer disabled:opacity-50"
-                        >
-                          <FiSend className="w-3 h-3" aria-hidden="true" />
-                          <span>
-                            {testingChannelId === ch.id
-                              ? label("Đang gửi thử...", "Testing...")
-                              : label(`Gửi thử ${ch.type}`, `Test ${ch.type}`)}
-                          </span>
-                        </button>
-                      </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-                {lastTestResult && (
-                  <div className="rounded-md border app-border app-bg-subnav px-3 py-2 text-[11px] flex items-center justify-between gap-2">
-                    <span className="app-text-muted">
-                      {label("Kết quả gửi thử:", "Test result:")} {lastTestResult.channelType}
+              <ul className="divide-y app-border text-xs">
+                {channels.map((ch) => (
+                  <li key={ch.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <span className="inline-flex min-w-[5.5rem] items-center gap-2 font-bold app-text-main">
+                      {channelIcon(ch.type)}
+                      {ch.label}
                     </span>
-                    <span className={`px-2 py-0.5 rounded font-bold border ${deliveryStatusLabel(lastTestResult.status).cls}`}>
-                      {deliveryStatusLabel(lastTestResult.status).text}
+                    <span className="min-w-0 flex-1 break-all app-text-muted">
+                      {ch.recipients.length
+                        ? <span title={ch.recipients.join(", ")}>{ch.recipients[0]}{ch.recipients.length > 1 ? ` +${ch.recipients.length - 1}` : ""}</span>
+                        : label("Chưa có người nhận", "No recipients")}
                     </span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button type="button"
-                    onClick={() => {
-                      const channel = channels.find((item) => item.id === editingChannelId) ?? channels.find((item) => item.enabled);
-                      if (channel) void handleTestChannel(channel.id);
-                    }}
-                    disabled={testingChannelId !== null || !channels.some((item) => item.enabled || item.id === editingChannelId)}
-                    className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-blue-600 px-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50">
-                    <FiSend className="size-3.5" aria-hidden="true" />
-                    {label("Gửi cảnh báo thử nghiệm", "Send test notification")}
-                  </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSaveChannels()}
-                  disabled={savingChannels}
-                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-9 rounded-md border app-border app-bg-card hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold app-text-main cursor-pointer disabled:opacity-50"
-                >
-                  <FiSave className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{savingChannels ? label("Đang lưu...", "Saving...") : label("Lưu cấu hình", "Save Configuration")}</span>
-                </button>
-                </div>
+                    {ch.enabled ? channelStatusBadge(ch.status) : <span className="app-text-muted">{label("Đã tắt", "Disabled")}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {lastTestResult && (
+              <div className="flex items-center justify-between gap-2 rounded-md border app-border app-bg-subnav px-3 py-2 text-[11px]">
+                <span className="app-text-muted">
+                  {label("Kết quả gửi thử:", "Test result:")} {lastTestResult.channelType}
+                </span>
+                <span className={`rounded border px-2 py-0.5 font-bold ${deliveryStatusLabel(lastTestResult.status).cls}`}>
+                  {deliveryStatusLabel(lastTestResult.status).text}
+                </span>
               </div>
             )}
           </section>
@@ -827,7 +778,7 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
                         <button
                           type="button"
                           onClick={() => void handleAcknowledge(alert)}
-                          disabled={acknowledgingId === alert.id || alert.canAcknowledge === false}
+                          disabled={readOnly || acknowledgingId === alert.id || alert.canAcknowledge === false}
                           aria-label={label(`Tiếp nhận ${alert.name}`, `Acknowledge ${alert.name}`)}
                           title={
                             alert.canAcknowledge === false
@@ -869,7 +820,80 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
         </span>
       </div>
 
-      {ruleModalOpen && (
+      {channelSettingsOpen && (
+        <AdminModal
+          title={label("Cài đặt kênh nhận cảnh báo", "Notification channel settings")}
+          subtitle={label("Chọn kênh và nhập người nhận cảnh báo.", "Choose channels and enter alert recipients.")}
+          icon={<FiBell className="size-5" aria-hidden="true" />}
+          onClose={() => setChannelSettingsOpen(false)}
+          maxWidth="xl"
+          pending={savingChannels || testingChannelId !== null}
+        >
+          <form className="space-y-4" onSubmit={(event) => {
+            event.preventDefault();
+            void handleSaveChannels();
+          }}>
+            {channels.map((ch) => {
+              const draft = channelDraft(ch);
+              const recipientLabel = {
+                EMAIL: label("Email nhận cảnh báo", "Recipient email addresses"),
+                TELEGRAM: label("Telegram Chat ID", "Telegram Chat ID"),
+                ZALO: label("Zalo User ID", "Zalo User ID"),
+              }[ch.type];
+              const canTest = ch.recipients.length > 0 && ["CONFIGURED", "CONNECTED", "READY"].includes(ch.status.toUpperCase());
+              return (
+                <fieldset key={ch.id} disabled={readOnly || savingChannels || testingChannelId !== null}
+                  className="space-y-2 rounded-lg border app-border app-bg-subnav px-3 pb-3 text-xs">
+                  <legend className="px-1">
+                    <span className="inline-flex items-center gap-2 font-bold app-text-main">{channelIcon(ch.type)}{ch.label}</span>
+                  </legend>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-2 font-semibold app-text-main">
+                      <input type="checkbox" checked={draft.enabled} className="accent-blue-600"
+                        onChange={(event) => setChannelDrafts({ ...channelDrafts, [ch.id]: { ...draft, enabled: event.target.checked } })} />
+                      {label("Bật kênh", "Enable channel")}
+                    </label>
+                    {channelStatusBadge(ch.status)}
+                  </div>
+                  <label className="block space-y-1 app-text-main">
+                    <span className="font-semibold">{recipientLabel}</span>
+                    <input value={draft.recipientsText}
+                      onChange={(event) => setChannelDrafts({ ...channelDrafts, [ch.id]: { ...draft, recipientsText: event.target.value } })}
+                      placeholder={label("Phân cách bằng dấu phẩy", "Separate recipients with commas")}
+                      className="block w-full rounded-md border app-border app-bg-card px-3 py-2 font-mono text-xs app-text-main focus:outline-blue-500" />
+                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="app-text-muted">{ch.type === "ZALO"
+                      ? label("Có thể lưu người nhận. Máy chủ chưa hỗ trợ gửi qua Zalo.", "Recipients can be saved. The server does not support Zalo delivery yet.")
+                      : label("Gửi thử dùng danh sách người nhận đã lưu.", "Testing uses saved recipients.")}</p>
+                    <button type="button" disabled={!canTest} onClick={() => void handleTestChannel(ch.id)}
+                      className="inline-flex items-center gap-1.5 rounded-md border app-border app-bg-card px-2.5 py-1.5 font-semibold app-text-brand cursor-pointer disabled:cursor-not-allowed disabled:opacity-45">
+                      <FiSend className="size-3.5" aria-hidden="true" />
+                      {testingChannelId === ch.id ? label("Đang gửi thử...", "Testing...") : label(`Gửi thử ${ch.type}`, `Test ${ch.type}`)}
+                    </button>
+                  </div>
+                </fieldset>
+              );
+            })}
+            <div className="flex flex-wrap justify-between gap-2 border-t app-border pt-3">
+              {!readOnly && !demoMode && (
+                <button type="button" onClick={restoreLegacyRecipients} disabled={savingChannels || testingChannelId !== null}
+                  className="inline-flex items-center gap-1.5 rounded-md border app-border px-3 py-2 text-xs font-bold app-text-brand cursor-pointer disabled:opacity-45">
+                  <FiRotateCcw className="size-3.5" aria-hidden="true" />
+                  {label("Lấy lại người nhận cũ", "Restore previous recipients")}
+                </button>
+              )}
+              <button type="submit" disabled={!canEditChannels || !Object.keys(channelDrafts).length || savingChannels || testingChannelId !== null}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45">
+                <FiSave className="size-3.5" aria-hidden="true" />
+                {savingChannels ? label("Đang lưu...", "Saving...") : label("Lưu cấu hình", "Save configuration")}
+              </button>
+            </div>
+          </form>
+        </AdminModal>
+      )}
+
+      {ruleModalOpen && !readOnly && (
         <AlertRuleModal
           rule={editingRule}
           servicesCatalog={servicesCatalog}
@@ -883,7 +907,7 @@ export function AlertsTab({ refreshKey, servicesCatalog }: AlertsTabProps) {
         />
       )}
 
-      {deletingRule && (
+      {deletingRule && !readOnly && (
         <AdminConfirmModal
           title={label("Xóa quy tắc cảnh báo", "Delete Alert Rule")}
           subtitle={label(
