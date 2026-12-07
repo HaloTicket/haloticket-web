@@ -182,10 +182,12 @@ function SystemHealthView({
   }>();
   const [control, setControl] = useState<MonitoringControl | null>(null);
   const [changing, setChanging] = useState(false);
+  const [confirmPause, setConfirmPause] = useState(false);
   const [restart, setRestart] = useState<MonitoringRestart | null>(null);
   const [restartTarget, setRestartTarget] = useState<{ serviceId: string; action: "stop" | "restart" } | null>(null);
   const [submittingRestart, setSubmittingRestart] = useState(false);
   const disabled = control?.enabled === false;
+  const viewRefreshKey = refreshKey + Number(disabled);
   const restartPending = restart?.status === "QUEUED" || restart?.status === "RUNNING";
 
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -226,10 +228,9 @@ function SystemHealthView({
   }, [monitoringApi]);
 
   useEffect(() => {
-    if (disabled) return;
     const controller = new AbortController();
     void Promise.resolve().then(() => loadOverview(controller.signal));
-    const timer = scenario ? undefined : window.setInterval(() => {
+    const timer = disabled || scenario ? undefined : window.setInterval(() => {
       if (!document.hidden) void loadOverview(controller.signal, true);
     }, 30_000);
     return () => {
@@ -261,14 +262,15 @@ function SystemHealthView({
     };
   }, [activeTab, disabled, monitoringApi, refreshKey, scenario, updateCertificateStatus]);
 
-  const handleToggle = async () => {
-    if (!control || changing) return;
+  const handleToggle = async (enabled: boolean) => {
+    if (!control?.canChange || control.enabled === enabled || changing) return;
     setChanging(true);
     try {
       ++controlVersion.current;
-      const result = await monitoringApi.setEnabled(!control.enabled);
+      const result = await monitoringApi.setEnabled(enabled);
       ++controlVersion.current;
       setControl(result);
+      setConfirmPause(false);
       window.dispatchEvent(new Event(monitoringIssuesChanged));
     } catch {
       toast.error(label("Không thể đổi trạng thái giám sát.", "Could not change monitoring status."));
@@ -538,7 +540,10 @@ function SystemHealthView({
                 aria-label={label("Bật giám sát hệ thống", "Enable system monitoring")}
                 checked={control.enabled}
                 disabled={!control.canChange || changing}
-                onChange={() => void handleToggle()}
+                onChange={() => {
+                  if (control.enabled) setConfirmPause(true);
+                  else void handleToggle(true);
+                }}
               />
               {control.enabled ? label("Đang bật", "Enabled") : label("Đã tắt", "Disabled")}
             </label>
@@ -586,11 +591,13 @@ function SystemHealthView({
         </div>
       </header>
 
-      {disabled ? (
+      {disabled && (
         <p role="status" className="rounded-lg border app-border app-bg-card p-4 text-sm app-text-muted">
-          {label("Bật lại giám sát để xem dữ liệu và kiểm tra dịch vụ.", "Enable monitoring to view data and check services.")}
+          {control.pausedAt
+            ? label("Đang xem dữ liệu đã lưu đến", "Viewing saved data through") + " " + formatTimestamp(control.pausedAt, locale, "datetime")
+            : label("Bạn đang xem dữ liệu đã lưu.", "You are viewing saved data.")}
         </p>
-      ) : <>
+      )}
       {/* Thanh điều hướng sáu tab */}
       <div
         role="tablist"
@@ -599,7 +606,7 @@ function SystemHealthView({
       >
         {tabs.map((tab, index) => {
           const isActive = activeTab === tab.id;
-          const issues = tabIssues[tab.id] ?? 0;
+          const issues = disabled ? 0 : (tabIssues[tab.id] ?? 0);
           const issueLabel = tab.id === "logs"
             ? label("Có lỗi trong nhật ký 24 giờ qua", "Log errors in the last 24 hours")
             : label(`${issues} bất thường`, `${issues} issues`);
@@ -674,7 +681,7 @@ function SystemHealthView({
             loading={overviewLoading}
             error={overviewError}
             onRetry={() => void loadOverview()}
-            refreshKey={refreshKey}
+            refreshKey={viewRefreshKey}
             grafanaUrl={grafanaUrl}
             onNavigateTab={(tab, opts) => setNavigation(tab, opts)}
           />
@@ -695,17 +702,17 @@ function SystemHealthView({
             </p>
           )}
           <ServicesTab
-            refreshKey={refreshKey}
+            refreshKey={viewRefreshKey}
             initialServiceId={selectedService}
             grafanaUrl={grafanaUrl}
-            canRestart={(id) => !scenario && !submittingRestart && !restartPending
+            canRestart={(id) => !disabled && !scenario && !submittingRestart && !restartPending
               && control?.restart.available === true && control.restart.serviceIds.includes(id)}
-            supportsRestart={(id) => !scenario && Boolean(
+            supportsRestart={(id) => !disabled && !scenario && Boolean(
               control?.restart.supportedServiceIds?.includes(id) || control?.restart.serviceIds.includes(id),
             )}
             restartInProgress={submittingRestart || restartPending}
             onRestart={(serviceId) => setRestartTarget({ serviceId, action: "restart" })}
-            power={!scenario && control?.power ? {
+            power={!disabled && !scenario && control?.power ? {
               ...control.power,
               onStop: (serviceId) => setRestartTarget({ serviceId, action: "stop" }),
             } : undefined}
@@ -715,7 +722,7 @@ function SystemHealthView({
         )}
         {activeTab === "performance" && (
           <PerformanceTab
-            refreshKey={refreshKey}
+            refreshKey={viewRefreshKey}
             initialServiceId={selectedService}
             servicesCatalog={servicesCatalog}
           />
@@ -723,7 +730,8 @@ function SystemHealthView({
         {activeTab === "logs" && (
           <LogsTab
             demoMode={Boolean(scenario)}
-            refreshKey={refreshKey}
+            monitoringPaused={disabled}
+            refreshKey={viewRefreshKey}
             initialServiceId={selectedService}
             initialSource={logSource}
             initialCorrelationId={correlationId}
@@ -731,12 +739,26 @@ function SystemHealthView({
             grafanaUrl={grafanaUrl}
           />
         )}
-        {activeTab === "ssl" && <SslTab refreshKey={refreshKey} onCertificateStatus={updateCertificateStatus} />}
+        {activeTab === "ssl" && <SslTab refreshKey={viewRefreshKey} onCertificateStatus={updateCertificateStatus} readOnly={disabled} />}
         {activeTab === "alerts" && (
-          <AlertsTab refreshKey={refreshKey} servicesCatalog={servicesCatalog} demoMode={Boolean(scenario)} />
+          <AlertsTab refreshKey={viewRefreshKey} servicesCatalog={servicesCatalog} demoMode={Boolean(scenario)} readOnly={disabled} />
         )}
       </div>
-      </>}
+      {confirmPause && (
+        <AdminConfirmModal
+          title={label("Tắt giám sát hệ thống?", "Turn off system monitoring?")}
+          subtitle={label(
+            "Admin sẽ ngừng cập nhật dữ liệu mới. Bạn vẫn có thể xem kết quả đã lưu trong cả sáu tab.",
+            "Admin will stop live updates. You can still view saved results in all six tabs.",
+          )}
+          confirmText={label("Tắt giám sát", "Turn off monitoring")}
+          cancelText={label("Hủy", "Cancel")}
+          onClose={() => setConfirmPause(false)}
+          onConfirm={() => void handleToggle(false)}
+          confirmDisabled={control?.enabled !== true || !control.canChange}
+          pending={changing}
+        />
+      )}
       {restartTarget && !disabled && !scenario && (
         <AdminConfirmModal
           title={`${actionLabels[restartTarget.action]} ${restartTarget.serviceId}?`}

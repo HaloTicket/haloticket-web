@@ -38,7 +38,7 @@ export interface AuditLogItem {
 }
 
 /** Bảng nhật ký kiểm toán hệ thống: tự làm mới có giãn cách khi lỗi, lọc theo trạng thái, dịch vụ và từ khóa, phân trang, xem chi tiết, sao chép và xuất CSV. */
-export function AdminAuditLogs() {
+export function AdminAuditLogs({ monitoringPaused = false }: { monitoringPaused?: boolean }) {
   const { t, i18n } = useTranslation();
   /** Chọn chuỗi tiếng Việt hoặc tiếng Anh theo ngôn ngữ hiện tại. */
   const label = (vi: string, en: string) =>
@@ -47,6 +47,7 @@ export function AdminAuditLogs() {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRealtime, setIsRealtime] = useState(true);
+  const realtimeActive = isRealtime && !monitoringPaused;
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedService, setSelectedService] = useState("ALL");
   const [filterMode, setFilterMode] = useState<"ALL" | "ERRORS_AND_WARNS" | "ERROR" | "WARN" | "HEALTHY">("ALL");
@@ -61,10 +62,11 @@ export function AdminAuditLogs() {
 
   // tải nhật ký thật từ backend; trả về `true` khi backend có phản hồi
   /** Gọi API lấy nhật ký, chuẩn hóa dữ liệu rồi gộp vào danh sách hiện có (tối đa 500 dòng, không trùng mã). */
-  const fetchLogs = async (isInitial = false): Promise<boolean> => {
+  const fetchLogs = async (isInitial = false, signal?: AbortSignal): Promise<boolean> => {
     if (isInitial) setIsLoading(true);
     try {
-      const data = await aiApi.getSystemLogs();
+      const data = await aiApi.getSystemLogs(signal);
+      if (signal?.aborted) return false;
       const mapped: AuditLogItem[] = data.entries.map((item) => {
         const status = item.status === "ERROR" || item.status === "WARN" ? item.status : "INFO";
         const time = item.time || "";
@@ -85,6 +87,7 @@ export function AdminAuditLogs() {
       });
 
       setLogs((prev) => {
+        if (monitoringPaused) return mapped.slice(0, MAX_LOGS);
         const incoming = new Map(mapped.map((m) => [m.id, m]));
         const kept = prev.filter((l) => !incoming.has(l.id));
         return [...mapped, ...kept].slice(0, MAX_LOGS);
@@ -94,6 +97,7 @@ export function AdminAuditLogs() {
       failuresRef.current = 0;
       return true;
     } catch (err) {
+      if (signal?.aborted) return false;
       // giữ các dòng đang có nhưng báo rằng lần làm mới thất bại
       failuresRef.current += 1;
       const info = resolveAiError(err);
@@ -104,16 +108,17 @@ export function AdminAuditLogs() {
       );
       return false;
     } finally {
-      if (isInitial) setIsLoading(false);
+      if (isInitial && !signal?.aborted) setIsLoading(false);
     }
   };
 
   // làm mới theo thời gian thực: mỗi 5 giây, giãn dần sau các lần lỗi, tạm dừng khi tab bị ẩn
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
     /** Hẹn lần làm mới kế tiếp với độ trễ tăng theo số lần lỗi liên tiếp. */
     const schedule = () => {
-      if (cancelled || !isRealtime) return;
+      if (cancelled || !realtimeActive) return;
       const delay = Math.min(POLL_MS * 2 ** failuresRef.current, MAX_BACKOFF_MS);
       timerRef.current = setTimeout(tick, delay);
     };
@@ -124,26 +129,27 @@ export function AdminAuditLogs() {
         schedule();
         return;
       }
-      await fetchLogs(false);
+      await fetchLogs(false, controller.signal);
       schedule();
     };
     /** Khi tab hiện lại thì làm mới ngay thay vì chờ lần hẹn. */
     const onVisibility = () => {
-      if (cancelled || !isRealtime || document.hidden) return;
+      if (cancelled || !realtimeActive || document.hidden) return;
       if (timerRef.current) clearTimeout(timerRef.current);
       void tick();
     };
     void Promise.resolve().then(() => {
-      if (!cancelled) return fetchLogs(true);
+      if (!cancelled) return fetchLogs(true, controller.signal);
     }).then(schedule);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelled = true;
+      controller.abort();
       document.removeEventListener("visibilitychange", onVisibility);
       if (timerRef.current) clearTimeout(timerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRealtime]);
+  }, [realtimeActive, monitoringPaused]);
 
   // các dịch vụ không trùng nhau
   const serviceOptions = useMemo(() => {
@@ -277,7 +283,7 @@ export function AdminAuditLogs() {
               <FiFileText className="w-4 h-4 text-blue-500" />
               <span>{label("Nhật ký kiểm toán hệ thống (Audit Logs & Error Tracing)", "System Audit Logs & Error Tracing")}</span>
             </h2>
-            {isRealtime ? (
+            {realtimeActive ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 {label("LIVE Real-time (5s)", "LIVE Real-time (5s)")}
@@ -296,15 +302,16 @@ export function AdminAuditLogs() {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
+            disabled={monitoringPaused}
             onClick={() => setIsRealtime(!isRealtime)}
-            className={`inline-flex items-center min-h-9 gap-1.5 px-3 rounded-md text-xs font-semibold border app-border transition-colors cursor-pointer ${
-              isRealtime
+            className={`inline-flex items-center min-h-9 gap-1.5 px-3 rounded-md text-xs font-semibold border app-border transition-colors cursor-pointer disabled:opacity-50 ${
+              realtimeActive
                 ? "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200"
                 : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
             }`}
           >
-            {isRealtime ? <FiPause className="w-3.5 h-3.5" /> : <FiPlay className="w-3.5 h-3.5" />}
-            <span>{isRealtime ? label("Tạm dừng Realtime", "Pause Real-time") : label("Bật Realtime (5s)", "Enable Real-time (5s)")}</span>
+            {realtimeActive ? <FiPause className="w-3.5 h-3.5" /> : <FiPlay className="w-3.5 h-3.5" />}
+            <span>{realtimeActive ? label("Tạm dừng Realtime", "Pause Real-time") : label("Bật Realtime (5s)", "Enable Real-time (5s)")}</span>
           </button>
 
           <button

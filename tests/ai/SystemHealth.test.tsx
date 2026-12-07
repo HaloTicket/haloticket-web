@@ -493,19 +493,31 @@ describe("SystemHealth PLG 6-Tab Monitoring", () => {
   });
 
   it("pauses and restores monitoring using the server control state", async () => {
-    mockMonitoringApi.setEnabled.mockImplementation(async (enabled: boolean) => ({
-      enabled, canChange: true, restart: { available: false, serviceIds: [] },
-    }));
-    render(<SystemHealth />);
+    let enabled = true;
+    const controlState = () => ({ enabled, canChange: true, restart: { available: false, serviceIds: [] } });
+    mockMonitoringApi.getControl.mockImplementation(async () => controlState());
+    mockMonitoringApi.setEnabled.mockImplementation(async (nextEnabled: boolean) => {
+      enabled = nextEnabled;
+      return controlState();
+    });
+    render(<MemoryRouter initialEntries={["/admin/monitoring?tab=overview"]}><SystemHealth /></MemoryRouter>);
 
     const control = await screen.findByRole("switch", { name: "Bật giám sát hệ thống" });
     fireEvent.click(control);
+    const dialog = await screen.findByRole("alertdialog", { name: "Tắt giám sát hệ thống?" });
+    expect(within(dialog).getByText(/Admin sẽ ngừng cập nhật dữ liệu mới/)).toBeTruthy();
+    expect(mockMonitoringApi.setEnabled).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tắt giám sát" }));
     await screen.findByText("Giám sát đã tắt");
     expect(mockMonitoringApi.setEnabled).toHaveBeenCalledWith(false);
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getByText("Bạn đang xem dữ liệu đã lưu.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Nhật ký" }));
+    await screen.findByRole("button", { name: "corr-999" });
+    const realtime = screen.getByRole<HTMLButtonElement>("switch", { name: "Realtime" });
+    expect(realtime.disabled).toBe(true);
 
     fireEvent.click(control);
-    await screen.findByRole("tablist");
+    await screen.findByText("Đang bật");
     expect(mockMonitoringApi.setEnabled).toHaveBeenCalledWith(true);
   });
 

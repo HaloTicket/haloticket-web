@@ -22,10 +22,11 @@ import { formatTimestamp, useMonitoringLabel } from "./monitoringUtils";
 
 interface SslTabProps {
   refreshKey: number;
+  readOnly?: boolean;
   onCertificateStatus?: (result: MonitoringEnvelope<SslCertificateRow[]>) => void;
 }
 
-export function SslTab({ refreshKey, onCertificateStatus }: SslTabProps) {
+export function SslTab({ refreshKey, onCertificateStatus, readOnly = false }: SslTabProps) {
   const monitoringApi = useMonitoringApi();
   const { label, locale } = useMonitoringLabel();
   const [certsEnv, setCertsEnv] = useState<MonitoringEnvelope<SslCertificateRow[]> | null>(null);
@@ -74,6 +75,7 @@ export function SslTab({ refreshKey, onCertificateStatus }: SslTabProps) {
   }, [refreshKey, loadSsl]);
 
   const handleCheckDomain = async (targetDomain: string) => {
+    if (readOnly) return;
     const clean = targetDomain
       .trim()
       .replace(/^https?:\/\//i, "")
@@ -277,7 +279,7 @@ export function SslTab({ refreshKey, onCertificateStatus }: SslTabProps) {
                         <button
                           type="button"
                           onClick={() => void handleCheckDomain(cert.domain)}
-                          disabled={checkingDomain === cert.domain}
+                          disabled={readOnly || checkingDomain === cert.domain}
                           aria-label={label(`Kiểm tra lại ${cert.domain}`, `Re-check ${cert.domain}`)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded border app-border app-bg-subnav hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold app-text-main cursor-pointer disabled:opacity-50"
                         >
@@ -311,6 +313,7 @@ export function SslTab({ refreshKey, onCertificateStatus }: SslTabProps) {
                 <input
                 type="text"
                 value={domainInput}
+                disabled={readOnly}
                 onChange={(e) => setDomainInput(e.target.value)}
                 placeholder={label("Nhập domain cần kiểm tra (vd: example.com)", "Enter domain (e.g. example.com)")}
                   className="w-full min-w-0 pl-8 pr-3 min-h-9 text-xs rounded-md border app-border app-bg-subnav app-text-main outline-none focus:border-blue-500"
@@ -318,7 +321,7 @@ export function SslTab({ refreshKey, onCertificateStatus }: SslTabProps) {
               </label>
               <button
                 type="submit"
-                disabled={checkingDomain !== null}
+                disabled={readOnly || checkingDomain !== null}
                 className="px-3.5 min-h-9 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
               >
                 {checkingDomain ? label("Đang quét...", "Checking...") : label("Kiểm tra SSL", "Check SSL")}

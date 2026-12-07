@@ -42,6 +42,7 @@ interface AlertsTabProps {
   refreshKey: number;
   servicesCatalog: MonitoredServiceRow[];
   demoMode: boolean;
+  readOnly?: boolean;
 }
 
 const legacyRecipientKeys = {
@@ -50,7 +51,7 @@ const legacyRecipientKeys = {
   ZALO: "haloticket_alert_zalo_user_id",
 };
 
-export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabProps) {
+export function AlertsTab({ refreshKey, servicesCatalog, demoMode, readOnly = false }: AlertsTabProps) {
   const monitoringApi = useMonitoringApi();
   const { label, locale } = useMonitoringLabel();
   const [alertView, setAlertView] = useState<"active" | "history">("active");
@@ -129,7 +130,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
   const alertHistory = useMemo(() => historyEnv?.data ?? [], [historyEnv?.data]);
   const rules = useMemo(() => rulesEnv?.data ?? [], [rulesEnv?.data]);
   const channels = useMemo(() => channelsEnv?.data ?? [], [channelsEnv?.data]);
-  const canEditChannels = channels.length > 0 && channelsEnv?.isStale === false;
+  const canEditChannels = !readOnly && channels.length > 0 && channelsEnv?.isStale === false;
   const deliveries = useMemo(() => deliveriesEnv?.data ?? [], [deliveriesEnv?.data]);
 
   const criticalOpenCount = activeAlerts.filter((a) => {
@@ -338,6 +339,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
   };
 
   const handleTestChannel = async (channelId: string) => {
+    if (readOnly) return;
     setTestingChannelId(channelId);
     try {
       const res = await monitoringApi.testAlertChannel(channelId);
@@ -501,7 +503,8 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
                 setEditingRule(null);
                 setRuleModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border app-border app-bg-card hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-blue-600 dark:text-blue-400 cursor-pointer"
+              disabled={readOnly}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border app-border app-bg-card hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-blue-600 dark:text-blue-400 cursor-pointer disabled:opacity-50"
             >
               <FiPlus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{label("Thêm quy tắc", "Add Rule")}</span>
@@ -528,7 +531,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
                           type="checkbox"
                           aria-label={label(`Bật tắt ${rule.name}`, `Toggle ${rule.name}`)}
                           checked={rule.enabled}
-                          disabled={rule.managed}
+                          disabled={readOnly || rule.managed}
                           onChange={() => void handleToggleRule(rule)}
                           className="monitoring-switch cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                         />
@@ -563,7 +566,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            disabled={rule.managed}
+                            disabled={readOnly || rule.managed}
                             aria-label={label(`Chỉnh sửa ${rule.name}`, `Edit ${rule.name}`)}
                             onClick={() => {
                               setEditingRule(rule);
@@ -575,7 +578,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
                           </button>
                           <button
                             type="button"
-                            disabled={rule.managed}
+                            disabled={readOnly || rule.managed}
                             aria-label={label(`Xóa ${rule.name}`, `Delete ${rule.name}`)}
                             onClick={() => setDeletingRule(rule)}
                             className="p-1.5 rounded border app-border hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
@@ -599,10 +602,10 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
               <h2 className="text-sm font-bold app-text-main">
                 {label("Kênh nhận cảnh báo", "Notification Channels")}
               </h2>
-              <button type="button" onClick={openChannelSettings} disabled={!canEditChannels}
+              <button type="button" onClick={openChannelSettings} disabled={!channels.length || (!readOnly && !canEditChannels)}
                 className="inline-flex items-center gap-1.5 rounded-md border app-border px-2.5 py-1.5 text-xs font-bold app-text-brand cursor-pointer disabled:cursor-not-allowed disabled:opacity-45">
                 <FiEdit2 className="size-3.5" aria-hidden="true" />
-                {label("Cài đặt kênh", "Channel settings")}
+                {readOnly ? label("Xem cài đặt kênh", "View channel settings") : label("Cài đặt kênh", "Channel settings")}
               </button>
             </div>
             {channels.length === 0 ? (
@@ -775,7 +778,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
                         <button
                           type="button"
                           onClick={() => void handleAcknowledge(alert)}
-                          disabled={acknowledgingId === alert.id || alert.canAcknowledge === false}
+                          disabled={readOnly || acknowledgingId === alert.id || alert.canAcknowledge === false}
                           aria-label={label(`Tiếp nhận ${alert.name}`, `Acknowledge ${alert.name}`)}
                           title={
                             alert.canAcknowledge === false
@@ -839,7 +842,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
               }[ch.type];
               const canTest = ch.recipients.length > 0 && ["CONFIGURED", "CONNECTED", "READY"].includes(ch.status.toUpperCase());
               return (
-                <fieldset key={ch.id} disabled={savingChannels || testingChannelId !== null}
+                <fieldset key={ch.id} disabled={readOnly || savingChannels || testingChannelId !== null}
                   className="space-y-2 rounded-lg border app-border app-bg-subnav px-3 pb-3 text-xs">
                   <legend className="px-1">
                     <span className="inline-flex items-center gap-2 font-bold app-text-main">{channelIcon(ch.type)}{ch.label}</span>
@@ -873,7 +876,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
               );
             })}
             <div className="flex flex-wrap justify-between gap-2 border-t app-border pt-3">
-              {!demoMode && (
+              {!readOnly && !demoMode && (
                 <button type="button" onClick={restoreLegacyRecipients} disabled={savingChannels || testingChannelId !== null}
                   className="inline-flex items-center gap-1.5 rounded-md border app-border px-3 py-2 text-xs font-bold app-text-brand cursor-pointer disabled:opacity-45">
                   <FiRotateCcw className="size-3.5" aria-hidden="true" />
@@ -890,7 +893,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
         </AdminModal>
       )}
 
-      {ruleModalOpen && (
+      {ruleModalOpen && !readOnly && (
         <AlertRuleModal
           rule={editingRule}
           servicesCatalog={servicesCatalog}
@@ -904,7 +907,7 @@ export function AlertsTab({ refreshKey, servicesCatalog, demoMode }: AlertsTabPr
         />
       )}
 
-      {deletingRule && (
+      {deletingRule && !readOnly && (
         <AdminConfirmModal
           title={label("Xóa quy tắc cảnh báo", "Delete Alert Rule")}
           subtitle={label(
