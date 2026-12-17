@@ -23,11 +23,10 @@ import {
   FiArrowRight,
   FiLogOut,
   FiCamera,
-  FiCopy,
   FiCheck,
   FiStar,
 } from "react-icons/fi";
-import { FaTicketAlt, FaGem } from "react-icons/fa";
+import { FaTicketAlt } from "react-icons/fa";
 
 /** Tạo bản nháp biểu mẫu chỉnh sửa hồ sơ từ hồ sơ hiện có, thay giá trị thiếu bằng chuỗi rỗng (giới tính mặc định `OTHER`). */
 function createProfileDraft(profile: UserProfile): UserProfileUpdateRequest {
@@ -39,20 +38,18 @@ function createProfileDraft(profile: UserProfile): UserProfileUpdateRequest {
   };
 }
 
-/** Trang hồ sơ người dùng gồm các tab thông tin, bảo mật, hội viên, eKYC và vé; tab đang chọn đồng bộ với tham số `tab` trên URL. Cho phép sửa hồ sơ, đổi ảnh đại diện, đổi mật khẩu, sao chép mã hội viên và đăng xuất. */
+/** Trang hồ sơ gồm thông tin cá nhân, bảo mật, eKYC và vé. Tham số `tab` xác định mục hiển thị ban đầu. */
 export default function Profile() {
   useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get("tab") || "info";
 
-  const [activeTab, setActiveTab] = useState<"info" | "security" | "membership" | "ekyc" | "tickets">(
+  const [activeTab, setActiveTab] = useState<"info" | "security" | "ekyc" | "tickets">(
     initialTab === "tickets"
       ? "tickets"
       : initialTab === "ekyc"
       ? "ekyc"
-      : initialTab === "membership"
-      ? "membership"
       : initialTab === "security"
       ? "security"
       : "info"
@@ -131,9 +128,6 @@ export default function Profile() {
   const [passwordSuccess, setPasswordSuccess] = useState(false);
   const [passwordError, setPasswordError] = useState("");
 
-  // trạng thái sao chép mã hội viên
-  const [copied, setCopied] = useState(false);
-
   useEffect(() => {
     if (!getKeycloakSession().isAuthenticated()) {
       navigate(PATHS.LOGIN, { replace: true });
@@ -164,7 +158,7 @@ export default function Profile() {
   }, [navigate]);
 
   /** Chuyển tab, cập nhật tham số `tab` trên URL và xóa các thông báo thành công hoặc lỗi cũ. */
-  const handleTabChange = (tab: "info" | "security" | "membership" | "ekyc" | "tickets") => {
+  const handleTabChange = (tab: "info" | "security" | "ekyc" | "tickets") => {
     setActiveTab(tab);
     setSearchParams(tab === "info" ? {} : { tab });
     setSaveSuccess(false);
@@ -237,14 +231,6 @@ export default function Profile() {
     } finally {
       setPasswordSaving(false);
     }
-  };
-
-  /** Sao chép mã hội viên vào clipboard và hiện trạng thái đã sao chép trong 2 giây. */
-  const handleCopyMemberId = () => {
-    const memberId = profile.id || "HT-883921-VIP";
-    navigator.clipboard.writeText(memberId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   /** Đăng xuất khỏi Keycloak, phát sự kiện `auth-changed` và quay về trang chủ. */
@@ -361,19 +347,6 @@ export default function Profile() {
             >
               <FiShield className={`w-4 h-4 ${activeTab === "security" ? "text-white" : "text-emerald-500"}`} />
               <span>{translate("Bảo mật & Mật khẩu")}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabChange("membership")}
-              className={`shrink-0 flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-semibold transition-colors cursor-pointer lg:w-full ${
-                activeTab === "membership"
-                  ? "bg-blue-600 text-white"
-                  : "app-text-main hover:bg-slate-100 dark:hover:bg-slate-800"
-              }`}
-            >
-              <FaGem className={`w-4 h-4 ${activeTab === "membership" ? "text-white" : "text-amber-500"}`} />
-              <span>{translate("Thẻ thành viên VIP")}</span>
             </button>
 
             <button
@@ -811,99 +784,7 @@ export default function Profile() {
             </div>
           )}
 
-          {/* TAB 3: THẺ THÀNH VIÊN VIP */}
-          {activeTab === "membership" && (
-            <div className="rounded-2xl app-bg-card border app-border p-5 shadow-sm space-y-6 sm:p-7">
-              <div className="border-b app-border pb-5">
-                <h3 className="text-xl font-bold app-text-main">{translate("Thẻ thành viên HaloTicket VIP")}</h3>
-                <p className="text-xs sm:text-sm app-text-muted mt-1">
-                  {translate("Đặc quyền thành viên, tích lũy điểm thưởng và ưu tiên mua vé sớm.")}</p>
-              </div>
-
-              {/* Digital Member Card */}
-              <div className="relative overflow-hidden rounded-3xl bg-gradient-to-tr from-slate-900 via-indigo-950 to-blue-900 text-white p-6 sm:p-8 shadow-2xl border border-white/10">
-                <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
-                <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />
-
-                <div className="flex items-center justify-between relative z-10 mb-8">
-                  <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold shadow-md">
-                      <FaTicketAlt className="w-4 h-4 transform -rotate-12" />
-                    </div>
-                    <span className="text-xl font-extrabold tracking-tight text-white">HaloTicket</span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
-                    <FaGem className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{translate("Silver Member")}</span>
-                  </div>
-                </div>
-
-                <div className="relative z-10 space-y-6">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold tracking-widest text-slate-400 block mb-1">
-                      {translate("Chủ thẻ thành viên")}</span>
-                    <h4 className="text-2xl font-bold tracking-wide text-white">
-                      {profile.fullName || translate("Khách hàng HaloTicket")}
-                    </h4>
-                  </div>
-
-                  <div className="flex flex-wrap items-end justify-between gap-4 pt-4 border-t border-white/10">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold tracking-widest text-slate-400 block mb-1">
-                        {translate("Mã định danh thẻ")}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm sm:text-base font-bold text-slate-200">
-                          {profile.id ? `HT-${profile.id.slice(0, 8).toUpperCase()}` : "HT-883921-VIP"}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleCopyMemberId}
-                          className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 transition-colors cursor-pointer"
-                          title={translate("Sao chép mã thẻ")}
-                        >
-                          {copied ? <FiCheck className="w-3.5 h-3.5 text-emerald-400" /> : <FiCopy className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold tracking-widest text-slate-400 block mb-1">
-                        {translate("Điểm thưởng tích lũy")}</span>
-                      <span className="text-xl font-extrabold text-amber-400">1,250 PTS</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* VIP Perks List */}
-              <div className="space-y-3 pt-2">
-                <h4 className="text-sm font-bold uppercase tracking-wider app-text-muted">
-                  {translate("Đặc quyền thành viên Silver VIP")}</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900/40 flex items-start gap-3">
-                    <FiCheckCircle className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                    <div>
-                      <h5 className="text-xs font-bold app-text-main">{translate("Ưu tiên đặt vé sớm")}</h5>
-                      <p className="text-[11px] app-text-muted mt-0.5">
-                        {translate("Mở bán sớm 1 giờ trước giờ công khai cho các sự kiện độc quyền.")}</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3.5 rounded-2xl bg-amber-50/60 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900/40 flex items-start gap-3">
-                    <FaGem className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                    <div>
-                      <h5 className="text-xs font-bold app-text-main">{translate("Tích lũy 5% điểm")}</h5>
-                      <p className="text-[11px] app-text-muted mt-0.5">
-                        {translate("Quy đổi điểm thành mã giảm giá trực tiếp khi thanh toán vé.")}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 4: XÁC MINH DANH TÍNH (eKYC) */}
+          {/* TAB 3: XÁC MINH DANH TÍNH (eKYC) */}
           {activeTab === "ekyc" && (
             <div className="rounded-3xl app-bg-card border app-border p-6 sm:p-8 shadow-sm space-y-7 animate-in fade-in">
               {/* Header */}
@@ -1059,7 +940,7 @@ export default function Profile() {
             </div>
           )}
 
-          {/* TAB 5: VÉ CỦA TÔI */}
+          {/* TAB 4: VÉ CỦA TÔI */}
           {activeTab === "tickets" && (
             <div className="animate-in fade-in">
               <MyTickets embedded />
