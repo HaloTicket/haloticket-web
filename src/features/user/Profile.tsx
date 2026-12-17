@@ -1,3 +1,5 @@
+import { LinkedAccount } from "./LinkedAccount";
+import { FiCreditCard, FiFileText, FiInfo } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
 import { t as translate } from "@/i18n";
 import { useState, useEffect, useRef, type ChangeEvent, type FormEvent } from "react";
@@ -55,6 +57,7 @@ export default function Profile() {
       : "info"
   );
 
+  const [section, setSection] = useState<"identity" | "bank" | "tax">("identity");
   const [ekycStatus, setEkycStatus] = useState<EkycStatusResponse | null>(null);
   const [ekycError, setEkycError] = useState("");
 
@@ -288,7 +291,7 @@ export default function Profile() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-4 space-y-5">
+        <div className="min-w-0 lg:col-span-4 space-y-5">
           <section className="rounded-2xl app-bg-card border app-border p-6 shadow-sm" aria-labelledby="saved-profile-heading">
             <p className="mb-5 text-xs font-bold uppercase tracking-[0.14em] app-text-muted">
               {translate("Hồ sơ đã lưu")}
@@ -360,29 +363,8 @@ export default function Profile() {
             >
               <div className="flex items-center gap-2.5 shrink-0">
                 <FiShield className={`w-4 h-4 shrink-0 ${activeTab === "ekyc" ? "text-white" : "text-blue-500"}`} />
-                <span className="whitespace-nowrap">{translate("Xác minh danh tính (eKYC)")}</span>
+                <span className="whitespace-nowrap">{translate("Xác minh & Liên kết")}</span>
               </div>
-              {ekycStatus?.status === "APPROVED" ? (
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
-                    activeTab === "ekyc"
-                      ? "bg-emerald-400/30 text-white border border-white/20"
-                      : "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800"
-                  }`}
-                >
-                  {translate("Đã duyệt")}
-                </span>
-              ) : (
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
-                    activeTab === "ekyc"
-                      ? "bg-white/20 text-white border border-white/20"
-                      : "bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-800"
-                  }`}
-                >
-                  {translate("Chưa duyệt")}
-                </span>
-              )}
             </button>
 
             <button
@@ -420,7 +402,7 @@ export default function Profile() {
         </div>
 
         {/* Right Side: Tab Contents */}
-        <div className="lg:col-span-8">
+        <div className="min-w-0 lg:col-span-8">
           {/* TAB 1: THÔNG TIN CÁ NHÂN */}
           {activeTab === "info" && (
             <div className="rounded-2xl app-bg-card border app-border p-5 shadow-sm sm:p-7">
@@ -786,116 +768,60 @@ export default function Profile() {
 
           {/* TAB 3: XÁC MINH DANH TÍNH (eKYC) */}
           {activeTab === "ekyc" && (
-            <div className="rounded-3xl app-bg-card border app-border p-6 sm:p-8 shadow-sm space-y-7 animate-in fade-in">
-              {/* Header */}
-              <div className="border-b app-border pb-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20">
-                      <FiShield className="w-5 h-5" />
-                    </div>
-                    <h3 className="text-xl font-extrabold app-text-main">
-                      {translate("Xác minh danh tính Nhà tổ chức")}
-                    </h3>
-                  </div>
-                  <p className="text-xs sm:text-sm app-text-muted mt-1">
-                    {translate("Xác minh danh tính & Thiết lập tài khoản nhận tiền bán vé.")}
-                  </p>
+            <div className="min-w-0 rounded-3xl app-bg-card border app-border p-4 sm:p-7 shadow-sm space-y-6 app-text-main">
+              <header className="flex items-start gap-3">
+                <FiShield className="size-12 shrink-0 rounded-xl bg-blue-50 dark:bg-blue-950 p-2.5 text-blue-600 dark:text-blue-400" />
+                <div>
+                  <h3 className="text-xl sm:text-2xl font-extrabold">{translate("Xác minh & Liên kết")}</h3>
+                  <p className="mt-1 text-sm app-text-muted">{translate("Quản lý thông tin xác minh, tài khoản nhận tiền và thông tin xuất hóa đơn.")}</p>
                 </div>
-
-                <div className="shrink-0">
-                  {ekycStatus?.status === "APPROVED" ? (
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800 text-xs font-bold shadow-xs">
-                      <FiCheckCircle className="w-4 h-4 text-emerald-500" />
-                      <span>{translate("Đã xác thực")}</span>
-                    </span>
-                  ) : ekycStatus?.status === "PENDING" ? (
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-800 text-xs font-bold shadow-xs">
-                      <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                      <span>{translate("Đang chờ đối soát")}</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border app-border text-xs font-bold shadow-xs">
-                      <FiAlertCircle className="w-4 h-4 text-amber-500" />
-                      <span>{ekycError || (ekycStatus ? EKYC_STATUS_LABELS[ekycStatus.status] : translate("Đang tải…"))}</span>
-                    </span>
-                  )}
+              </header>
+              <nav aria-label={translate("Xác minh & Liên kết")} className="grid grid-cols-1 gap-x-3 sm:grid-cols-3 border-b app-border">
+                {([
+                  ["identity", FiShield, "Xác minh danh tính (eKYC)"],
+                  ["bank", FiCreditCard, "Tài khoản ngân hàng"],
+                  ["tax", FiFileText, "Thông tin doanh nghiệp & thuế"],
+                ] as const).map(([key, Icon, label]) => (
+                  <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}
+                    className={`inline-flex min-w-0 items-center gap-2 border-b-[3px] px-2 py-3 text-left text-sm font-bold leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 ${section === key ? "border-blue-600 text-blue-600 dark:text-blue-400" : "border-transparent app-text-muted hover:text-blue-500"}`}>
+                    <Icon className="size-5 shrink-0" /><span>{translate(label)}</span>
+                  </button>
+                ))}
+              </nav>
+              {section !== "identity" ? (
+                ekycStatus?.status === "APPROVED" ? <LinkedAccount key={section} section={section} /> :
+                <div className="space-y-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 p-4 text-sm text-amber-900 dark:text-amber-200">
+                  <p>{ekycError || translate("Bạn cần xác thực CCCD để xem và lưu thông tin nhận tiền, xuất hóa đơn.")}</p>
+                  <button type="button" className="font-bold underline" onClick={() => setSection("identity")}>{translate("Xác minh danh tính (eKYC)")}</button>
                 </div>
-              </div>
-
-              {ekycStatus?.status === "APPROVED" ? (
-                <div className="space-y-6">
-                  {/* Digital ID Hologram Card */}
-                  <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white p-6 shadow-xl border border-blue-500/30">
-                    <div className="absolute -right-12 -top-12 w-48 h-48 bg-blue-500/20 rounded-full blur-2xl pointer-events-none" />
-                    <div className="absolute -left-12 -bottom-12 w-48 h-48 bg-emerald-500/20 rounded-full blur-2xl pointer-events-none" />
-
-                    <div className="flex items-center justify-between pb-3 border-b border-white/10 relative z-10">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow">
-                          <FaTicketAlt className="w-3.5 h-3.5 transform -rotate-12" />
-                        </div>
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-blue-300">
-                          HaloTicket Verified Identity
-                        </span>
-                      </div>
-                      <span className="text-[10px] uppercase font-bold text-amber-400 px-2 py-0.5 rounded-md bg-amber-400/10 border border-amber-400/30">
-                        EMV Chip ID-1
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 pb-2 relative z-10 text-xs">
-                      <div className="space-y-0.5">
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">
-                          {translate("Họ và tên")}
-                        </span>
-                        <p className="text-base font-bold uppercase text-white">
-                          {ekycStatus.legalName || translate("Chưa có dữ liệu")}
-                        </p>
-                      </div>
-
-                      <div className="space-y-0.5 sm:text-right">
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">
-                          {translate("Số CCCD (đã che)")}
-                        </span>
-                        <p className="text-base font-mono font-bold text-blue-400">
-                          {ekycStatus.documentNumber || translate("Chưa có dữ liệu")}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10 text-[11px] text-slate-400 relative z-10">
-                      <span className="flex items-center gap-1.5">
-                        <FiCheckCircle className="w-3.5 h-3.5 text-emerald-400" />
-                        {translate("Đã xác minh danh tính")}
-                      </span>
-                      <span>
-                        {translate("Ngày xác thực:")}{" "}
-                        {ekycStatus.verifiedAt
-                          ? new Date(ekycStatus.verifiedAt).toLocaleDateString("vi-VN")
-                          : translate("Chưa có dữ liệu")}
-                      </span>
+              ) : ekycStatus?.status === "APPROVED" ? (
+                <div className="space-y-5">
+                  <div className="flex items-center gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40 p-4">
+                    <FiCheck className="size-11 shrink-0 rounded-full bg-emerald-600 p-2 text-white" />
+                    <div>
+                      <h4 className="font-extrabold text-emerald-900 dark:text-emerald-200">{translate("Đã xác thực thông tin CCCD")}</h4>
+                      <p className="mt-1 text-sm">{translate("Thông tin giấy tờ của bạn đã được xác thực thành công.")}</p>
                     </div>
                   </div>
-
-                  {/* Notice & Actions */}
-                  <div className="p-4 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 text-xs app-text-muted">
-                    <p className="leading-relaxed">
-                      {translate("Thông tin CCCD đã được xác thực. Tài khoản thụ hưởng cần được xác minh riêng trước khi nhận thanh toán.")}
-                    </p>
+                  <dl className="divide-y divide-slate-200 dark:divide-slate-800 rounded-xl border app-border px-4">
+                    {[
+                      [translate("Họ và tên"), ekycStatus.legalName],
+                      [translate("Loại giấy tờ"), translate("Căn cước công dân")],
+                      [translate("Số CCCD"), ekycStatus.documentNumber ? "••••••••" + ekycStatus.documentNumber.slice(-4) : null],
+                      [translate("Ngày xác thực"), ekycStatus.verifiedAt && new Date(ekycStatus.verifiedAt).toLocaleDateString("vi-VN")],
+                    ].map(([label, value]) => <div key={label} className="grid gap-1 py-3.5 text-sm sm:grid-cols-[40%_1fr]">
+                      <dt className="app-text-muted">{label}</dt><dd className="font-bold break-words">{value || translate("Chưa có dữ liệu")}</dd>
+                    </div>)}
+                  </dl>
+                  <div className="flex items-start gap-3 rounded-xl bg-blue-50 dark:bg-blue-950/50 p-4 text-sm text-blue-900 dark:text-blue-200">
+                    <FiInfo className="mt-0.5 size-5 shrink-0" />
+                    {translate("Thông tin CCCD được bảo mật và dùng khi tổ chức sự kiện, chuyển nhượng vé và thiết lập tài khoản nhận tiền. Tài khoản ngân hàng cần được xác minh riêng.")}
                   </div>
-
-                  <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-2">
-                    <Link
-                      to={PATHS.MY_EVENTS}
-                      className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-all text-center"
-                    >
-                      {translate("Quản lý sự kiện")}
-                    </Link>
-                  </div>
+                  <Link to={PATHS.MY_EVENTS} className="inline-block rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">{translate("Quản lý sự kiện")}</Link>
                 </div>
               ) : (
                 <div className="space-y-4 p-5 rounded-xl border app-border app-bg-card">
+                  <p role="status" className="text-sm font-semibold text-amber-700 dark:text-amber-300">{ekycError || (ekycStatus ? EKYC_STATUS_LABELS[ekycStatus.status] : translate("Đang tải…"))}</p>
                   <div className="space-y-1">
                     <h4 className="text-base font-bold app-text-main">
                       {translate("Xác minh danh tính Nhà tổ chức")}
@@ -925,7 +851,7 @@ export default function Profile() {
 
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t app-border">
                     <div className="text-xs app-text-muted">
-                      {translate("Chuẩn bị CCCD gắn chip và thiết bị có camera.")}
+                      {translate("Chuẩn bị CCCD và thiết bị có camera.")}
                     </div>
                     <Link
                       to={`${PATHS.EKYC}?returnUrl=/profile?tab=ekyc`}

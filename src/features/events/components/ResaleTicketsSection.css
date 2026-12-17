@@ -1,0 +1,190 @@
+.home-resale {
+  container-type: inline-size;
+}
+
+.home-resale-panel {
+  --resale-art: image-set(
+    url("/assets/resale/resale-background-light.webp") type("image/webp"),
+    url("/assets/resale/resale-background-light.png") type("image/png")
+  );
+  --resale-background: #eff5ff;
+  --resale-card: #fff;
+  --resale-border: #d6e3f7;
+  --resale-muted: #475974;
+  --resale-tint: #eaf2ff;
+  color: #101e3a;
+  background-color: var(--resale-background);
+  border-color: var(--resale-border);
+  overflow: hidden;
+}
+
+.dark .home-resale-panel {
+  --resale-art: image-set(
+    url("/assets/resale/resale-background-dark.webp") type("image/webp"),
+    url("/assets/resale/resale-background-dark.png") type("image/png")
+  );
+  --resale-background: #05152c;
+  --resale-card: #0c203b;
+  --resale-border: #234470;
+  --resale-muted: #b1c4e0;
+  --resale-tint: #122e53;
+  color: #f6faff;
+}
+
+.home-resale-art {
+  width: 12rem;
+  height: 13rem;
+  margin-inline: auto;
+  background: var(--resale-art) left center / auto 100% no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 8% 91%, transparent),
+    linear-gradient(to bottom, #000 82%, transparent);
+  mask-composite: intersect;
+}
+
+.home-resale-content {
+  padding: 0 0.875rem 0.75rem;
+}
+
+.home-resale-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.home-resale-muted {
+  color: var(--resale-muted);
+}
+
+.home-resale-track {
+  --resale-gap: 0.875rem;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(84%, 19rem);
+  grid-template-rows: minmax(0, auto);
+  gap: var(--resale-gap);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 0.25rem;
+  scrollbar-width: none;
+  padding: 0.5rem 0.25rem 0.875rem;
+}
+
+.home-resale-track > * {
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.home-resale-card,
+.home-resale-skeleton,
+.home-resale-state {
+  background: var(--resale-card);
+  border-color: var(--resale-border);
+}
+
+.home-resale-card {
+  box-shadow: 0 4px 12px rgb(7 34 86 / 9%);
+  transition: transform 250ms ease, border-color 250ms ease, box-shadow 250ms ease;
+}
+
+.home-resale-card:hover,
+.home-resale-card:focus-visible {
+  border-color: var(--color-brand-primary);
+  transform: translateY(-4px);
+}
+
+.home-resale-cover {
+  transition: transform 250ms ease;
+}
+
+.home-resale-card:hover .home-resale-cover {
+  transform: scale(1.03);
+}
+
+.home-resale-card-body {
+  min-height: 9.5rem;
+}
+
+.home-resale-card-footer {
+  border-color: var(--resale-border);
+}
+
+.home-resale-quantity,
+.home-resale-skeleton-tone {
+  background: var(--resale-tint);
+}
+
+.home-resale-skeleton {
+  overflow: hidden;
+  border-width: 1px;
+  border-radius: 1rem;
+}
+
+.home-resale-skeleton > :last-child {
+  min-height: 9.5rem;
+}
+
+.home-resale-state {
+  background: color-mix(in srgb, var(--resale-card) 86%, transparent);
+}
+
+@container (min-width: 39rem) {
+  .home-resale-panel {
+    display: grid;
+    grid-template-columns: 29% minmax(0, 1fr);
+    position: relative;
+    align-items: center;
+    min-height: 33.333cqw;
+  }
+
+  .home-resale-panel::before {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    aspect-ratio: 3;
+    transform: translateY(-50%);
+    pointer-events: none;
+    background: var(--resale-art) center / contain no-repeat;
+    mask-image: linear-gradient(transparent, #000 4% 96%, transparent);
+  }
+
+  .home-resale-art {
+    display: none;
+  }
+
+  .home-resale-content {
+    grid-column: 2;
+    position: relative;
+    padding: 1.375rem 1rem 0.65rem 0.35rem;
+  }
+
+  .home-resale-track {
+    grid-auto-columns: calc((100% - var(--resale-gap)) / 2);
+  }
+}
+
+@container (min-width: 55rem) {
+  .home-resale-content {
+    padding-right: 1.25rem;
+  }
+
+  .home-resale-track {
+    grid-auto-columns: calc((100% - 2 * var(--resale-gap)) / 3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-resale-card,
+  .home-resale-cover {
+    transition: none;
+  }
+
+  .home-resale-card:hover,
+  .home-resale-card:focus-visible,
+  .home-resale-card:hover .home-resale-cover {
+    transform: none;
+  }
+}

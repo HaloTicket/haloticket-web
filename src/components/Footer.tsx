@@ -7,14 +7,11 @@ import {
   FiMail,
   FiMapPin
 } from "react-icons/fi";
-import {
-  FaFacebook,
-  FaInstagram,
-  FaTiktok,
-  FaLinkedin,
-  FaGooglePlay,
-  FaAppStoreIos
-} from "react-icons/fa";
+import { CheckInAppLinks } from "@/components/common/CheckInAppLinks";
+import facebook from "@/assets/brands/facebook.svg";
+import instagram from "@/assets/brands/instagram.svg";
+import tiktok from "@/assets/brands/tiktok.svg";
+import linkedin from "@/assets/brands/linkedin.svg";
 
 /** Chân trang chung: thông tin liên hệ, liên kết hỗ trợ, mạng xã hội, tải ứng dụng và đổi ngôn ngữ. */
 export const Footer: React.FC = () => {
@@ -122,83 +119,28 @@ export const Footer: React.FC = () => {
 
           {/* Column 4: App Download & Social Links */}
           <div className="space-y-6">
-            {/* App HaloTicket */}
             <div>
-              <h4 className="font-bold app-text-main mb-2.5 text-xs">
-                {translate("Ứng dụng HaloTicket")}</h4>
-              <div className="flex flex-col gap-2">
-                <a
-                  href="#"
-                  className="flex items-center gap-2 app-bg-card border app-border app-hover-border-brand px-3 py-2 rounded-lg text-xs font-semibold app-text-main transition-all w-44 cursor-pointer shadow-xs"
-                >
-                  <FaGooglePlay className="w-5 h-5 app-text-brand shrink-0" />
-                  <div className="text-left">
-                    <div className="text-[10px] app-text-muted font-normal">{translate("Tải nội dung trên")}</div>
-                    <div className="font-bold leading-tight">Google Play</div>
-                  </div>
-                </a>
-                <a
-                  href="#"
-                  className="flex items-center gap-2 app-bg-card border app-border app-hover-border-brand px-3 py-2 rounded-lg text-xs font-semibold app-text-main transition-all w-44 cursor-pointer shadow-xs"
-                >
-                  <FaAppStoreIos className="w-5 h-5 app-text-brand shrink-0" />
-                  <div className="text-left">
-                    <div className="text-[10px] app-text-muted font-normal">{translate("Tải về trên")}</div>
-                    <div className="font-bold leading-tight">App Store</div>
-                  </div>
-                </a>
-              </div>
+              <h4 className="mb-2.5 text-xs font-bold app-text-main">{translate("Ứng dụng check-in cho Ban tổ chức")}</h4>
+              <CheckInAppLinks />
             </div>
-
-            {/* Check-in App for Organizers */}
             <div>
-              <h4 className="font-bold app-text-main mb-2.5 text-xs">
-                {translate("Ứng dụng check-in cho Ban tổ chức")}</h4>
-              <div className="flex flex-col gap-2">
-                <a
-                  href="#"
-                  className="flex items-center gap-2 app-bg-card border app-border app-hover-border-brand px-3 py-2 rounded-lg text-xs font-semibold app-text-main transition-all w-44 cursor-pointer shadow-xs"
-                >
-                  <FaGooglePlay className="w-5 h-5 app-text-brand shrink-0" />
-                  <div className="text-left">
-                    <div className="text-[10px] app-text-muted font-normal">{translate("Tải nội dung trên")}</div>
-                    <div className="font-bold leading-tight">Google Play</div>
-                  </div>
-                </a>
-                <a
-                  href="#"
-                  className="flex items-center gap-2 app-bg-card border app-border app-hover-border-brand px-3 py-2 rounded-lg text-xs font-semibold app-text-main transition-all w-44 cursor-pointer shadow-xs"
-                >
-                  <FaAppStoreIos className="w-5 h-5 app-text-brand shrink-0" />
-                  <div className="text-left">
-                    <div className="text-[10px] app-text-muted font-normal">{translate("Tải về trên")}</div>
-                    <div className="font-bold leading-tight">App Store</div>
-                  </div>
-                </a>
+              <h4 className="mb-2 text-xs font-bold app-text-main">{translate("Theo dõi chúng tôi")}</h4>
+              <div className="mb-4 flex items-center gap-3">
+                {[
+                  { name: "Facebook", icon: facebook },
+                  { name: "Instagram", icon: instagram },
+                  { name: "TikTok", icon: tiktok },
+                  { name: "LinkedIn", icon: linkedin },
+                ].map(channel => (
+                  <a key={channel.name} href="#" aria-label={channel.name}
+                    className="grid size-7 place-items-center rounded-md transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-blue-500">
+                    <img src={channel.icon} alt="" className="size-5 object-contain" />
+                  </a>
+                ))}
               </div>
-            </div>
-
-            {/* Social Links & Language */}
-            <div>
-              <h4 className="font-bold app-text-main mb-2 text-xs">{translate("Theo dõi chúng tôi")}</h4>
-              <div className="flex items-center gap-3 app-text-muted mb-4">
-                <a href="#" className="app-hover-text-brand text-lg transition-colors cursor-pointer">
-                  <FaFacebook />
-                </a>
-                <a href="#" className="app-hover-text-brand text-lg transition-colors cursor-pointer">
-                  <FaInstagram />
-                </a>
-                <a href="#" className="app-hover-text-brand text-lg transition-colors cursor-pointer">
-                  <FaTiktok />
-                </a>
-                <a href="#" className="app-hover-text-brand text-lg transition-colors cursor-pointer">
-                  <FaLinkedin />
-                </a>
-              </div>
-
-              <h4 className="font-bold app-text-main mb-2 text-xs">{translate("Ngôn ngữ")}</h4>
-              <div className="flex items-center gap-2">
-                <LanguageSwitcher />
+              <div className="flex items-center gap-2.5">
+                <h4 className="text-xs font-bold app-text-main">{translate("Ngôn ngữ")}</h4>
+                <LanguageSwitcher direction="up" />
               </div>
             </div>
           </div>

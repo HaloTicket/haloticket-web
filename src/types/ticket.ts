@@ -13,6 +13,9 @@ export interface TicketTypeApiRequest {
 
 /** Loại vé do backend trả về, kèm số lượng tổng, đã bán, đang giữ và còn lại. */
 export interface TicketTypeApiResponse {
+  showtimeId?: string;
+  startSaleDate?: string;
+  endSaleDate?: string;
   id: string;
   eventId: string;
   name: string;

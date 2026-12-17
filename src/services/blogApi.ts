@@ -44,11 +44,18 @@ function resolveBlogMediaUrl(url: string): string {
     : url;
 }
 
+const PROMO_COVERS: Record<string, string> = {
+  "uu-dai-green-sm-di-su-kien": "/assets/blog/green-sm-cover.jpg",
+  "uu-dai-mo-the-vib-visa-mua-ve": "/assets/blog/vib-visa-cover.jpg",
+  "uu-dai-shopeepay-mua-ve": "/assets/blog/shopeepay-cover.jpg",
+};
+
 function resolvePostCover<T extends BlogPostSummary>(post: T): T {
+  const fallback = !post.coverImage && !post.thumbnail ? PROMO_COVERS[post.slug] : undefined;
   return {
     ...post,
-    coverImage: post.coverImage ? resolveBlogMediaUrl(post.coverImage) : post.coverImage,
-    thumbnail: post.thumbnail ? resolveBlogMediaUrl(post.thumbnail) : post.thumbnail,
+    coverImage: post.coverImage ? resolveBlogMediaUrl(post.coverImage) : fallback ?? post.coverImage,
+    thumbnail: post.thumbnail ? resolveBlogMediaUrl(post.thumbnail) : fallback ?? post.thumbnail,
   };
 }
 

@@ -39,4 +39,27 @@ describe("blogApi", () => {
       withCredentials: true,
     });
   });
+
+  it("fills fallback cover assets for promo blog posts when API media is empty", async () => {
+    vi.mocked(axiosClient.get).mockResolvedValue({
+      status: 200,
+      message: "OK",
+      data: {
+        posts: [
+          { slug: "uu-dai-green-sm-di-su-kien", coverImage: null, thumbnail: null },
+          { slug: "uu-dai-mo-the-vib-visa-mua-ve", coverImage: null, thumbnail: null },
+          { slug: "uu-dai-shopeepay-mua-ve", coverImage: "", thumbnail: "" },
+        ],
+        featured: [{ slug: "uu-dai-mo-the-vib-visa-mua-ve", coverImage: null, thumbnail: null }],
+      },
+    });
+
+    const res = await blogApi.getPosts({ size: 4 });
+    expect(res.posts.map((p) => p.coverImage)).toEqual([
+      "/assets/blog/green-sm-cover.jpg",
+      "/assets/blog/vib-visa-cover.jpg",
+      "/assets/blog/shopeepay-cover.jpg",
+    ]);
+    expect(res.featured[0]?.thumbnail).toBe("/assets/blog/vib-visa-cover.jpg");
+  });
 });

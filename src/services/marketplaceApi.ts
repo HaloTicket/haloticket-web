@@ -28,6 +28,38 @@ export const marketplaceApi = {
       `/marketplace/events/${encodeURIComponent(eventId)}/listings?page=${page}&size=${size}`,
     ),
 
+  /** Tổng hợp một lần khi máy chủ cũ chưa trả số vé và thời điểm đăng. */
+  getListingStats: async (eventId: string) => {
+    let count = 0;
+    let first = Infinity;
+    let last = -Infinity;
+    let page = 0;
+    let totalPages: number;
+    do {
+      const result = await marketplaceApi.getEventListings(eventId, page, 100);
+      for (const listing of result.content) {
+        const quantity = listing.quantity ?? listing.ticketIds?.length ?? 1;
+        if (quantity <= 0) continue;
+        count += quantity;
+        const time = Date.parse(listing.publishedAt ?? "");
+        if (Number.isFinite(time)) {
+          first = Math.min(first, time);
+          last = Math.max(last, time);
+        }
+      }
+      totalPages = result.totalPages;
+      page += 1;
+    } while (page < totalPages);
+    return {
+      availableTickets: count,
+      firstPublishedAt: Number.isFinite(first) ? new Date(first).toISOString() : undefined,
+      lastPublishedAt: Number.isFinite(last) ? new Date(last).toISOString() : undefined,
+    };
+  },
+
+  getAvailableTicketCount: async (eventId: string) =>
+    (await marketplaceApi.getListingStats(eventId)).availableTickets,
+
   /** Lấy chi tiết một tin đăng bán lại. */
   getListing: (listingId: string) =>
     axiosClient.get<unknown, TicketListing>(`/marketplace/listings/${encodeURIComponent(listingId)}`),

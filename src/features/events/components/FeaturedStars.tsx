@@ -190,7 +190,7 @@ export const FeaturedStars: React.FC<FeaturedStarsProps> = ({ title, limit = 10,
         </h2>
         {!directory && <Link
           to={PATHS.ARTISTS}
-          className="text-xs md:text-sm font-semibold text-slate-300 hover:text-cyan-400 flex items-center gap-1 transition-colors cursor-pointer"
+          className="section-more-link section-more-link-on-dark"
         >
           <span>{translate("Xem thêm")}</span>
           <FiChevronRight className="w-4 h-4" />

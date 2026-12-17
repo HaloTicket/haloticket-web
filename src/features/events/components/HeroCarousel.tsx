@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiChevronLeft, FiChevronRight, FiPlay } from "react-icons/fi";
 import { eventApi } from "@/services/eventApi";
@@ -24,34 +24,54 @@ interface HeroCarouselProps {
 export const HeroCarousel: React.FC<HeroCarouselProps> = ({ customBanners }) => {
   const { t: translate } = useTranslation();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [banners, setBanners] = useState<HeroBannerItem[]>([]);
+  const [eventSlides, setEventSlides] = useState<HeroBannerItem[]>([]);
+
+  const hasCustomConfig = Boolean(customBanners && customBanners.length > 0);
+  const activeCustomBanners = useMemo(
+    () => (customBanners ?? []).filter((b) => b.active),
+    [customBanners],
+  );
+  const needsAutoEvents = !hasCustomConfig || activeCustomBanners.some((b) => b.sourceType === "auto_events");
 
   useEffect(() => {
-    if (customBanners && customBanners.length > 0) {
-      const liveBanners = customBanners.filter(b => b.active).map(b => ({
-        id: b.id,
-        title: b.title,
-        image: b.imageUrl || "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=1200&q=80",
-        link: b.linkUrl || "#",
-        badge: "Quảng cáo"
-      }));
-      setBanners(liveBanners);
-      return;
-    }
-
+    if (!needsAutoEvents) return;
+    let active = true;
     eventApi.getAllEvents().then((data) => {
-      if (data && data.length > 0) {
-        const liveBanners = data.map((ev) => ({
-          id: ev.id,
-          title: ev.title,
-          image: ev.bannerUrl || ev.thumbnailUrl || ev.image || "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=1200&q=80",
-          link: `/events/${ev.id}`,
-          badge: ev.categoryName || "Sự kiện nổi bật"
-        }));
-        setBanners(liveBanners);
+      if (!active || !Array.isArray(data) || data.length === 0) return;
+      setEventSlides(data.map((ev) => ({
+        id: ev.id,
+        title: ev.title,
+        image: ev.bannerUrl || ev.thumbnailUrl || ev.image || "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=1200&q=80",
+        link: `/events/${ev.id}`,
+        badge: ev.categoryName || "Sự kiện nổi bật",
+      })));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [needsAutoEvents]);
+
+  const banners = useMemo<HeroBannerItem[]>(() => {
+    if (!hasCustomConfig) return eventSlides;
+    if (activeCustomBanners.length === 0) return [];
+    const merged: HeroBannerItem[] = [];
+    let insertedAuto = false;
+    for (const b of activeCustomBanners) {
+      if (b.sourceType === "auto_events") {
+        if (!insertedAuto) {
+          merged.push(...eventSlides.slice(0, 5).map((item) => ({ ...item, id: `auto-${item.id}` })));
+          insertedAuto = true;
+        }
+      } else {
+        merged.push({
+          id: b.id,
+          title: b.title,
+          image: b.imageUrl || "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=1200&q=80",
+          link: b.linkUrl || "#",
+          badge: "Quảng cáo",
+        });
       }
-    });
-  }, [customBanners]);
+    }
+    return merged;
+  }, [hasCustomConfig, activeCustomBanners, eventSlides]);
 
   useEffect(() => {
     if (!banners || banners.length === 0) return;

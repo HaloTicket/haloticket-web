@@ -2,6 +2,8 @@ import { useTranslation } from "react-i18next";
 import { useState, useEffect, useRef } from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
 import EventHero from "./components/detail/EventHero";
+import { SalePanel } from "./components/SalePanel";
+import { saleApi, type SaleWindow } from "@/services/saleApi";
 import EventDescription from "./components/detail/EventDescription";
 import EventSchedule from "./components/detail/EventSchedule";
 import EventStickyHeader from "./components/detail/EventStickyHeader";
@@ -43,6 +45,9 @@ export default function EventDetail() {
   const [isStickyVisible, setIsStickyVisible] = useState(false);
   const [buyScrollRequest, setBuyScrollRequest] = useState(0);
   const [eventData, setEventData] = useState<EventDetailData | null>(null);
+  const [windowState, setWindowState] = useState<{ id: string; sale: SaleWindow | null; offset: number; checked: number }>();
+  const saleState = windowState?.id === id ? windowState : undefined;
+  const upcoming = saleState?.sale && !saleState.sale.open ? saleState.sale : null;
   const [recommendedEvents, setRecommendedEvents] = useState<EventApiData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selection, setSelection] = useState<{ routeKey: string; tab: EventTab }>();
@@ -67,11 +72,36 @@ export default function EventDetail() {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     let isMounted = true;
+    let timer: number;
 
     if (!id) {
       return () => {
         isMounted = false;
       };
+    }
+
+    function scheduleRefresh(eventId: string, sale: SaleWindow | null, checked: number) {
+      if (!sale?.nextChange) return;
+      const untilChange = Date.parse(sale.nextChange) - checked + 100;
+      timer = window.setTimeout(() => refreshWindow(eventId, sale),
+        Math.min(60000, Math.max(1000, untilChange)));
+    }
+
+    async function refreshWindow(eventId: string, previous?: SaleWindow) {
+      try {
+        const result = await saleApi.window(eventId);
+        if (!isMounted || !result?.serverTime) return;
+        const checked = Date.parse(result.serverTime);
+        const sale = result.sale;
+        setWindowState({ id: eventId, sale, offset: checked - Date.now(), checked });
+        scheduleRefresh(eventId, sale, checked);
+        if (!previous || previous.open !== sale?.open || previous.nextChange !== sale?.nextChange) {
+          const data = await eventApi.getEventById(eventId);
+          if (isMounted && data) setEventData(data as unknown as EventDetailData);
+        }
+      } catch {
+        if (isMounted) timer = window.setTimeout(() => refreshWindow(eventId, previous), 10000);
+      }
     }
 
     void Promise.resolve().then(async () => {
@@ -81,8 +111,16 @@ export default function EventDetail() {
       setReviewCount(undefined);
       setQuestionCount(undefined);
       try {
-        const data = await eventApi.getEventById(id) as unknown as EventDetailData | null;
+        const [raw, result] = await Promise.all([eventApi.getEventById(id), saleApi.window(id).catch(() => null)]);
+        const data = raw as unknown as EventDetailData | null;
         if (isMounted) {
+          if (result?.serverTime) {
+            const checked = Date.parse(result.serverTime);
+            setWindowState({ id, sale: result.sale, offset: checked - Date.now(), checked });
+            scheduleRefresh(id, result.sale, checked);
+          } else if (data) {
+            timer = window.setTimeout(() => refreshWindow(id), 10000);
+          }
           setEventData(data);
           void eventApi.logEventView(id);
           if (data) {
@@ -113,6 +151,7 @@ export default function EventDetail() {
 
     return () => {
       isMounted = false;
+      window.clearTimeout(timer);
     };
   }, [id, openedAt]);
 
@@ -135,7 +174,7 @@ export default function EventDetail() {
 
   /** Đi tới trang chọn vé; nếu không chỉ rõ suất diễn thì tự chọn suất đang mở bán duy nhất, hoặc cuộn tới phần lịch để người dùng chọn. Chưa đăng nhập thì lưu đích và chuyển sang trang đăng nhập. */
   const handleGoToSelectTicket = (showtimeId?: string) => {
-    if (eventData?.organizerSalesPaused) return;
+    if (eventData?.organizerSalesPaused || upcoming) return;
     if (typeof showtimeId !== "string") {
       selectTab("schedule");
       setBuyScrollRequest((request) => request + 1);
@@ -179,20 +218,22 @@ export default function EventDetail() {
   return (
     <div className="event-detail-screen w-full transition-colors duration-300">
       {/* Thanh tiêu đề cố định khi cuộn */}
-      <EventStickyHeader
+      {!upcoming && <EventStickyHeader
         event={eventData}
+        saleOpen={saleState?.sale?.open}
         isVisible={isStickyVisible}
         onBuyTicketsClick={handleGoToSelectTicket}
-      />
+      />}
 
       {/* Khung chính có lề hai bên */}
       <div className="w-full max-w-[1340px] mx-auto px-6 md:px-12 lg:px-16 py-6 md:py-8">
         {/* Phần đầu trang (banner và thẻ thông tin) */}
         <div ref={heroRef}>
-          <EventHero
+          {upcoming ? <SalePanel hero sale={upcoming} offset={saleState!.offset} /> : <EventHero
             event={eventData}
+            activePrice={saleState?.sale?.minPrice ?? undefined}
             onBuyTicketsClick={handleGoToSelectTicket}
-          />
+          />}
         </div>
 
         <div className="event-detail-tabs sticky top-0 z-20 backdrop-blur-md border-b app-border mb-6 -mx-6 px-6 md:-mx-12 md:px-12 lg:-mx-16 lg:px-16 pt-3 shadow-2xs">
@@ -248,7 +289,7 @@ export default function EventDetail() {
               <>
                 {tab === "desc" && <EventDescription event={eventData} />}
                 {tab === "schedule" && (
-                  <EventSchedule event={eventData} buyScrollRequest={buyScrollRequest}
+                  <EventSchedule event={eventData} checkedAt={saleState?.checked} buyScrollRequest={buyScrollRequest}
                     onSelectTicket={(showtime) => handleGoToSelectTicket(showtime.id)} />
                 )}
                 {tab === "organizer" && <EventOrganizer organizer={eventData.organizer} event={eventData} />}

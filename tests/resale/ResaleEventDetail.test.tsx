@@ -31,6 +31,36 @@ function renderWithRoute(eventId: string) {
 }
 
 describe("ResaleEventDetail", () => {
+  it("filters the same ticket tier by showtime only after applying, and resets", async () => {
+    vi.mocked(eventApi.getEventById).mockResolvedValue({
+      title: "Concert",
+      showtimes: [
+        { id: "second", startTime: "2027-01-10T20:30:00" },
+        { id: "first", startTime: "2027-01-09T18:00:00" },
+      ],
+    });
+    vi.mocked(marketplaceApi.getEventListings).mockResolvedValue({
+      content: ["first", "second"].map((id) => ({
+        id, ticketId: id, tickets: [{ ticketId: id, showtimeId: id }],
+        status: "ACTIVE" as const, price: 300000, ticketTypeName: "VIP",
+      })),
+      totalElements: 2, totalPages: 1, number: 0, size: 100,
+    });
+    renderWithRoute("concert");
+    await screen.findByText("20:30");
+    const open = () => fireEvent.click(screen.getByRole("button", { name: "Lọc theo suất diễn" }));
+    open();
+    fireEvent.click(screen.getByRole("button", { name: /20:30, 10/ }));
+    expect(screen.getByText("18:00")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Áp dụng"));
+    expect(screen.queryByText("18:00")).not.toBeInTheDocument();
+    expect(screen.getByText("20:30")).toBeInTheDocument();
+    open();
+    fireEvent.click(screen.getByText("Thiết lập lại"));
+    fireEvent.click(screen.getByText("Áp dụng"));
+    expect(screen.getByText("18:00")).toBeInTheDocument();
+  });
+
   it("renders event title and listing card with purchase button", async () => {
     vi.mocked(marketplaceApi.getEventListings).mockResolvedValue({
       content: [
@@ -44,7 +74,7 @@ describe("ResaleEventDetail", () => {
           section: "A",
           row: "3",
           seat: "12",
-        } as any,
+        },
       ],
       totalElements: 1,
       totalPages: 1,
@@ -62,7 +92,9 @@ describe("ResaleEventDetail", () => {
 
     await waitFor(() => expect(screen.getAllByText("Event A").length).toBeGreaterThanOrEqual(1));
     expect(screen.getByText(/VIP · 1 vé/i)).toBeInTheDocument();
-    expect(screen.getByText(/Khu vực: A/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Xem thông tin sự kiện" })).toHaveAttribute("href", "/events/event-1");
+    expect(screen.getByText("Khu vực:")).toBeInTheDocument();
+    expect(screen.getByText("A")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Mua vé/i })).toBeInTheDocument();
   });
 
@@ -87,13 +119,13 @@ describe("ResaleEventDetail", () => {
 
   it("opens login modal for a guest instead of navigating away", async () => {
     vi.mocked(marketplaceApi.getEventListings).mockResolvedValue({
-      content: [{ id: "l1", ticketId: "t1", price: 350000, ticketTypeName: "VIP", status: "ACTIVE" } as any],
+      content: [{ id: "l1", ticketId: "t1", price: 350000, ticketTypeName: "VIP", status: "ACTIVE" }],
       totalElements: 1,
       totalPages: 1,
       number: 0,
       size: 20,
     });
-    vi.mocked(eventApi.getEventById).mockResolvedValue({ title: "Event Guest" } as any);
+    vi.mocked(eventApi.getEventById).mockResolvedValue({ title: "Event Guest" });
 
     renderWithRoute("event-guest");
 
