@@ -46,9 +46,9 @@ const savedProfile: UserProfile = {
   roles: ["CUSTOMER"],
 };
 
-function renderProfile() {
+function renderProfile(path = "/profile") {
   return render(
-    <MemoryRouter initialEntries={["/profile"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Profile />
     </MemoryRouter>,
   );
@@ -64,6 +64,13 @@ beforeEach(() => {
 });
 
 describe("Profile editing", () => {
+  it("mở thông tin cá nhân khi truy cập liên kết thẻ VIP cũ", async () => {
+    renderProfile("/profile?tab=membership");
+    await screen.findByRole("button", { name: "Bảo mật & Mật khẩu" });
+    expect(screen.queryByRole("button", { name: /Thẻ thành viên VIP/i })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Nhập họ và tên đầy đủ")).toBeInTheDocument();
+  });
+
   it("keeps the saved account summary unchanged while the name is only a draft", async () => {
     const user = userEvent.setup();
     renderProfile();
