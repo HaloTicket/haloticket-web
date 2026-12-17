@@ -33,6 +33,7 @@ export interface TicketTier {
   priceValue: number;
   available: boolean;
   statusText?: string;
+  upcoming?: boolean;
   minPerOrder?: number;
   maxPerOrder?: number;
 }

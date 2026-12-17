@@ -70,6 +70,10 @@ export function notificationCopy(item: NotificationItem, locale: string): { titl
       return { title: "New blog post", message: organizer ? `${organizer} published ${post}.` : `A new article is available: ${post}.` };
     case "FOLLOWED_POST_PUBLISHED":
       return { title: "New post from a profile you follow", message: `${organizer || "A profile you follow"} published ${post}.` };
+    case "EVENT_SALE_SOON":
+      return { title: "Tickets on sale soon", message: `Tickets for ${event} go on sale within 15 minutes.` };
+    case "EVENT_SALE_OPENED":
+      return { title: "Tickets now on sale", message: `You can now book tickets for ${event}.` };
     case "FOLLOWED_EVENT_SALE_UPCOMING":
       return { title: "Tickets on sale soon", message: `Tickets for ${event}${organizer ? ` by ${organizer}` : ""} go on sale within 24 hours.` };
     case "BLOG_COMMENT_CREATED":

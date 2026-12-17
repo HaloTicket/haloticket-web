@@ -154,7 +154,7 @@ export function notificationTarget(notice: Notice, role: NotificationRole): stri
 
   if (type === "FOLLOWED_POST_PUBLISHED") {
     resolved = postSlug ? PATHS.BLOG_DETAIL(postSlug) : null;
-  } else if (type === "FOLLOWED_EVENT_SALE_UPCOMING") {
+  } else if (["FOLLOWED_EVENT_SALE_UPCOMING", "EVENT_SALE_SOON", "EVENT_SALE_OPENED"].includes(type)) {
     resolved = eventId ? PATHS.EVENT_DETAIL(eventId) : null;
   } else if (type === "BLOG_COMMENT_CREATED") {
     resolved = postSlug ? buildPath(PATHS.BLOG_DETAIL(postSlug), { commentId }, "blog-comments") : null;
