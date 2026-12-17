@@ -1,3 +1,4 @@
+import { CheckInAppPanel } from "./components/CheckInAppPanel";
 import { getLocale } from "@/i18n";
 import { useTranslation } from "react-i18next";
 import React, { useState, useEffect, useMemo } from "react";
@@ -178,6 +179,8 @@ export const MyEvents: React.FC = () => {
     return () => { active = false; };
   }, [paginatedEvents]);
 
+  const [isAppPanelCollapsed, setIsAppPanelCollapsed] = useState(false);
+
   const permissionsFor = (event: OrganizerEventItem) => Array.isArray(event.managementPermissions)
     ? event.managementPermissions
     : permissionsByEvent[event.id || event._id || ""] ?? [];
@@ -192,12 +195,14 @@ export const MyEvents: React.FC = () => {
 
   return (
     <div className="w-full min-h-screen app-bg-page p-4 md:p-8 space-y-6">
+      <div className={`grid grid-cols-1 items-start gap-5 motion-safe:transition-[grid-template-columns] motion-safe:duration-300 motion-safe:ease-in-out ${isAppPanelCollapsed ? "xl:grid-cols-[minmax(0,1fr)_2.75rem]" : "xl:grid-cols-[minmax(0,1fr)_19rem]"}`}>
+        <div className="min-w-0 space-y-6">
       {/* Thanh tìm kiếm và các tab lọc trạng thái */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Ô nhập tìm kiếm */}
-        <div className="flex items-center gap-2 app-bg-card border app-border rounded-xl p-1.5 shadow-xs max-w-md w-full">
-          <div className="flex items-center gap-2 flex-1 pl-3">
-            <FiSearch className="w-4 h-4 text-zinc-400" />
+        <div className="flex min-w-0 max-w-md flex-[1_1_12rem] items-center gap-2 rounded-xl border app-border app-bg-card p-1.5 shadow-xs">
+          <div className="flex min-w-0 flex-1 items-center gap-2 pl-2">
+            <FiSearch className="size-4 shrink-0 text-zinc-400" />
             <input
               type="text"
               onChange={(e) => {
@@ -205,18 +210,18 @@ export const MyEvents: React.FC = () => {
                 setCurrentPage(1);
               }}
               placeholder={translate("Tìm kiếm sự kiện")}
-              className="w-full bg-transparent app-text-main text-xs focus:outline-none placeholder-zinc-400 font-medium"
+              className="min-w-0 w-full bg-transparent app-text-main text-xs focus:outline-none placeholder-zinc-400 font-medium"
             />
           </div>
           <button
             type="button"
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-all cursor-pointer"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-700"
           >
             {translate("Tìm kiếm")} </button>
         </div>
 
         {/* Các tab trạng thái */}
-        <div className="inline-flex p-1.5 app-bg-card border app-border rounded-xl shadow-xs overflow-x-auto no-scrollbar">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-xl border app-border app-bg-card p-1.5 shadow-xs no-scrollbar">
           <div className="flex items-center gap-1 min-w-max">
             {tabs.map((tab) => (
               <button
@@ -226,7 +231,7 @@ export const MyEvents: React.FC = () => {
                   setActiveTab(tab.id);
                   setCurrentPage(1);
                 }}
-                className={`px-4 py-2 flex items-center gap-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
                   activeTab === tab.id
                     ? "bg-blue-600 text-white shadow-xs"
                     : "app-text-muted hover:app-text-main hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -431,6 +436,10 @@ export const MyEvents: React.FC = () => {
             />
           </div>
         )}
+      </div>
+
+        </div>
+        <CheckInAppPanel collapsed={isAppPanelCollapsed} onToggle={() => setIsAppPanelCollapsed(value => !value)} />
       </div>
 
       {/* Modal Popup: Sự Kiện Đang Chờ Duyệt */}

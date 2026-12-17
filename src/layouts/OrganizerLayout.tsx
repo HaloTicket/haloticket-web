@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import React, { useState, useEffect, useRef } from "react";
 import { Outlet, Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PATHS } from "@/routes/paths";
+import { CHECK_IN_APP_URL } from "@/components/common/CheckInAppLinks";
 import { openNotificationFromChrome } from "@/utils/navigateNotificationTarget";
 import { useLabel } from "@/components/notifications/useLabel";
 import { useTheme } from "@/hooks/useTheme";
@@ -16,6 +17,7 @@ import { NotificationToast } from "@/components/notifications/NotificationToast"
 import {
   FiStar,
   FiFolder,
+  FiDownload,
   FiFileText,
   FiPlusCircle,
   FiSun,
@@ -214,7 +216,7 @@ export const OrganizerLayout: React.FC = () => {
       {/* Left side bar */}
       <aside
         data-dashboard-surface="brand-sidebar"
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-64 isolate bg-[#eef5ff] dark:bg-[#0b0f17] border-r border-blue-200/70 dark:border-white/10 flex flex-col transition-transform duration-300 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+        className={`fixed lg:sticky top-0 left-0 z-40 h-dvh w-64 max-w-[calc(100vw-2rem)] isolate bg-[#eef5ff] dark:bg-[#0b0f17] border-r border-blue-200/70 dark:border-white/10 flex flex-col transition-transform duration-300 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           }`}
       >
         <div className="relative flex-1 min-h-0 flex flex-col">
@@ -274,10 +276,23 @@ export const OrganizerLayout: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Language Switcher */}
-        <div data-dashboard-surface="sidebar-footer" className="relative z-20 shrink-0 px-4 py-3 border-t border-blue-300/60 dark:border-white/10 bg-gradient-to-b from-[#b3d2fe] to-[#c7dffe] dark:from-[#0a0f1b] dark:to-[#080d17] flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{translate("Ngôn ngữ")}</span>
-          <LanguageSwitcher direction="up" />
+        {/* Khu vực tải ứng dụng và ngôn ngữ ở cuối thanh bên */}
+        <div data-dashboard-surface="sidebar-footer"
+          className="relative z-20 shrink-0 space-y-2 bg-linear-to-b from-[#c4ddff] to-[#d6e8ff] px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-full h-4 bg-linear-to-t from-blue-300/60 to-transparent dark:from-slate-950/85" />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-blue-500/70 shadow-[0_0_8px_rgba(59,130,246,0.45)] dark:bg-slate-400/70 dark:shadow-[0_0_8px_rgba(148,163,184,0.32)]" />
+          <a
+            href={CHECK_IN_APP_URL} target="_blank" rel="noopener noreferrer"
+            onClick={() => setIsSidebarOpen(false)}
+            className="flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-2 py-2.5 text-center text-xs font-bold text-white shadow-sm sm:px-3 transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:bg-blue-600 dark:hover:bg-blue-500"
+          >
+            <FiDownload aria-hidden className="size-4 shrink-0" />
+            <span>Download Mobile App</span>
+          </a>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{translate("Ngôn ngữ")}</span>
+            <LanguageSwitcher direction="up" />
+          </div>
         </div>
       </aside>
 
