@@ -1,3 +1,4 @@
+import { BankSelect, BankLogo } from "@/components/common/BankSelect";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -263,7 +264,7 @@ export function EkycConfirmationStep({
           </div>
           <div className="flex justify-between items-center pb-2 border-b app-border">
             <span className="app-text-muted">{t("Ngân hàng thụ hưởng:")}</span>
-            <span className="font-bold app-text-main">{bankName}</span>
+            <span className="inline-flex min-w-0 items-center gap-2 font-bold app-text-main"><BankLogo value={bankName} /><span>{bankName}</span></span>
           </div>
           <div className="flex justify-between items-center pb-2 border-b app-border">
             <span className="app-text-muted">{t("Số tài khoản:")}</span>
@@ -520,19 +521,7 @@ export function EkycConfirmationStep({
                   <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
-                  <select
-                    value={bankName}
-                    onChange={(e) => setBankName(e.target.value)}
-                    className="w-full rounded-xl app-bg-card border app-border px-3.5 py-2.5 text-xs sm:text-sm font-semibold app-text-main focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none cursor-pointer appearance-none transition-all"
-                  >
-                    <option value="">{t("-- Chọn ngân hàng nhận tiền quyết toán --")}</option>
-                    {POPULAR_BANKS.map((b) => (
-                      <option key={b.code} value={b.name}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                  <FiChevronDown className="w-4 h-4 app-text-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <BankSelect value={bankName} onChange={setBankName} options={POPULAR_BANKS} />
                 </div>
               </div>
 
