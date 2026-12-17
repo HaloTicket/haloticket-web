@@ -81,7 +81,8 @@ describe("EventApprovalDetail risk panel", () => {
   it("shows the layered reasons, highlights the quoted text in the description and re-scores on request", async () => {
     analyzeRiskScore.mockResolvedValueOnce(full);
     renderPage();
-    await screen.findByText("Luật kiểm duyệt");
+    const evidence = await screen.findByText("Trích dẫn · Luật kiểm duyệt");
+    expect(evidence.closest("details")?.textContent).toContain("Mô tả");
     const mark = screen.getByTestId("event-description").querySelector("mark");
     expect(mark?.textContent).toBe("Mô tả");
     expect(screen.getByText(/Bộ luật v1/)).toBeTruthy();
