@@ -324,8 +324,11 @@ describe("EventApprovalDetail", () => {
     expect(screen.queryByText("Phân tích AI")).toBeNull();
     expect(screen.queryByText("Đã chạy")).toBeNull();
     expect(screen.getByText("Cam kết quá mức hoặc thiếu căn cứ").closest("summary")?.textContent).toContain("+15 điểm");
-    expect(screen.getByText("Kêu gọi giao dịch qua kênh cá nhân").closest("summary")?.textContent).toContain("+20 điểm");
-    expect(screen.getByText("Hàng hóa hoặc dịch vụ bị cấm").closest("li")?.textContent).toContain("+0 điểm");
+    expect(screen.getByText("Cam kết quá mức trong mô tả.")).toBeInTheDocument();
+    expect(screen.getByText("Kêu gọi giao dịch qua kênh cá nhân").closest("li")?.textContent).toContain("+20 điểm");
+    expect(screen.getByText("Kêu gọi liên hệ qua kênh ngoài.")).toBeInTheDocument();
+    expect(screen.getByText("Kêu gọi giao dịch qua kênh cá nhân").closest("summary")).toBeNull();
+    expect(screen.queryByText("Hàng hóa hoặc dịch vụ bị cấm")).toBeNull();
     expect(screen.getByText(/trùng lặp nội dung/)).toBeInTheDocument();
     expect(screen.getByText(/Bộ luật v2\.1/)).toBeInTheDocument();
 
@@ -336,8 +339,8 @@ describe("EventApprovalDetail", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Moderation request details", level: 1 })).toBeInTheDocument();
       expect(screen.getByText("Exaggerated or unverified claims").closest("summary")?.textContent).toContain("+15 pts");
-      expect(screen.getByText("Off-platform contact solicitation").closest("summary")?.textContent).toContain("+20 pts");
-      expect(screen.getByText("Prohibited goods or services").closest("li")?.textContent).toContain("+0 pts");
+      expect(screen.getByText("Off-platform contact solicitation").closest("li")?.textContent).toContain("+20 pts");
+      expect(screen.queryByText("Prohibited goods or services")).toBeNull();
       expect(screen.queryByText("Ran")).toBeNull();
     });
 
@@ -351,6 +354,10 @@ describe("EventApprovalDetail", () => {
       assessed_at: "2026-12-02T20:16:00Z",
       ruleset_version: "5",
       reason_items: [],
+      evaluated_checks: [
+        { code: "prohibited_goods", layer: "RULE", status: "assessed", weight: 0, message: "Không có hàng cấm" },
+        { code: "price_outlier", layer: "SIGNAL", status: "assessed", weight: 0, message: "Giá vé bình thường" },
+      ],
       coverage: { rules: true, signals: { assessed: 6, total: 6, missing: [] }, ai: "ran" },
     });
     renderDetail();
@@ -358,9 +365,17 @@ describe("EventApprovalDetail", () => {
     expect(screen.queryByText(/Kết quả cũ chưa có chi tiết từng tiêu chí/)).toBeNull();
     expect(screen.queryByText("Phân tích AI")).toBeNull();
     expect(screen.queryByText("Đã chạy")).toBeNull();
+    expect(screen.queryByText("Hàng hóa hoặc dịch vụ bị cấm")).toBeNull();
+    expect(screen.queryByText("Mức giá vé bất thường")).toBeNull();
     expect(screen.getByText("Luật kiểm duyệt").closest("li")?.textContent).toContain("+0 điểm");
     expect(screen.getByText("Tín hiệu dữ liệu (6/6)").closest("li")?.textContent).toContain("+0 điểm");
     expect(screen.getByText("Phân tích ngữ nghĩa (AI)").closest("li")?.textContent).toContain("+0 điểm");
+
+    const detailsToggle = screen.getByRole("button", { name: "Chi tiết phân tích" });
+    expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(detailsToggle);
+    expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Luật kiểm duyệt")).not.toBeVisible();
 
     cleanup();
     analyzeRiskScore.mockResolvedValueOnce({

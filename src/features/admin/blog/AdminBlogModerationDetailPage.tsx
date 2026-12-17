@@ -7,6 +7,7 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  ArrowUpRight,
   ChevronDown,
   ChevronUp,
   Eye,
@@ -343,9 +344,10 @@ const AdminBlogModerationWorkspace: React.FC<{ revisionId: string }> = ({ revisi
               if (contentClips) flushSync(() => setContentExpanded(true));
               selectBlogEvidence(range);
             }}
-            className="cursor-pointer rounded bg-amber-100/70 px-1 text-left text-slate-900 underline decoration-dotted underline-offset-2 dark:bg-amber-400/20 dark:text-amber-100"
+            className="inline-flex cursor-pointer items-center gap-1 rounded bg-amber-100/70 px-1.5 py-0.5 text-left text-slate-900 underline decoration-dotted underline-offset-2 hover:bg-amber-200/80 dark:bg-amber-400/20 dark:text-amber-100 dark:hover:bg-amber-400/30"
           >
             <q>{piece.text}</q>
+            <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
           </button>
         );
       }}
