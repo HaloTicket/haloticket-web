@@ -8,6 +8,7 @@ import type { SeatMapDocument, ZoneBlock, SeatTier } from "@/types/seating";
 import { SeatCanvas } from "@/features/organizer/event-manage/components/seating/SeatCanvas";
 import { useTranslation } from "react-i18next";
 import { formatCurrency } from "@/utils/formatters";
+import { tierOnSale } from "@/utils/saleTime";
 import { applyTierStock, getZoneAvailability, getZoneSeats, isSeatUnavailableStatus, resolveZoneTier } from "@/utils/zoneSales";
 import { getBuyableQuantity, getInitialQuantity, getSoldQuantity } from "@/utils/ticketQuantities";
 import { getKeycloakSession } from "@/services/keycloakSession";
@@ -316,7 +317,9 @@ export default function SelectTicket() {
               const matchesShowtime = showtimeNames.length > 0 && showtimeNames.includes(ttName) && (!tt.price || tt.price === 0) && !tt.minPerOrder;
               return !looksLikeShowtime && !matchesShowtime;
             });
-            const targetTickets = filtered.length > 0 ? filtered : rawCandidateTickets;
+            const now = Date.now();
+            const targetTickets = (filtered.length > 0 ? filtered : rawCandidateTickets)
+              .filter((tier: Parameters<typeof tierOnSale>[2]) => tierOnSale(ev, initialStId, tier, now));
             const uniqueTargetTickets = targetTickets.filter((t: any, idx: number, self: any[]) =>
               idx === self.findIndex((o: any) => (o.name || "").trim().toLowerCase() === (t.name || "").trim().toLowerCase())
             );
@@ -380,7 +383,9 @@ export default function SelectTicket() {
             const matchesShowtime = showtimeNames.length > 0 && showtimeNames.includes(ttName) && (!tt.price || tt.price === 0) && !tt.minPerOrder;
             return !looksLikeShowtime && !matchesShowtime;
           });
-          const targetTypes = filtered.length > 0 ? filtered : types;
+          const now = Date.now();
+          const targetTypes = (filtered.length > 0 ? filtered : types)
+            .filter(tt => tierOnSale(eventData, selectedShowtimeId, tt, now));
           const colors = ["#b45309", "#047857", "#c2410c", "#0284c7", "#1d4ed8", "#be185d", "#475569", "#f59e0b"];
           const mappedTiers = targetTypes.map((tt: any, idx: number) => ({
             id: tt.id || `tt_${idx}`,

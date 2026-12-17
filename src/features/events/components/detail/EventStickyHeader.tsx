@@ -21,6 +21,7 @@ interface EventStickyHeaderProps {
     isSoldOut?: boolean;
   };
   isVisible: boolean;
+  saleOpen?: boolean;
   onBuyTicketsClick: () => void;
 }
 
@@ -30,6 +31,7 @@ interface EventStickyHeaderProps {
  */
 export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
   event,
+  saleOpen,
   isVisible,
   onBuyTicketsClick
 }) => {
@@ -126,11 +128,11 @@ export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
 
     const isSoldOut = event.isSoldOut || (hasTicketInventory && !hasAnyTicketsAvailable && !hasAnyShowtimeUpcoming);
 
-    if (isSoldOut) {
+    if (isSoldOut && !saleOpen) {
       return { isClosed: true, buttonText: translate("Đã hết vé") };
     }
 
-    if (hasAnyShowtimeOnSale) {
+    if (saleOpen || hasAnyShowtimeOnSale) {
       return { isClosed: false, buttonText: translate("Mua vé ngay") };
     }
 
@@ -143,7 +145,7 @@ export const EventStickyHeader: React.FC<EventStickyHeaderProps> = ({
 
     // mặc định: đã ngừng bán
     return { isClosed: true, buttonText: translate("Ngừng Bán vé") };
-  }, [event, translate]);
+  }, [event, translate, saleOpen]);
 
   return (
     <div

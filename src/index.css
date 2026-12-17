@@ -170,6 +170,27 @@
   color: var(--color-brand-text, var(--color-brand-primary)) !important;
 }
 
+.section-more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  color: var(--color-brand-text, var(--color-brand-primary));
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.section-more-link:hover,
+.section-more-link:focus-visible {
+  background-color: color-mix(in srgb, var(--color-brand-primary) 14%, transparent);
+}
+
+.section-more-link-on-dark {
+  color: color-mix(in srgb, var(--color-brand-primary) 65%, white);
+}
+
 .app-bg-brand {
   background-color: var(--color-brand-primary) !important;
 }

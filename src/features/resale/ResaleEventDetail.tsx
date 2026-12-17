@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FiCalendar, FiCheck, FiChevronDown, FiFilter, FiMapPin } from "react-icons/fi";
+import { FiArrowRight, FiCalendar, FiCheck, FiChevronDown, FiFilter, FiMapPin } from "react-icons/fi";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
@@ -30,11 +30,11 @@ const formatEventDate = (val: unknown, locale: string, fallback: string) => {
   }).format(d);
 };
 
-/** Lấy giờ:phút của sự kiện; thiếu hoặc không hợp lệ thì mặc định 19:00. */
+/** Lấy giờ:phút của sự kiện; không tự gán giờ khi thiếu dữ liệu. */
 const formatEventTime = (val?: unknown) => {
-  if (!val) return "19:00";
+  if (!val) return "—";
   const d = new Date(String(val));
-  if (isNaN(d.getTime())) return "19:00";
+  if (isNaN(d.getTime())) return "—";
   const hours = String(d.getHours()).padStart(2, "0");
   const mins = String(d.getMinutes()).padStart(2, "0");
   return `${hours}:${mins}`;
@@ -61,7 +61,7 @@ const getListingCode = (listing: TicketListing & { ticketCode?: string | null })
   return `RSL${(numOnly || "758250945").slice(-9).padEnd(9, "0")}`;
 };
 
-/** Trang danh sách vé bán lại của một sự kiện: tải sự kiện và các tin đăng, lọc theo hạng vé, sắp xếp theo giá và dẫn tới trang thanh toán (yêu cầu đăng nhập). */
+/** Trang danh sách vé bán lại của một sự kiện: tải sự kiện và các tin đăng, lọc theo suất diễn, sắp xếp theo giá và dẫn tới trang thanh toán (yêu cầu đăng nhập). */
 export const ResaleEventDetail = () => {
   const { t, i18n } = useTranslation();
   const { eventId = "" } = useParams();
@@ -69,20 +69,21 @@ export const ResaleEventDetail = () => {
   const [event, setEvent] = useState<Record<string, unknown> | null>(null);
   const [listings, setListings] = useState<TicketListing[]>([]);
   const [sort, setSort] = useState("price-asc");
-  const [selectedSection, setSelectedSection] = useState<string>("ALL");
+  const [selectedShow, setSelectedShow] = useState("");
+  const [pendingShow, setPendingShow] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loginPrompt, setLoginPrompt] = useState<string | null>(null);
-  const [showSectionMenu, setShowSectionMenu] = useState(false);
+  const [showtimeOpen, setShowtimeOpen] = useState(false);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
-  const sectionMenuRef = useRef<HTMLDivElement>(null);
+  const showtimeMenuRef = useRef<HTMLDivElement>(null);
   const filterMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    /** Đóng các menu chọn hạng vé và bộ lọc khi bấm chuột ra ngoài vùng của chúng. */
+    /** Đóng các menu chọn suất diễn và bộ lọc khi bấm chuột ra ngoài vùng của chúng. */
     const handleClickOutside = (event: MouseEvent) => {
-      if (sectionMenuRef.current && !sectionMenuRef.current.contains(event.target as Node)) {
-        setShowSectionMenu(false);
+      if (showtimeMenuRef.current && !showtimeMenuRef.current.contains(event.target as Node)) {
+        setShowtimeOpen(false);
       }
       if (filterMenuRef.current && !filterMenuRef.current.contains(event.target as Node)) {
         setShowFilterMenu(false);
@@ -91,7 +92,7 @@ export const ResaleEventDetail = () => {
     /** Đóng các menu khi nhấn Esc. */
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setShowSectionMenu(false);
+        setShowtimeOpen(false);
         setShowFilterMenu(false);
       }
     };
@@ -106,11 +107,20 @@ export const ResaleEventDetail = () => {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0 });
     let active = true;
-    Promise.all([eventApi.getEventById(eventId), marketplaceApi.getEventListings(eventId, 0, 100)])
-      .then(([eventData, page]) => {
+    async function loadListings() {
+      const first = await marketplaceApi.getEventListings(eventId, 0, 100);
+      const items = [...first.content];
+      for (let page = 1; active && page < first.totalPages; page++) {
+        const next = await marketplaceApi.getEventListings(eventId, page, 100);
+        items.push(...next.content);
+      }
+      return items;
+    }
+    Promise.all([eventApi.getEventById(eventId), loadListings()])
+      .then(([eventData, items]) => {
         if (!active) return;
         setEvent(eventData);
-        setListings(page.content);
+        setListings(items);
       })
       .catch(() => active && setError(t("Không thể tải danh sách vé bán lại.")))
       .finally(() => active && setLoading(false));
@@ -119,24 +129,26 @@ export const ResaleEventDetail = () => {
     };
   }, [eventId, t]);
 
+  const shows = useMemo(() => {
+    const rows = Array.isArray(event?.showtimes) ? event.showtimes : [];
+    return new Map(rows
+      .filter((row): row is { id: string; startTime: string } =>
+        !!row?.id && !!row.startTime && Number.isFinite(Date.parse(row.startTime)))
+      .sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
+      .map(row => [row.id, row.startTime]));
+  }, [event]);
+  const appliedShow = shows.has(selectedShow) ? selectedShow : "";
+  const onlyShow = shows.size === 1 ? shows.keys().next().value : undefined;
+  const showLabel = (id: string) => {
+    const start = shows.get(id);
+    return start ? `${formatEventTime(start)}, ${formatEventDate(start, i18n.language, "")}` : t("Tất cả suất diễn");
+  };
   const sorted = useMemo(() => {
-    let list = [...listings];
-    if (selectedSection !== "ALL") {
-      list = list.filter(
-        (l) => (l.ticketTypeName || l.section || "").toUpperCase() === selectedSection.toUpperCase(),
-      );
-    }
-    return list.sort((a, b) => (sort === "price-desc" ? b.price - a.price : a.price - b.price));
-  }, [listings, sort, selectedSection]);
-
-  const uniqueSections = useMemo(() => {
-    const set = new Set<string>();
-    listings.forEach((l) => {
-      const name = l.ticketTypeName || l.section;
-      if (name) set.add(name);
-    });
-    return Array.from(set);
-  }, [listings]);
+    const items = listings.filter(listing => !appliedShow ||
+      listing.tickets?.some(ticket => ticket.showtimeId === appliedShow) ||
+      (onlyShow === appliedShow && !listing.tickets?.some(ticket => ticket.showtimeId)));
+    return items.sort((a, b) => sort === "price-desc" ? b.price - a.price : a.price - b.price);
+  }, [listings, sort, appliedShow, onlyShow]);
 
   /** Mua một tin đăng: đã đăng nhập thì chuyển tới trang thanh toán vé bán lại, chưa thì mở hộp thoại yêu cầu đăng nhập. */
   const buy = (listing: TicketListing) => {
@@ -193,6 +205,11 @@ export const ResaleEventDetail = () => {
                   <h1 className="mt-3.5 text-xl sm:text-2xl lg:text-3xl font-black leading-snug text-white line-clamp-3">
                     {eventTitle}
                   </h1>
+                  {event && !event.isPrivate && (
+                    <Link to={PATHS.EVENT_DETAIL(eventId)} className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-blue-300 hover:text-white hover:underline">
+                      {t("Xem thông tin sự kiện")} <FiArrowRight aria-hidden />
+                    </Link>
+                  )}
                 </div>
 
                 <div className="mt-5 space-y-3 text-xs sm:text-sm">
@@ -252,59 +269,50 @@ export const ResaleEventDetail = () => {
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Button 1: Tất cả suất diễn */}
-              <div className="relative" ref={sectionMenuRef}>
+            <div className="relative flex flex-wrap items-center gap-3">
+              <div ref={showtimeMenuRef} className="max-w-full">
                 <button
                   type="button"
                   aria-label={t("Lọc theo suất diễn")}
+                  aria-expanded={showtimeOpen}
                   onClick={() => {
-                    setShowSectionMenu((prev) => !prev);
+                    setPendingShow(appliedShow);
+                    setShowtimeOpen(prev => !prev);
                     setShowFilterMenu(false);
                   }}
-                  className="flex items-center gap-2 rounded-full bg-slate-200/90 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-300 dark:bg-[#515158] dark:text-white dark:hover:bg-[#606068] transition-colors shadow-xs cursor-pointer"
+                  className="flex max-w-full items-center justify-between gap-3 rounded-full bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 cursor-pointer"
                 >
-                  <span>{selectedSection === "ALL" ? t("Tất cả suất diễn") : selectedSection}</span>
-                  <FiChevronDown
-                    className={`text-xs transition-transform duration-200 ${showSectionMenu ? "rotate-180" : ""}`}
-                  />
+                  <span className="truncate">{showLabel(appliedShow)}</span>
+                  <FiChevronDown className={`shrink-0 transition-transform ${showtimeOpen ? "rotate-180" : ""}`} />
                 </button>
-
-                {showSectionMenu && (
-                  <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl border app-border app-bg-card p-1.5 shadow-xl z-30">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedSection("ALL");
-                        setShowSectionMenu(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition-colors cursor-pointer ${
-                        selectedSection === "ALL"
-                          ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
-                          : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-zinc-800"
-                      }`}
-                    >
-                      <span>{t("Tất cả suất diễn")}</span>
-                      {selectedSection === "ALL" && <FiCheck className="text-sm shrink-0" />}
-                    </button>
-                    {uniqueSections.map((sec) => (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => {
-                          setSelectedSection(sec);
-                          setShowSectionMenu(false);
-                        }}
-                        className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition-colors cursor-pointer ${
-                          selectedSection === sec
-                            ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
-                            : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-zinc-800"
-                        }`}
-                      >
-                        <span className="truncate">{sec}</span>
-                        {selectedSection === sec && <FiCheck className="text-sm shrink-0" />}
+                {showtimeOpen && (
+                  <div className="absolute left-0 top-full z-30 mt-2 w-full rounded-xl border app-border app-bg-card p-3 shadow-xl sm:right-0 sm:left-auto sm:w-96">
+                    <div className="max-h-64 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-700">
+                      {["", ...shows.keys()].map(id => (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={pendingShow === id}
+                          onClick={() => setPendingShow(id)}
+                          className="flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-4 text-left text-sm app-text-main hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                        >
+                          <span className={pendingShow === id ? "font-semibold text-blue-600 dark:text-blue-400" : ""}>{showLabel(id)}</span>
+                          {pendingShow === id && <FiCheck className="size-5 shrink-0 text-blue-600 dark:text-blue-400" />}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-3 text-sm font-semibold">
+                      <button type="button" onClick={() => setPendingShow("")}
+                        className="cursor-pointer rounded-lg border border-blue-600 py-2.5 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40">
+                        {t("Thiết lập lại")}
                       </button>
-                    ))}
+                      <button type="button" onClick={() => {
+                        setSelectedShow(pendingShow);
+                        setShowtimeOpen(false);
+                      }} className="cursor-pointer rounded-lg bg-blue-600 py-2.5 text-white hover:bg-blue-700">
+                        {t("Áp dụng")}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -316,7 +324,7 @@ export const ResaleEventDetail = () => {
                   aria-label={t("Bộ lọc sắp xếp")}
                   onClick={() => {
                     setShowFilterMenu((prev) => !prev);
-                    setShowSectionMenu(false);
+                    setShowtimeOpen(false);
                   }}
                   className="flex items-center gap-2 rounded-full bg-slate-200/90 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-300 dark:bg-[#515158] dark:text-white dark:hover:bg-[#606068] transition-colors shadow-xs cursor-pointer"
                 >
@@ -387,7 +395,7 @@ export const ResaleEventDetail = () => {
           {!loading && !error && sorted.length === 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-14 text-center dark:border-zinc-800 dark:bg-zinc-900">
               <p className="text-base font-bold text-slate-900 dark:text-white">
-                {t("Sự kiện hiện chưa có vé bán lại.")}
+                {appliedShow ? t("Suất diễn này chưa có vé bán lại.") : t("Sự kiện hiện chưa có vé bán lại.")}
               </p>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {t("Vui lòng quay lại sau hoặc theo dõi cập nhật từ ban tổ chức.")}
@@ -407,8 +415,10 @@ export const ResaleEventDetail = () => {
               const tier = listing.ticketTypeName || listing.section || t("Tiêu chuẩn");
               const tierColor = getTierColor(tier);
               const listingCode = getListingCode(listing);
-              const eventDateString = formatEventDate(event?.startTime, i18n.language, t("Đang cập nhật"));
-              const eventTimeString = formatEventTime(event?.startTime);
+              const showId = appliedShow || listing.tickets?.find(ticket => ticket.showtimeId)?.showtimeId || onlyShow;
+              const showStart = showId ? shows.get(showId) : shows.size ? undefined : startTime;
+              const eventDateString = formatEventDate(showStart, i18n.language, t("Đang cập nhật"));
+              const eventTimeString = formatEventTime(showStart);
 
               return (
                 <article
@@ -477,7 +487,7 @@ export const ResaleEventDetail = () => {
                       <div className="flex items-center justify-between">
                         <span className="app-text-muted">{t("Khu vực:")}</span>
                         <span className="font-bold app-text-main truncate max-w-[120px]">
-                          {t("Khu vực: {{section}}", { section: listing.section || tier })}
+                          {listing.section || tier}
                         </span>
                       </div>
                     </div>

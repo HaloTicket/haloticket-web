@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { homepageAds } from "@/features/events/homepageAds";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { FiSave, FiMonitor, FiSmartphone, FiChevronLeft, FiChevronRight, FiAlertCircle, FiRefreshCw } from "react-icons/fi";
 import { toast } from "sonner";
@@ -7,12 +9,9 @@ import { BannerConfig } from "./homepage-config/BannerConfig";
 import { EventAreasConfig } from "./homepage-config/EventAreasConfig";
 import type { Banner, EventSection } from "@/types/adminConfig";
 import { adminConfigApi } from "@/services/adminConfigApi";
-import { useEffect } from "react";
 import Home from "@/features/events/Home";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { createPortal } from "react-dom";
-import { useRef } from "react";
 
 /** Xem trước trong `iframe`: sao chép style của trang hiện tại vào tài liệu của iframe và dựng `children` vào đó bằng portal, để media query theo khổ di động hoạt động đúng. */
 function IframePreview({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -24,73 +23,90 @@ function IframePreview({ children, className }: { children: React.ReactNode; cla
     if (!iframe) return;
     const doc = iframe.contentDocument;
     if (!doc) return;
-    
-    // Chèn style và meta
+
     const head = doc.head;
-    
-    // Thêm thẻ meta viewport để media query cho di động hoạt động đúng
+    head.innerHTML = "";
     const meta = doc.createElement("meta");
     meta.name = "viewport";
     meta.content = "width=device-width, initial-scale=1.0";
     head.appendChild(meta);
 
-    Array.from(document.head.querySelectorAll("style, link[rel='stylesheet']")).forEach(el => {
-      head.appendChild(el.cloneNode(true));
-    });
-    
-    // Đặt class cho thẻ html và body
-    doc.documentElement.className = document.documentElement.className;
-    doc.body.className = document.body.className;
-    
+    const syncStyles = () => {
+      head.querySelectorAll("style, link[rel='stylesheet']").forEach((el) => el.remove());
+      document.head.querySelectorAll("style, link[rel='stylesheet']").forEach((el) => {
+        head.appendChild(el.cloneNode(true));
+      });
+    };
+    const syncTheme = () => {
+      doc.documentElement.className = document.documentElement.className;
+      doc.body.className = document.body.className;
+    };
+
+    syncStyles();
+    syncTheme();
+
+    const headObserver = new MutationObserver(syncStyles);
+    headObserver.observe(document.head, { childList: true, subtree: true });
+    const themeObserver = new MutationObserver(syncTheme);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
     const rootDiv = doc.createElement("div");
     rootDiv.className = "min-h-screen flex flex-col app-bg-page transition-colors duration-300 font-sans antialiased selection:bg-brand-primary selection:text-white relative bg-white dark:bg-[#1E1E20]";
     doc.body.appendChild(rootDiv);
-    
+
     setMountNode(rootDiv);
-    
+
     return () => {
+      headObserver.disconnect();
+      themeObserver.disconnect();
       rootDiv.remove();
     };
   }, []);
 
   return (
-    <iframe ref={iframeRef} className={className} style={{ border: 'none', backgroundColor: 'transparent' }}>
+    <iframe ref={iframeRef} className={className} style={{ border: "none", backgroundColor: "transparent" }}>
       {mountNode && createPortal(children, mountNode)}
     </iframe>
   );
 }
 
-/** Khung xem trước trang chủ giống trình duyệt, chuyển được giữa desktop và di động, tự tính độ phóng theo bề rộng cửa sổ. */
-function HomepageLivePreview({ 
-  banners, 
+/** Khung xem trước trang chủ giống trình duyệt, chuyển được giữa desktop và di động, tự tính độ phóng theo bề rộng thực của khung xem trước. */
+function HomepageLivePreview({
+  banners,
   sections,
-  isExpanded,
-}: { 
-  banners: Banner[], 
-  sections: EventSection[],
-  isExpanded: boolean,
-  onToggleExpand: () => void
+  isLoading,
+}: {
+  banners: Banner[];
+  sections: EventSection[];
+  isLoading: boolean;
 }) {
+  const { t } = useTranslation();
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
-  const [zoom, setZoom] = useState(1);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
-    /** Tính lại độ phóng khi đổi thiết bị, chế độ mở rộng hoặc kích thước cửa sổ. */
-    const handleResize = () => {
-      if (device === "mobile") {
-        setZoom(1);
-      } else {
-        if (isExpanded) {
-          setZoom(Math.min(1, (window.innerWidth - 80) / 1280));
-        } else {
-          setZoom(Math.min(0.7, (window.innerWidth * 0.6 - 80) / 1280));
-        }
-      }
+    const node = viewportRef.current;
+    if (!node) return;
+    const measure = () => {
+      setViewportSize({ width: node.clientWidth, height: node.clientHeight });
     };
-    handleResize();
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [device, isExpanded]);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const desktopZoom = viewportSize.width > 0
+    ? Math.min(1, Math.max(0.25, (viewportSize.width - 32) / 1280))
+    : 0.55;
+  const mobileScale = viewportSize.width > 0 && viewportSize.height > 0
+    ? Math.min(0.85, Math.max(0.35, Math.min((viewportSize.width - 32) / 418, (viewportSize.height - 32) / 872)))
+    : 0.65;
 
   return (
     <div className="app-bg-card border app-border rounded-md overflow-hidden flex flex-col shadow-sm transition-all duration-300" style={{ height: "calc(100vh - 110px)" }}>
@@ -101,50 +117,62 @@ function HomepageLivePreview({
           <div className="w-2.5 h-2.5 rounded-full bg-amber-400"></div>
           <div className="w-2.5 h-2.5 rounded-full bg-emerald-400"></div>
         </div>
-        <div className="flex items-center gap-2 bg-[#565656] dark:bg-[#1E1E20] rounded px-3 py-1 text-[10px] text-slate-400 border app-border flex-1 max-w-sm justify-center shadow-sm">
+        <div className="flex items-center gap-2 bg-[#565656] dark:bg-[#1E1E20] rounded px-3 py-1 text-[10px] text-slate-300 border app-border flex-1 max-w-sm justify-center shadow-sm">
           halo-ticket.vn
         </div>
         <div className="flex items-center gap-1 w-16 justify-end mr-2">
-          <button onClick={() => setDevice("desktop")} className={`p-1.5 rounded ${device === "desktop" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-500" : "text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"}`}>
+          <button
+            type="button"
+            onClick={() => setDevice("desktop")}
+            aria-label={t("Xem trước trên máy tính")}
+            className={`p-1.5 rounded cursor-pointer ${device === "desktop" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-500" : "text-slate-300 hover:bg-slate-600/40 dark:hover:bg-slate-800"}`}
+          >
             <FiMonitor className="w-3.5 h-3.5" />
           </button>
-          <button onClick={() => setDevice("mobile")} className={`p-1.5 rounded ${device === "mobile" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-500" : "text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"}`}>
+          <button
+            type="button"
+            onClick={() => setDevice("mobile")}
+            aria-label={t("Xem trước trên điện thoại")}
+            className={`p-1.5 rounded cursor-pointer ${device === "mobile" ? "bg-white dark:bg-slate-800 shadow-sm text-blue-500" : "text-slate-300 hover:bg-slate-600/40 dark:hover:bg-slate-800"}`}
+          >
             <FiSmartphone className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
-      
+
       {/* Khung hiển thị */}
-      <div className="flex-1 app-bg-main overflow-hidden flex justify-center py-4 relative">
-        <div className="absolute inset-0 overflow-y-auto custom-scrollbar flex justify-center py-4">
-          <div 
-            className={`bg-white dark:bg-[#1E1E20] transition-all duration-300 ease-in-out shadow-lg transform origin-top ${
-              device === "mobile" 
-                ? "w-[620px] h-[932px] rounded-[3rem] border-[14px] border-slate-800 scale-[0.7] overflow-hidden shrink-0 mx-auto" 
-                : "w-[1280px] rounded border app-border"
-            }`}
-            style={device === "desktop" ? { zoom } : undefined}
-          >
-            {device === "mobile" ? (
-              <IframePreview className="w-full h-full border-0">
-                <Header />
-                <Home previewBanners={banners} previewSections={sections} />
-                <Footer />
-              </IframePreview>
-            ) : (
-              <>
-                <div className="w-full">
+      <div className="flex-1 app-bg-main overflow-hidden relative">
+        <div ref={viewportRef} className="absolute inset-0 overflow-y-auto overflow-x-hidden custom-scrollbar flex justify-center py-4 px-4">
+          {isLoading ? (
+            <div className="flex items-center justify-center w-full text-xs app-text-muted">
+              {t("Đang tải bản xem trước trang chủ...")}
+            </div>
+          ) : device === "mobile" ? (
+            <div
+              className="shrink-0 flex justify-center"
+              style={{ width: Math.round(418 * mobileScale), height: Math.round(872 * mobileScale) }}
+            >
+              <div
+                className="w-[418px] h-[872px] rounded-[3rem] border-[14px] border-slate-800 bg-white dark:bg-[#1E1E20] shadow-lg overflow-hidden origin-top-left"
+                style={{ transform: `scale(${mobileScale})` }}
+              >
+                <IframePreview className="w-full h-full border-0">
                   <Header />
-                </div>
-                <div className="w-full">
                   <Home previewBanners={banners} previewSections={sections} />
-                </div>
-                <div className="w-full">
                   <Footer />
-                </div>
-              </>
-            )}
-          </div>
+                </IframePreview>
+              </div>
+            </div>
+          ) : (
+            <div
+              className="w-[1280px] shrink-0 self-start rounded border app-border bg-white dark:bg-[#1E1E20] shadow-lg overflow-hidden"
+              style={{ zoom: desktopZoom }}
+            >
+              <Header />
+              <Home previewBanners={banners} previewSections={sections} />
+              <Footer />
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -152,16 +180,21 @@ function HomepageLivePreview({
 }
 
 const DEFAULT_SECTIONS: EventSection[] = [
+  { id: "SEC_SALE", title: "Sắp mở bán & Mới mở bán", type: "sale_openings", limit: 8 },
   { id: "SEC_1", title: "Nghệ sĩ nổi bật", type: "featured", limit: 8 },
   { id: "SEC_2", title: "Sự kiện đặc biệt", type: "upcoming", limit: 8 },
   { id: "SEC_3", title: "Sự kiện xu hướng", type: "trending", limit: 8 },
   { id: "SEC_4", title: "Sàn Nhượng Vé Chính Thức", type: "resale", limit: 4 },
+  homepageAds[0],
   { id: "SEC_5", title: "Theo thể loại: Nhạc sống", type: "categories", limit: 4 },
   { id: "SEC_6", title: "Theo thể loại: Sân khấu & Nghệ thuật", type: "categories", limit: 4 },
+  homepageAds[1],
   { id: "SEC_7", title: "Theo thể loại: Hội thảo & Workshop", type: "categories", limit: 4 },
   { id: "SEC_8", title: "Theo thể loại: Tham quan & Trải nghiệm", type: "categories", limit: 4 },
-  { id: "SEC_9", title: "Theo thể loại: Thể thao & Thể loại khác", type: "categories", limit: 4 },
+  { id: "SEC_9", title: "Theo thể loại: Thể Thao", type: "categories", limit: 4 },
+  homepageAds[2],
   { id: "SEC_10", title: "Điểm đến thú vị", type: "locations", limit: 4 },
+  { id: "SEC_BLOG", title: "Blog HaloTicket", type: "blog", limit: 4 },
 ];
 
 /** Lấy thông điệp lỗi do backend trả về để thông báo lưu thất bại nói rõ lý do; không có thì dùng thông điệp mặc định (kèm trường hợp 403). */
@@ -228,7 +261,7 @@ export function HomepageConfig() {
 
   /** Xuất bản: lưu banner rồi các khối nội dung; chặn nếu có banner thiếu ảnh và báo riêng khi chỉ lưu được banner. */
   const handleSave = async () => {
-    const missingImage = banners.find((b) => !b.imageUrl);
+    const missingImage = banners.find((b) => b.sourceType !== "auto_events" && !b.imageUrl);
     if (missingImage) {
       toast.error(t("Banner \"{{title}}\" chưa có ảnh.", { title: missingImage.title }));
       return;
@@ -309,8 +342,7 @@ export function HomepageConfig() {
           <HomepageLivePreview 
             banners={banners} 
             sections={sections} 
-            isExpanded={isSidebarCollapsed}
-            onToggleExpand={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+            isLoading={isLoading}
           />
         </div>
       </div>

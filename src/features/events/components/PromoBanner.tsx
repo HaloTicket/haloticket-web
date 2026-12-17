@@ -57,6 +57,15 @@ export const PromoBanner: React.FC<PromoBannerProps> = ({
   const displaySubtitle = subtitle || config.partner;
   const displayDescription = description || config.subtitle;
   const displayCta = buttonText || config.cta;
+  if (imageUrl && buttonUrl?.startsWith("/blog/")) {
+    return (
+      <a href={buttonUrl} aria-label={translate(displayDescription)}
+        className={`block w-full overflow-hidden rounded-xl border app-border shadow-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-500 ${className}`}>
+        <img src={imageUrl} alt={translate(displayDescription)} loading="lazy" decoding="async" className="block h-auto w-full" />
+      </a>
+    );
+  }
+
   const bgImage = imageUrl ? `url(${imageUrl})` : undefined;
 
   return (

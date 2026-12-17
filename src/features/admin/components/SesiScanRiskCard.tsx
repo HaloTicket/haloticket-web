@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Info, RefreshCw, ShieldCheck } from "lucide-react";
 import { RiskBadge } from "@/features/admin/components/RiskBadge";
@@ -65,7 +65,8 @@ export function SesiScanRiskCard({
   const isInteraction = domain === "interaction";
   const busy = loading || refreshing || (!error && (status === "QUEUED" || status === "RUNNING"));
   const refreshLabel = error ? t("Thử lại") : isInteraction ? t("Quét lại") : t("ai.risk.rescore");
-  const DetailsContainer = isInteraction ? "details" : "div";
+  const [detailsOpen, setDetailsOpen] = useState(!isInteraction);
+  const detailsPanelId = useId();
 
   const coverage = assessment?.coverage;
   const items = assessment?.reason_items ?? [];
@@ -86,12 +87,16 @@ export function SesiScanRiskCard({
   const signals = coverage?.signals;
   const ai = coverage?.ai ?? assessment?.ai_layer;
   const findings = items.filter((item) => !isUnavailable(item));
+  const scoredFindings = findings.filter((item) => item.weight !== 0);
   const legacyReasons = items.length === 0 ? assessment?.reasons ?? [] : [];
   const rawChecks = assessment?.evaluated_checks ?? (isInteraction ? coverage?.evaluated_checks : undefined);
   const hasEvaluatedChecks = Array.isArray(rawChecks);
   const findingCodes = new Set(findings.map((item) => item.code.toLowerCase()));
   const evaluatedChecks = (rawChecks ?? []).filter(
     (check) => !findingCodes.has(check.code.toLowerCase()),
+  );
+  const scoredEvaluatedChecks = evaluatedChecks.filter(
+    (check) => check.status !== "not_applicable" && typeof check.weight === "number" && Number.isFinite(check.weight) && check.weight !== 0,
   );
   const pointsUnit = t("blog.risk.card.pointsUnit");
   const formatPoints = (points: number) => `${signedPoints(points)} ${pointsUnit}`;
@@ -103,20 +108,6 @@ export function SesiScanRiskCard({
   const showBreakdown = score !== null || (isInteraction && (
     findings.length > 0 || evaluatedChecks.length > 0 || legacyReasons.length > 0 || missingSignals.length > 0 || rulesUnavailable
   ));
-
-  const assessedCleanLayers = !isInteraction && findings.length === 0 && evaluatedChecks.length === 0 && legacyReasons.length === 0
-    ? [
-        coverage?.rules === true
-          ? { key: "RULE", label: t("ai.risk.layer.RULE") }
-          : null,
-        signals && signals.assessed > 0
-          ? { key: "SIGNAL", label: `${t("ai.risk.layer.SIGNAL")} (${signals.assessed}/${signals.total})` }
-          : null,
-        ai === "ran"
-          ? { key: "AI", label: t("ai.risk.layer.AI") }
-          : null,
-      ].filter((layer): layer is { key: string; label: string } => layer !== null)
-    : [];
 
   const checkLabel = (code: string, message?: string) => {
     const clean = code.replace(/^UNAVAILABLE:/, "").toLowerCase();
@@ -174,6 +165,31 @@ export function SesiScanRiskCard({
   const adjustment = !isInteraction && score !== null && hasStructuredBreakdown && legacyReasons.length === 0
     ? score - (findingsTotal + evaluatedTotal)
     : 0;
+
+  const hasScoredBreakdown =
+    scoredFindings.length > 0
+    || scoredEvaluatedChecks.length > 0
+    || legacyReasons.length > 0
+    || adjustment !== 0;
+
+  const hasCleanRuleLayer = coverage
+    ? coverage.rules === true
+    : evaluatedChecks.some((check) => check.layer === "RULE" && check.status === "assessed");
+  const hasCleanSignalLayer = signals
+    ? signals.assessed > 0
+    : evaluatedChecks.some((check) => check.layer === "SIGNAL" && check.status === "assessed");
+  const cleanSignalLabel = signals
+    ? `${t("ai.risk.layer.SIGNAL")} (${signals.assessed}/${signals.total})`
+    : t("ai.risk.layer.SIGNAL");
+  const hasCleanAiLayer = ai === "ran";
+
+  const assessedCleanLayers = !isInteraction && !hasScoredBreakdown
+    ? [
+        hasCleanRuleLayer ? { key: "RULE", label: t("ai.risk.layer.RULE") } : null,
+        hasCleanSignalLayer ? { key: "SIGNAL", label: cleanSignalLabel } : null,
+        hasCleanAiLayer ? { key: "AI", label: t("ai.risk.layer.AI") } : null,
+      ].filter((layer): layer is { key: string; label: string } => layer !== null)
+    : [];
 
   const statusLabel = loading
     ? t(isEvent ? "ai.risk.analyzing" : "blog.risk.loading")
@@ -336,44 +352,73 @@ export function SesiScanRiskCard({
           </div>
 
           {showBreakdown && (
-            <DetailsContainer className="min-w-0 space-y-2 border-t border-slate-100 pt-3 dark:border-zinc-800 sm:border-t-0 sm:pt-0">
-              {isInteraction
-                ? <summary className="cursor-pointer text-xs font-bold app-text-main">{t("blog.risk.card.details")}</summary>
-                : <h3 className="text-xs font-bold app-text-main">{t("blog.risk.card.details")}</h3>}
-              {(findings.length > 0 || evaluatedChecks.length > 0 || assessedCleanLayers.length > 0 || adjustment !== 0) && (
-                <ul key={assessment?.revisionId ?? assessment?.event_id ?? assessment?.assessment_id} className="space-y-1.5 text-xs">
-                  {findings.map((item, index) => {
-                    const name = findingName(item);
-                    const evidence = item.evidence ?? [];
-                    const hasDetails = item.message !== name || evidence.length > 0 || Boolean(item.capped) || isEvent;
-                    const label = (
-                      <span className="flex min-w-0 flex-1 items-center gap-2">
-                        <Info className="size-3.5 shrink-0 text-blue-500 dark:text-blue-400" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 break-words">{name}</span>
-                      </span>
-                    );
-                    const severity = item.severity ?? assessment?.risk_level ?? "";
-                    const pointTone = item.weight > 0 ? POINT_PILL_TONE[severity] ?? POINT_PILL_TONE.MEDIUM : POINT_PILL_NEUTRAL;
-                    const points = (
-                      <span className={`inline-flex min-w-10 shrink-0 whitespace-nowrap items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${pointTone}`}>
-                        {formatPoints(item.weight)}
-                      </span>
-                    );
-                    return (
-                      <li key={`${item.layer}-${item.code}-${index}`}>
-                        {hasDetails ? (
-                          <details className="group">
-                            <summary className="flex cursor-pointer list-none items-center gap-2 py-1 app-text-main focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden">
-                              {label}
-                              {points}
+            <div className="min-w-0 space-y-2 border-t border-slate-100 pt-3 dark:border-zinc-800 sm:border-t-0 sm:pt-0">
+              <h3 className="text-xs font-bold app-text-main">
+                <button
+                  type="button"
+                  aria-expanded={detailsOpen}
+                  aria-controls={detailsPanelId}
+                  onClick={() => setDetailsOpen((open) => !open)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded py-0.5 text-left hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:text-blue-400"
+                >
+                  <span>{t("blog.risk.card.details")}</span>
+                  <ChevronDown
+                    className={`size-4 shrink-0 app-text-muted transition-transform duration-150 ${detailsOpen ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </h3>
+              <div id={detailsPanelId} hidden={!detailsOpen} className="space-y-2">
+                {(scoredFindings.length > 0 || scoredEvaluatedChecks.length > 0 || assessedCleanLayers.length > 0 || adjustment !== 0) && (
+                  <ul key={assessment?.revisionId ?? assessment?.event_id ?? assessment?.assessment_id} className="space-y-1.5 text-xs">
+                    {scoredFindings.map((item, index) => {
+                      const name = findingName(item);
+                      const evidence = item.evidence ?? [];
+                      const hasEvidence = evidence.length > 0;
+                      const explanation = item.message?.trim() && item.message.trim() !== name ? item.message.trim() : null;
+                      const severity = item.severity ?? assessment?.risk_level ?? "";
+                      const pointTone = item.weight > 0 ? POINT_PILL_TONE[severity] ?? POINT_PILL_TONE.MEDIUM : POINT_PILL_NEUTRAL;
+                      const iconTone = item.weight > 0
+                        ? severity === "HIGH" || severity === "BLOCK"
+                          ? "text-rose-500 dark:text-rose-400"
+                          : "text-amber-500 dark:text-amber-400"
+                        : "text-blue-500 dark:text-blue-400";
+                      const points = (
+                        <span className={`inline-flex min-w-10 shrink-0 whitespace-nowrap items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${pointTone}`}>
+                          {formatPoints(item.weight)}
+                        </span>
+                      );
+                      const headerRow = (
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-2">
+                            <Info className={`size-3.5 shrink-0 ${iconTone}`} aria-hidden="true" />
+                            <span className="min-w-0 flex-1 break-words font-semibold app-text-main">{name}</span>
+                            {points}
+                            {hasEvidence && (
                               <ChevronDown className="size-3.5 shrink-0 app-text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
-                            </summary>
-                            <div className="mt-1 space-y-1 rounded-lg bg-slate-50/90 px-2.5 py-2 app-text-muted dark:bg-zinc-900/60">
-                              <p className="font-semibold">{t(`ai.risk.layer.${item.layer}`)}</p>
-                              {item.message !== name && <p>{item.message}</p>}
-                              {item.capped && <p>{t("ai.risk.capped")}</p>}
-                              {evidence.length > 0 && (
-                                <ul className="space-y-0.5" aria-label={t("ai.risk.evidence")}>
+                            )}
+                          </span>
+                          {(explanation || item.capped) && (
+                            <span className="mt-0.5 block space-y-0.5 pl-5.5 text-xs font-normal app-text-muted">
+                              {explanation && <span className="block break-words">{explanation}</span>}
+                              {item.capped && <span className="block">{t("ai.risk.capped")}</span>}
+                            </span>
+                          )}
+                        </span>
+                      );
+                      return (
+                        <li key={`${item.layer}-${item.code}-${index}`} className="py-1">
+                          {hasEvidence ? (
+                            <details className="group">
+                              <summary
+                                title={t("ai.risk.evidence")}
+                                className="flex cursor-pointer list-none items-start gap-2 rounded focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden"
+                              >
+                                {headerRow}
+                              </summary>
+                              <div className="mt-1.5 ml-5.5 space-y-1 rounded-lg bg-slate-50/90 px-2.5 py-2 app-text-muted dark:bg-zinc-900/60">
+                                <p className="font-semibold">{t("ai.risk.evidence")} · {t(`ai.risk.layer.${item.layer}`)}</p>
+                                <ul className="space-y-1" aria-label={t("ai.risk.evidence")}>
                                   {evidence.map((piece, pieceIndex) => (
                                     <li key={pieceIndex} className="break-words">
                                       {renderEvidence?.(piece) ?? (
@@ -384,85 +429,78 @@ export function SesiScanRiskCard({
                                     </li>
                                   ))}
                                 </ul>
-                              )}
-                            </div>
-                          </details>
-                        ) : (
-                          <div className="flex items-center gap-2 py-1 app-text-main">{label}{points}</div>
-                        )}
-                      </li>
-                    );
-                  })}
-                  {evaluatedChecks.map((check, index) => {
-                    const badgeText = check.status === "not_applicable"
-                      ? t("blog.risk.check.notApplicable")
-                      : typeof check.weight === "number" && Number.isFinite(check.weight)
-                        ? formatPoints(check.weight)
-                        : t("blog.risk.check.assessed");
-                    return (
+                              </div>
+                            </details>
+                          ) : (
+                            <div className="flex items-start gap-2 app-text-main">{headerRow}</div>
+                          )}
+                        </li>
+                      );
+                    })}
+                    {scoredEvaluatedChecks.map((check, index) => (
                       <li key={`${check.layer}-${check.code}-${index}`} className="flex items-center justify-between gap-2 py-1 app-text-main">
                         <span className="flex min-w-0 flex-1 items-center gap-2">
                           <Info className="size-3.5 shrink-0 text-blue-500 dark:text-blue-400" aria-hidden="true" />
                           <span className="min-w-0 flex-1 break-words">{checkLabel(check.code, check.message)}</span>
                         </span>
                         <span className={`inline-flex min-w-10 shrink-0 whitespace-nowrap items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${POINT_PILL_NEUTRAL}`}>
-                          {badgeText}
+                          {formatPoints(check.weight ?? 0)}
                         </span>
                       </li>
-                    );
-                  })}
-                  {assessedCleanLayers.map((layer) => (
-                    <li key={`clean-${layer.key}`} className="flex items-center justify-between gap-2 py-1 app-text-main">
-                      <span className="flex min-w-0 flex-1 items-center gap-2">
-                        <Info className="size-3.5 shrink-0 text-blue-500 dark:text-blue-400" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 break-words">{layer.label}</span>
-                      </span>
-                      <span className={`inline-flex min-w-10 shrink-0 whitespace-nowrap items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${POINT_PILL_NEUTRAL}`}>
-                        {formatPoints(0)}
-                      </span>
-                    </li>
-                  ))}
-                  {adjustment !== 0 && (
-                    <li className="flex items-center justify-between gap-2 py-1 app-text-muted">
-                      <span className="flex min-w-0 flex-1 items-center gap-2">
-                        <Info className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 break-words">{t("blog.risk.card.adjustment")}</span>
-                      </span>
-                      <span className={`inline-flex min-w-10 shrink-0 whitespace-nowrap items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${POINT_PILL_NEUTRAL}`}>
-                        {formatPoints(adjustment)}
-                      </span>
-                    </li>
-                  )}
-                </ul>
-              )}
-              {legacyReasons.length > 0 && (
-                <ul className="list-inside list-disc text-xs app-text-muted">
-                  {legacyReasons.map((reason, index) => <li key={index}>{reason}</li>)}
-                </ul>
-              )}
-              {isLegacyWithoutBreakdown && (
-                <p className="text-xs app-text-muted">
-                  {t(onRefresh ? "blog.risk.card.legacyNoChecks" : "blog.risk.card.legacyNoChecksReadonly")}
-                </p>
-              )}
-              {rulesUnavailable && <p className="text-xs app-text-muted">{t("blog.risk.card.rulesUnavailable")}</p>}
-              {missingSignals.length > 0 && (
-                <p className="text-xs app-text-muted">
-                  {t("blog.risk.missingSignals", {
-                    signals: missingSignals.map(signalLabel).join(", "),
-                  })}
-                </p>
-              )}
-              {score !== null && (
-                <div className="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2 text-xs font-bold app-text-main dark:border-zinc-800">
-                  <span>{t("blog.risk.card.total")}</span>
-                  <span className="shrink-0 tabular-nums">
-                    <span>{score}</span>
-                    {!isInteraction && <span className="font-medium app-text-muted">/100</span>}
-                  </span>
-                </div>
-              )}
-            </DetailsContainer>
+                    ))}
+                    {assessedCleanLayers.map((layer) => (
+                      <li key={`clean-${layer.key}`} className="flex items-center justify-between gap-2 py-1 app-text-main">
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                          <Info className="size-3.5 shrink-0 text-blue-500 dark:text-blue-400" aria-hidden="true" />
+                          <span className="min-w-0 flex-1 break-words">{layer.label}</span>
+                        </span>
+                        <span className={`inline-flex min-w-10 shrink-0 whitespace-nowrap items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${POINT_PILL_NEUTRAL}`}>
+                          {formatPoints(0)}
+                        </span>
+                      </li>
+                    ))}
+                    {adjustment !== 0 && (
+                      <li className="flex items-center justify-between gap-2 py-1 app-text-muted">
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                          <Info className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                          <span className="min-w-0 flex-1 break-words">{t("blog.risk.card.adjustment")}</span>
+                        </span>
+                        <span className={`inline-flex min-w-10 shrink-0 whitespace-nowrap items-center justify-center rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${POINT_PILL_NEUTRAL}`}>
+                          {formatPoints(adjustment)}
+                        </span>
+                      </li>
+                    )}
+                  </ul>
+                )}
+                {legacyReasons.length > 0 && (
+                  <ul className="list-inside list-disc text-xs app-text-muted">
+                    {legacyReasons.map((reason, index) => <li key={index}>{reason}</li>)}
+                  </ul>
+                )}
+                {isLegacyWithoutBreakdown && (
+                  <p className="text-xs app-text-muted">
+                    {t(onRefresh ? "blog.risk.card.legacyNoChecks" : "blog.risk.card.legacyNoChecksReadonly")}
+                  </p>
+                )}
+                {rulesUnavailable && <p className="text-xs app-text-muted">{t("blog.risk.card.rulesUnavailable")}</p>}
+                {missingSignals.length > 0 && (
+                  <p className="text-xs app-text-muted">
+                    {t("blog.risk.missingSignals", {
+                      signals: missingSignals.map(signalLabel).join(", "),
+                    })}
+                  </p>
+                )}
+                {score !== null && (
+                  <div className="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2 text-xs font-bold app-text-main dark:border-zinc-800">
+                    <span>{t("blog.risk.card.total")}</span>
+                    <span className="shrink-0 tabular-nums">
+                      <span>{score}</span>
+                      {!isInteraction && <span className="font-medium app-text-muted">/100</span>}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </div>
       )}

@@ -11,6 +11,7 @@ import {
   FiClock,
 } from "react-icons/fi";
 import type { EventDetailData, Showtime, TicketTier } from "@/types";
+import { saleTime } from "@/utils/saleTime";
 import { isTicketInStock, type TicketQuantityFields } from "@/utils/ticketQuantities";
 
 type RawDateValue = string | number[] | Date | null | undefined;
@@ -55,15 +56,17 @@ function parseSaleTimestamp(value: RawDateValue): number | null {
 }
 
 function getShowtimeSaleState(showtime: ScheduleShowtime, event: EventDetailData, nowMs: number) {
-  const saleStart = parseSaleTimestamp(showtime.saleStartTime) ?? parseSaleTimestamp(event.ticketSaleStartDate);
-  const saleEnd = parseSaleTimestamp(showtime.saleEndTime) ?? parseSaleTimestamp(event.ticketSaleEndDate);
-  const isUpcoming = saleStart !== null && nowMs < saleStart;
-  const isEnded = saleEnd !== null && nowMs > saleEnd;
+  const saleStart = saleTime(showtime.saleStartTime) ?? saleTime(event.ticketSaleStartDate);
+  const saleEnd = saleTime(showtime.saleEndTime) ?? saleTime(event.ticketSaleEndDate);
+  const isUpcoming = (saleStart !== null && nowMs < saleStart) ||
+    (!showtime.tickets.some(ticket => ticket.available) && showtime.tickets.some(ticket => ticket.upcoming));
+  const isEnded = saleEnd !== null && nowMs >= saleEnd;
   return { isUpcoming, isEnded, isOnSale: !event.organizerSalesPaused && !isUpcoming && !isEnded };
 }
 
 /** Props của phần lịch diễn: dữ liệu sự kiện và hàm gọi khi chọn một loại vé của một suất. */
 interface EventScheduleProps {
+  checkedAt?: number;
   buyScrollRequest?: number;
   event: EventDetailData;
   onSelectTicket?: (showtime: Showtime, ticket: TicketTier) => void;
@@ -74,9 +77,11 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
   event,
   onSelectTicket,
   buyScrollRequest = 0,
+  checkedAt,
 }) => {
   const { t: translate } = useTranslation();
-  const [nowMs] = useState(() => Date.now());
+  const [mountedAt] = useState(() => Date.now());
+  const nowMs = checkedAt ?? mountedAt;
 
   // đảm bảo danh sách suất diễn được tính động từ startTime và endTime của sự kiện
   const showtimes: ScheduleShowtime[] = useMemo(() => {
@@ -105,23 +110,27 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
             })
             .filter(
               (tc, index, self) =>
-                index === self.findIndex((item) => (item.name || "").trim().toLowerCase() === (tc.name || "").trim().toLowerCase())
+                index === self.findIndex((item) => tc.id ? item.id === tc.id :
+                  item.showtimeId === tc.showtimeId && (item.name || "").trim().toLowerCase() === (tc.name || "").trim().toLowerCase())
             );
         })()
       : [];
 
-    const defaultTickets: TicketTier[] = rawTicketsList.length > 0
-      ? rawTicketsList.map((t, tIdx) => ({
-          id: `t_raw_${tIdx}`,
+    const ticketsFor = (showId?: string): TicketTier[] => rawTicketsList
+      .filter(t => !t.showtimeId || t.showtimeId === showId)
+      .map((t, tIdx) => {
+        const upcoming = (saleTime(t.startSaleDate) ?? -Infinity) > nowMs;
+        const ended = (saleTime(t.endSaleDate) ?? Infinity) <= nowMs;
+        return {
+          id: String(t.id || `t_raw_${tIdx}`),
           name: t.name || translate("Vé Thường"),
           price: typeof t.price === "number" ? `${t.price.toLocaleString("vi-VN")} đ` : String(t.price || "0 đ"),
-          priceValue: typeof t.price === "number" ? t.price : (parseFloat(String(t.price).replace(/[^0-9]/g, "")) || 1000000),
-          available: isTicketInStock(t),
-        }))
-      : [
-          { id: `t_vip`, name: "VIP", price: "2.000.000 đ", priceValue: 2000000, available: true },
-          { id: `t_std`, name: translate("TIÊU CHUẨN"), price: "1.000.000 đ", priceValue: 1000000, available: true },
-        ];
+          priceValue: typeof t.price === "number" ? t.price : (parseFloat(String(t.price).replace(/[^0-9]/g, "")) || 0),
+          available: !upcoming && !ended && isTicketInStock(t),
+          upcoming,
+          statusText: upcoming ? translate("Sắp mở bán") : ended ? translate("Ngừng bán") : translate("Hết vé"),
+        };
+      });
 
     if (eventSource.showtimes && eventSource.showtimes.length > 0) {
       return eventSource.showtimes.map((st, stIdx) => {
@@ -150,19 +159,16 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
           monthNumber: monthNum,
           yearNumber: yearNum,
           isOpen: true,
-          tickets: defaultTickets,
+          tickets: ticketsFor(st.id),
           saleStartTime: st.saleStartTime,
           saleEndTime: st.saleEndTime,
         };
       });
     }
 
-    const start = event.startTime ? new Date(event.startTime) : new Date(2026, 9, 17, 19, 0);
-    const end = event.endTime
-      ? new Date(event.endTime)
-      : event.startTime
-        ? new Date(event.startTime)
-        : new Date(2026, 9, 18, 23, 59);
+    if (!event.startTime) return [];
+    const start = new Date(event.startTime);
+    const end = new Date(event.endTime || event.startTime);
 
     const startHours = String(start.getHours()).padStart(2, "0");
     const startMins = String(start.getMinutes()).padStart(2, "0");
@@ -185,7 +191,7 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
       const dateStr = `${dayNum} ${translate("Tháng")} ${monthNum < 10 ? "0" + monthNum : monthNum}, ${yearNum}`;
       const fullDateTime = `${timeRangeStr}, ${dateStr}`;
 
-      const tickets: TicketTier[] = defaultTickets;
+      const tickets = ticketsFor();
 
       showtimeList.push({
         id: `st_${idx}_${curr.getTime()}`,
@@ -203,24 +209,7 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
       curr.setDate(curr.getDate() + 1);
     }
 
-    return showtimeList.length > 0
-      ? showtimeList.reverse()
-      : [
-        {
-          id: "st_default_1",
-          dateStr: `17 ${translate("Tháng")} 10, 2026`,
-          timeStr: "19:00 - 23:59",
-          fullDateTime: `19:00 - 23:59, 17 ${translate("Tháng")} 10, 2026`,
-          dayNumber: 17,
-          monthNumber: 10,
-          yearNumber: 2026,
-          isOpen: true,
-          tickets: [
-            { id: "t_vip_1", name: "VIP", price: "2.000.000 đ", priceValue: 2000000, available: true },
-            { id: "t_std_1", name: translate("TIÊU CHUẨN"), price: "1.000.000 đ", priceValue: 1000000, available: true },
-          ],
-        },
-      ];
+    return showtimeList.reverse();
   }, [event, translate, nowMs]);
 
   const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
@@ -395,7 +384,7 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
                         onClick={(e) => {
                           e.stopPropagation();
                           if (onSelectTicket) {
-                            selectTicket(st, st.tickets?.[0] ?? ({} as TicketTier));
+                            selectTicket(st, st.tickets.find(t => t.available)!);
                           } else {
                             handleToggleShowtime(st.id);
                           }
@@ -591,7 +580,7 @@ export const EventSchedule: React.FC<EventScheduleProps> = ({
                           type="button"
                           onClick={() => {
                             if (onSelectTicket) {
-                              selectTicket(st, st.tickets?.[0] ?? ({} as TicketTier));
+                              selectTicket(st, st.tickets.find(t => t.available)!);
                             }
                           }}
                           className="px-4 py-2 gradient-btn text-white font-extrabold text-xs rounded-xl shadow-md cursor-pointer transition-all active:scale-95"

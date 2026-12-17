@@ -358,11 +358,11 @@ export const router = createBrowserRouter([
         element: <BlogDetailPage />,
       },
       {
-        path: "/resale-ticket",
+        path: PATHS.RESALE,
         element: <ResaleList />,
       },
       {
-        path: "/resale-ticket/:eventId",
+        path: `${PATHS.RESALE}/:eventId`,
         element: <ResaleEventDetail />,
       },
       {

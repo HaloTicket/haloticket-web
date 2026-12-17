@@ -11,18 +11,20 @@ import { isTicketInStock } from "@/utils/ticketQuantities";
 /** Props của phần đầu trang chi tiết: dữ liệu sự kiện, hàm khi bấm mua vé và cờ gắn nhãn vé bán lại. */
 interface EventHeroProps {
   event: EventDetailData;
+  activePrice?: number;
   onBuyTicketsClick: () => void;
   isResaleTag?: boolean;
 }
 
 /** Phần đầu trang chi tiết sự kiện: banner, tiêu đề, thời gian, địa điểm, giá thấp nhất và nút mua vé theo trạng thái mở bán; có bố cục riêng cho máy tính và di động. */
-export const EventHero: React.FC<EventHeroProps> = ({ event, onBuyTicketsClick, isResaleTag = false }) => {
+export const EventHero: React.FC<EventHeroProps> = ({ event, activePrice, onBuyTicketsClick, isResaleTag = false }) => {
   const { t: translate } = useTranslation();
   const navigate = useNavigate();
   const [imageLoaded, setImageLoaded] = useState(false);
 
   // tính giá thấp nhất trên mọi loại vé và suất diễn
   const { displayPrice } = useMemo(() => {
+    if (activePrice !== undefined) return { displayPrice: activePrice === 0 ? translate("Miễn phí") : formatCurrency(activePrice) };
     const prices: number[] = [];
     if (event.minPrice !== undefined && event.minPrice !== null) {
       if (typeof event.minPrice === "number" && !isNaN(event.minPrice) && event.minPrice > 0) {
@@ -71,7 +73,7 @@ export const EventHero: React.FC<EventHeroProps> = ({ event, onBuyTicketsClick, 
       return { displayPrice: translate("Miễn phí") };
     }
     return { displayPrice: translate("Miễn phí") };
-  }, [event, translate]);
+  }, [event, translate, activePrice]);
 
   // tính trạng thái nút mua vé theo lịch mở bán và số vé còn lại
   const salesStatus = useMemo(() => {
@@ -153,11 +155,11 @@ export const EventHero: React.FC<EventHeroProps> = ({ event, onBuyTicketsClick, 
 
     const isSoldOut = (event as any).isSoldOut || (hasTicketInventory && !hasAnyTicketsAvailable && !hasAnyShowtimeUpcoming);
 
-    if (isSoldOut) {
+    if (isSoldOut && activePrice === undefined) {
       return { isClosed: true, buttonText: translate("Đã hết vé"), statusLabel: translate("Đã hết vé"), statusColor: "bg-rose-500" };
     }
 
-    if (hasAnyShowtimeOnSale) {
+    if (activePrice !== undefined || hasAnyShowtimeOnSale) {
       return { isClosed: false, buttonText: translate("Mua vé ngay"), statusLabel: translate("Đang mở bán"), statusColor: "bg-emerald-500" };
     }
 
@@ -171,7 +173,7 @@ export const EventHero: React.FC<EventHeroProps> = ({ event, onBuyTicketsClick, 
     }
 
     return { isClosed: true, buttonText: translate("Ngừng bán vé"), statusLabel: translate("Ngừng bán"), statusColor: "bg-slate-500" };
-  }, [event, translate]);
+  }, [event, translate, activePrice]);
 
   // Định dạng ngày hiển thị
   let displayDate = translate("Sắp diễn ra");

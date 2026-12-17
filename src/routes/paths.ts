@@ -1,3 +1,5 @@
+const RESALE_PATH = "/resale-ticket";
+
 export const PATHS = {
   HOME: "/",
   EVENTS: "/events",
@@ -20,8 +22,9 @@ export const PATHS = {
   ORDER_DETAIL: (orderCode: string | number) => `/my-tickets/orders/${orderCode}`,
   GIFT_ACCEPT: "/gifts/accept",
   EVENT_INVITATION_ACCEPT: "/event-invitations/accept",
-  RESALE: "/resale-ticket",
-  MARKETPLACE: "/resale-ticket",
+  RESALE: RESALE_PATH,
+  RESALE_EVENT: (eventId: string) => `${RESALE_PATH}/${encodeURIComponent(eventId)}`,
+  MARKETPLACE: RESALE_PATH,
   /** Đường dẫn chi tiết một vé của người dùng. */
   TICKET_DETAIL: (id: string | number) => `/my-tickets/${id}`,
   PROFILE: "/profile",

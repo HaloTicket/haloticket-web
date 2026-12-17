@@ -6,6 +6,15 @@ import { marketplaceApi } from "@/services/marketplaceApi";
 
 afterEach(() => vi.resetAllMocks());
 
+it("aggregates remaining tickets and publication dates across pages on older servers", async () => {
+  get.mockResolvedValueOnce({ totalPages: 2, content: [
+    { quantity: 2, publishedAt: "2026-01-03" }, { quantity: 0, publishedAt: "2026-01-04" },
+  ] }).mockResolvedValueOnce({ totalPages: 2, content: [{ quantity: 1, publishedAt: "2026-01-01" }] });
+  await expect(marketplaceApi.getListingStats("show")).resolves.toEqual({
+    availableTickets: 3, firstPublishedAt: "2026-01-01T00:00:00.000Z", lastPublishedAt: "2026-01-03T00:00:00.000Z",
+  });
+});
+
 it("keeps empty resale events and listing pages empty", async () => {
   const events: [] = [];
   get.mockResolvedValueOnce(events);

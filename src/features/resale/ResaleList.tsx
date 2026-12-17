@@ -43,6 +43,8 @@ export const ResaleList = () => {
   const navigate = useNavigate();
   const [events, setEvents] = useState<ResaleEvent[]>([]);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("soonest");
+  const [openedAt] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -62,17 +64,26 @@ export const ResaleList = () => {
         const summaries = await marketplaceApi.getResaleEvents();
         const resolved = await Promise.all(
           summaries.map(async (summary) => {
-            const event = await eventApi.getEventById(summary.eventId);
+            const [event, stats] = await Promise.all([
+              eventApi.getEventById(summary.eventId),
+              summary.availableTickets != null && summary.firstPublishedAt && summary.lastPublishedAt
+                ? summary : marketplaceApi.getListingStats(summary.eventId),
+            ]);
+            const starts = Array.isArray(event?.showtimes)
+              ? event.showtimes.map(show => String(show?.startTime)).filter(time => Date.parse(time) >= openedAt)
+                .sort((a, b) => Date.parse(a) - Date.parse(b))
+              : [];
             return {
               ...summary,
+              ...stats,
               title: String(event?.title ?? t("Sự kiện")),
-              startTime: event?.startTime ? String(event.startTime) : undefined,
+              startTime: starts[0] ?? (event?.startTime ? String(event.startTime) : undefined),
               locationName: event?.locationName ? String(event.locationName) : undefined,
               posterImage: event?.posterImage ? String(event.posterImage) : undefined,
             };
           }),
         );
-        if (active) setEvents(resolved);
+        if (active) setEvents(resolved.filter((event) => (event.availableTickets ?? 0) > 0));
       } catch {
         if (active) setError(t("Không thể tải vé bán lại. Vui lòng thử lại sau."));
       } finally {
@@ -84,14 +95,21 @@ export const ResaleList = () => {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [t, openedAt]);
 
   const visibleEvents = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("vi");
-    return normalized
-      ? events.filter((event) => event.title.toLocaleLowerCase("vi").includes(normalized))
-      : events;
-  }, [events, query]);
+    const rank = (event: ResaleEvent) => {
+      if (sort === "price-asc") return event.minPrice;
+      if (sort === "price-desc") return -event.minPrice;
+      const time = Date.parse((sort === "newest" ? event.lastPublishedAt
+        : sort === "oldest" ? event.firstPublishedAt : event.startTime) ?? "");
+      if (!Number.isFinite(time) || (sort === "soonest" && time < openedAt)) return Infinity;
+      return sort === "newest" ? -time : time;
+    };
+    return events.filter(event => event.title.toLocaleLowerCase("vi").includes(normalized))
+      .sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title, "vi"));
+  }, [events, query, sort, openedAt]);
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -119,9 +137,22 @@ export const ResaleList = () => {
             className="w-full rounded-xl border app-border app-bg-card py-2.5 pl-10 pr-4 text-xs sm:text-sm app-text-main outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
         </label>
-        {!loading && !error && (
-          <p className="text-xs font-medium app-text-muted">{t("{{count}} sự kiện có vé bán lại", { count: events.length })}</p>
-        )}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 sm:justify-end">
+          {!loading && !error && (
+            <p className="text-xs font-medium app-text-muted" aria-live="polite">{t("{{count}} sự kiện có vé bán lại", { count: visibleEvents.length })}</p>
+          )}
+          <label className="flex items-center gap-2 text-xs font-semibold app-text-muted">
+            <span className="sr-only lg:not-sr-only">{t("Sắp xếp")}</span>
+            <select value={sort} onChange={e => setSort(e.target.value)}
+              className="cursor-pointer rounded-xl border app-border app-bg-card px-3 py-2.5 text-sm font-semibold app-text-main focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20">
+              <option value="soonest">{t("Suất diễn gần nhất")}</option>
+              <option value="price-asc">{t("Giá thấp đến cao")}</option>
+              <option value="price-desc">{t("Giá cao đến thấp")}</option>
+              <option value="newest">{t("Tin mới nhất")}</option>
+              <option value="oldest">{t("Tin cũ nhất")}</option>
+            </select>
+          </label>
+        </div>
       </div>
 
       {loading && (
@@ -209,7 +240,7 @@ export const ResaleList = () => {
                   <span>{formatDate(event.startTime)}</span>
                 </p>
                 <div className="mt-2 flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-500 dark:text-slate-400">{t("{{count}} vé đang bán", { count: event.activeListings })}</span>
+                  <span className="font-medium text-slate-500 dark:text-slate-400">{t("{{count}} vé đang bán", { count: event.availableTickets })}</span>
                   <span className="font-bold text-blue-600 dark:text-blue-400">{t("Từ {{price}}", { price: formatCurrency(event.minPrice) })}</span>
                 </div>
               </div>

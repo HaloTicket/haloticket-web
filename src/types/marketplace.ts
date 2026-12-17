@@ -61,6 +61,9 @@ export interface ResaleEventSummary {
   eventId: string;
   eventName?: string;
   activeListings: number;
+  availableTickets?: number;
+  firstPublishedAt?: string;
+  lastPublishedAt?: string;
   minPrice: number;
 }
 

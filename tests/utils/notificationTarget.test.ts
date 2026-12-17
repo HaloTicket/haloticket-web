@@ -9,6 +9,10 @@ const n = (type: string, extra: { message?: string; variables?: unknown } = {}) 
 });
 
 describe("notificationTarget (customer and organiser)", () => {
+  it.each(["EVENT_SALE_SOON", "EVENT_SALE_OPENED"])("opens the event for %s", type => {
+    expect(notificationTarget(n(type, { variables: { eventId: "e1" } }), "customer")).toBe(PATHS.EVENT_DETAIL("e1"));
+  });
+
   it("opens the order of a TICKETS_ISSUED notification", () => {
     expect(notificationTarget(n("TICKETS_ISSUED", { variables: { bookingCode: "HALO-1794282228280", eventId: "e1" } }), "customer"))
       .toBe(PATHS.ORDER_DETAIL("HALO-1794282228280"));
