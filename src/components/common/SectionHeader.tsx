@@ -64,7 +64,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
       {seeMoreLink && (
         <Link
           to={seeMoreLink}
-          className="inline-flex items-center gap-1 text-sm font-semibold app-text-muted app-hover-text-brand transition-colors self-start md:self-auto group cursor-pointer"
+          className="section-more-link self-start md:self-auto group"
         >
           <span>{translate("Xem thêm")}</span>
           <FiChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />

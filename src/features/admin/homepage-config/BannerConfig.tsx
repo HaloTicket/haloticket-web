@@ -27,6 +27,7 @@ export function BannerConfig({ banners, onChange, onCollapse }: Props) {
   const [formData, setFormData] = useState<Partial<Banner>>({});
   const [uploadMode, setUploadMode] = useState<"url" | "upload">("url");
   const [isUploading, setIsUploading] = useState(false);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   /** Bật hoặc tắt hiển thị một banner. */
@@ -93,15 +94,16 @@ export function BannerConfig({ banners, onChange, onCollapse }: Props) {
       toast.error(t("Vui lòng nhập tên/tiêu đề banner"));
       return;
     }
-    if (!formData.imageUrl?.trim()) {
+    const isManual = formData.sourceType !== "auto_events";
+    if (isManual && !formData.imageUrl?.trim()) {
       toast.error(t("Banner cần có ảnh: nhập URL hoặc tải ảnh lên."));
       return;
     }
-    if (!/^https?:\/\//i.test(formData.imageUrl.trim()) && !formData.imageUrl.startsWith("/")) {
+    if (isManual && formData.imageUrl && !/^https?:\/\//i.test(formData.imageUrl.trim()) && !formData.imageUrl.startsWith("/") && !formData.imageUrl.startsWith("data:image/")) {
       toast.error(t("Đường dẫn ảnh phải bắt đầu bằng http(s)://"));
       return;
     }
-    if (formData.linkUrl?.trim() && !/^(https?:\/\/|\/)/i.test(formData.linkUrl.trim())) {
+    if (isManual && formData.linkUrl?.trim() && !/^(https?:\/\/|\/)/i.test(formData.linkUrl.trim())) {
       toast.error(t("Liên kết phải bắt đầu bằng http(s):// hoặc /"));
       return;
     }
@@ -109,6 +111,7 @@ export function BannerConfig({ banners, onChange, onCollapse }: Props) {
     let newBanners = [...banners];
     if (editingBanner) {
       newBanners = newBanners.map(b => b.id === editingBanner.id ? { ...b, ...formData } as Banner : b);
+      setBrokenImages((prev) => ({ ...prev, [editingBanner.id]: false }));
     } else {
       newBanners.push({ ...formData, id: `BN_${crypto.randomUUID()}` } as Banner);
     }
@@ -159,6 +162,11 @@ export function BannerConfig({ banners, onChange, onCollapse }: Props) {
       </div>
 
       <div className="space-y-3">
+        {banners.length === 0 && (
+          <p className="rounded-lg border border-dashed app-border bg-slate-50/60 dark:bg-slate-800/30 px-3 py-4 text-center text-xs app-text-muted">
+            {t("Chưa có banner tùy chỉnh — trang chủ đang tự động hiển thị slider từ các sự kiện nổi bật.")}
+          </p>
+        )}
         {banners.map((banner, index) => (
           <div
             key={banner.id}
@@ -176,13 +184,22 @@ export function BannerConfig({ banners, onChange, onCollapse }: Props) {
               <FiMove className="w-4 h-4" />
             </div>
             
-            <div className="relative overflow-hidden rounded bg-slate-200 dark:bg-slate-700">
+            <div className="relative overflow-hidden rounded bg-slate-200 dark:bg-slate-700 shrink-0">
               {banner.sourceType === "auto_events" ? (
                 <div className="w-20 h-10 flex items-center justify-center bg-blue-500/10 text-blue-500">
                   <FiList className="w-5 h-5" />
                 </div>
+              ) : !banner.imageUrl || brokenImages[banner.id] ? (
+                <div className="w-20 h-10 flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-400">
+                  <FiImage className="w-4 h-4" />
+                </div>
               ) : (
-                <img src={banner.imageUrl} alt={banner.title} className="w-20 h-10 object-cover" />
+                <img
+                  src={banner.imageUrl}
+                  alt={banner.title}
+                  onError={() => setBrokenImages((prev) => ({ ...prev, [banner.id]: true }))}
+                  className="w-20 h-10 object-cover"
+                />
               )}
               {!banner.active && <div className="absolute inset-0 bg-black/50" />}
             </div>
@@ -198,12 +215,16 @@ export function BannerConfig({ banners, onChange, onCollapse }: Props) {
             
             <div className="flex items-center gap-1">
               <button 
+                type="button"
+                aria-label={t("Cấu hình Banner")}
                 onClick={() => handleOpenModal(banner)}
                 className="p-1.5 text-slate-400 hover:text-blue-500 rounded hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors cursor-pointer"
               >
                 <FiEdit2 className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label={t("Hiển thị ra trang chủ ngay")}
                 onClick={() => toggleBanner(banner.id)}
                 className={`transition-colors p-1.5 rounded cursor-pointer ${
                   banner.active ? "text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-500/10" : "text-slate-300 dark:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -211,7 +232,12 @@ export function BannerConfig({ banners, onChange, onCollapse }: Props) {
               >
                 {banner.active ? <FiToggleRight className="w-5 h-5" /> : <FiToggleLeft className="w-5 h-5" />}
               </button>
-              <button onClick={() => confirmDelete(banner.id)} className="p-1.5 text-slate-400 hover:text-rose-500 rounded hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer">
+              <button
+                type="button"
+                aria-label={t("Xóa banner")}
+                onClick={() => confirmDelete(banner.id)}
+                className="p-1.5 text-slate-400 hover:text-rose-500 rounded hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors opacity-70 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+              >
                 <FiTrash2 className="w-3.5 h-3.5" />
               </button>
             </div>
