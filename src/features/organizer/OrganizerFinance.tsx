@@ -113,6 +113,9 @@ export const OrganizerFinance: React.FC = () => {
   const [step, setStep] = useState(1);
   const [eligibleEvents, setEligibleEvents] = useState<EventSettlement[]>([]);
   const [selectedEventIds, setSelectedEventIds] = useState<string[]>([]);
+  const [verifyingBank, setVerifyingBank] = useState(false);
+  const [bankError, setBankError] = useState("");
+  const [bankMatched, setBankMatched] = useState(false);
   const [eligibleError, setEligibleError] = useState("");
   const [eligibleLoading, setEligibleLoading] = useState(false);
   const quoteRequestRef = useRef(0);
@@ -159,6 +162,7 @@ export const OrganizerFinance: React.FC = () => {
       setPayouts(payoutRows.map(payout => ({ ...payout, eventName: payout.eventName || eventNames.get(payout.eventId) })));
     } else { setPayouts([]); setHistoryError(errorText(payoutsResult.reason)); }
     setLoading(false);
+    return summaryResult.status === "fulfilled" ? eventRows : null;
   }, [setLoading, setDataError, setSummaryError, setHistoryError, setSummary, setEvents, setPayouts]);
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadData(); }, 0);
@@ -243,6 +247,8 @@ export const OrganizerFinance: React.FC = () => {
   /** Mở hộp thoại yêu cầu rút tiền: đặt lại trạng thái các bước, chọn sẵn sự kiện nếu có và tải danh sách sự kiện đủ điều kiện. */
   const openRequest = async (eventId = "") => {
     quoteRequestRef.current++;
+    setBankError("");
+    setBankMatched(false);
     setDialogOpen(true); setStep(1); setSelectedEventIds(eventId ? [eventId] : []); setEventSearch(""); setQuotes([]); setConfirmed(false); setSubmitError(""); setSubmitUncertain(false); setEligibleError(""); setAccountError(""); setSent([]); setCopiedRequestId("");
     requestKeys.current.clear();
     if (Date.now() - summaryLoadedAt.current < 30_000) {
@@ -252,6 +258,31 @@ export const OrganizerFinance: React.FC = () => {
     setEligibleLoading(true);
     try { setEligibleEvents((await payoutApi.getOrganizerEvents({ page: 0, size: 100 })).content); } catch (error) { setEligibleError(errorText(error)); }
     finally { setEligibleLoading(false); }
+  };
+  const needsBankVerification = eligibleEvents.some(row => row.reasonCodes.includes("PAYOUT_ACCOUNT_UNVERIFIED"));
+  const verifyBank = async () => {
+    if (verifyingBank) return;
+    setVerifyingBank(true);
+    setBankError("");
+    try {
+      await payoutApi.verifyCasso();
+      const rows = await loadData();
+      if (!rows) {
+        setEligibleError(translateFinance("Đã đối chiếu tài khoản nhưng chưa tải lại được danh sách sự kiện."));
+        return;
+      }
+      setEligibleEvents(rows);
+      setSelectedEventIds([]);
+      if (rows.some(row => row.reasonCodes.includes("PAYOUT_ACCOUNT_UNVERIFIED"))) {
+        setBankError(translateFinance("Thông tin đã thay đổi. Vui lòng kiểm tra lại tài khoản."));
+      } else {
+        setBankMatched(true);
+      }
+    } catch (error) {
+      setBankError(errorText(error));
+    } finally {
+      setVerifyingBank(false);
+    }
   };
   const availableEvents = eligibleEvents.filter(event => event.eligible);
   const selectedEvents = availableEvents.filter(event => selectedEventIds.includes(event.eventId));
@@ -454,7 +485,7 @@ export const OrganizerFinance: React.FC = () => {
     </div>
     <OrganizerFinanceReports events={events} payouts={payouts} series={reportAnalytics?.series || []} from={reportFrom} to={reportTo} refundDataAvailable={reportAnalytics?.refundDataAvailable ?? false} refundDataNote={reportAnalytics?.refundDataNote} loading={reportAnalyticsLoading || loading || (!reportAnalyticsError && (!reportAnalytics || loadedReportScope !== reportScope))} error={reportAnalyticsError || dataError || historyError} onRetry={() => { void loadReportAnalytics(); void loadData(); }} eventId={reportEventId} onEventChange={id => updateSearch({ reportEvent: id || null })} onRangeChange={(from, to) => updateSearch({ reportFrom: from, reportTo: to })} />
     <Dialog.Root open={dialogOpen} onOpenChange={open => {
-      if (!submitting && !submitUncertain && !accountSaving) {
+      if (!submitting && !submitUncertain && !accountSaving && !verifyingBank) {
         if (!open) quoteRequestRef.current++;
         setDialogOpen(open);
       }
@@ -489,6 +520,22 @@ export const OrganizerFinance: React.FC = () => {
                   {translateFinance("Chọn tất cả (")}{availableEvents.length})
                 </label>
               </div>
+              {!eligibleLoading && !eligibleError && needsBankVerification && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 dark:border-blue-800 dark:bg-blue-950/40">
+                  <div className="min-w-0 flex-1 basis-64">
+                    <p className="text-sm font-semibold app-text-main">{translateFinance("Xác minh tài khoản nhận tiền")}</p>
+                    <p className="mt-1 text-xs leading-5 app-text-muted">{translateFinance("Khi bạn bấm xác minh, HaloTicket gửi mã ngân hàng và số tài khoản cá nhân đã lưu cho Casso để đối chiếu tên chủ tài khoản với CCCD.")}</p>
+                    {bankError && <p role="alert" className="mt-1 text-sm text-red-700 dark:text-red-300">{bankError}</p>}
+                  </div>
+                  <button type="button" disabled={verifyingBank} onClick={() => void verifyBank()}
+                    className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
+                    {translateFinance(verifyingBank ? "Đang đối chiếu…" : "Xác minh qua Casso")}
+                  </button>
+                </div>
+              )}
+              {bankMatched && <p role="status" className="mb-4 flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                <FiCheckCircle />{translateFinance("Tên chủ tài khoản trùng khớp với CCCD.")}
+              </p>}
               {eligibleError && <ErrorBanner message={eligibleError} onRetry={() => void openRequest()} />}
               {eligibleLoading ? <p className="py-8 text-center app-text-muted">{translateFinance("Đang tải điều kiện rút tiền…")}</p> :
                 !eligibleEvents.length ? <p className="rounded-xl border app-border p-6 text-center">{translateFinance("Chưa có sự kiện đủ điều kiện rút tiền")}</p> :
