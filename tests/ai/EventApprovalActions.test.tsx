@@ -30,6 +30,16 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("EventApprovalActions", () => {
+  it("explains an organizer name conflict without accepting the event", async () => {
+    approveEvent.mockRejectedValueOnce({ response: { status: 409, data: { code: "ORGANIZER_NAME_ALREADY_EXISTS" } } });
+    const onSuccess = vi.fn();
+    render(<EventApprovalActions event={event} onSuccess={onSuccess} />);
+    fireEvent.click(screen.getByRole("button", { name: "Phê duyệt sự kiện" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Xác nhận phê duyệt" }));
+    expect(await screen.findByText(/đã được tài khoản khác sử dụng/)).toBeTruthy();
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
   it("records the approval for the risk comparison after it succeeded", async () => {
     const onSuccess = vi.fn();
     render(<EventApprovalActions event={event} onSuccess={onSuccess} />);
