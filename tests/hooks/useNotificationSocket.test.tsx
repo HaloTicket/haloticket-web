@@ -61,6 +61,19 @@ afterEach(() => {
 });
 
 describe("useNotificationSocket notification data", () => {
+  it("shows a missed change request once on refresh without replaying the initial inbox", async () => {
+    const old = { id: "old-change", userId: "owner", type: "EVENT_CHANGES_REQUESTED", readStatus: false };
+    const next = { ...old, id: "new-change", message: "Cập nhật ngày biểu diễn" };
+    getUserNotifications.mockResolvedValueOnce([old]).mockResolvedValue([next, old]);
+    const { result } = renderHook(() => useNotificationSocket("owner", { channel: "ALL" }));
+    await loadInitialRequest();
+    expect(result.current.latestToast).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(result.current.latestToast?.id).toBe(next.id);
+    act(() => result.current.clearToast());
+    await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+    expect(result.current.latestToast).toBeNull();
+  });
   it("excludes deleted personal notifications from stale loads and late pushes, and protects shared admin items", async () => {
     const personal = { id: "personal", userId: "user-1", priority: "URGENT" };
     const shared = { id: "shared", userId: "ADMIN" };

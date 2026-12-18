@@ -109,6 +109,7 @@
   "Không có yêu cầu kiểm duyệt nào": "No event review requests",
   "Không tìm thấy sự kiện nào trùng khớp với bộ lọc hiện tại.": "No events match the current filters.",
   "Đang chờ duyệt": "Pending approval",
+  "Hồ sơ đã được gửi lại và đang chờ duyệt. Đây là yêu cầu của lần duyệt trước.": "Your resubmission is awaiting approval. This request is from the previous review.",
   "Đã phê duyệt": "Approved",
   "Đã từ chối": "Rejected",
   "Gửi:": "Submitted:",

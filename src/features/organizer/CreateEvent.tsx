@@ -3,6 +3,10 @@ import React, { useState, useEffect, useRef } from "react";
 import { hasErrors, validateTimeAndTickets } from "./eventFormValidation";
 import type { TicketItem, ShowtimeItem, CustomQuestionItem, Step1Errors, Step2Errors, Step5Errors } from "@/types/organizer";
 import CreateEventStepper from "./components/create-event/CreateEventStepper";
+import { EventChangeRequest } from "./components/create-event/EventChangeRequest";
+import { flaggedStepsFor, readEventFeedback } from "@/utils/rejectionFeedback";
+import { plainNotificationField } from "@/utils/notificationTarget";
+import type { NotificationItem } from "@/types";
 import Step1EventInfo from "./components/create-event/Step1EventInfo";
 import Step2TicketsAndTime from "./components/create-event/Step2TicketsAndTime";
 import Step3Settings from "./components/create-event/Step3Settings";
@@ -22,7 +26,7 @@ import { clearEventDraftKey, getEventDraftKey } from "@/services/eventDraftKey";
 import { getCachedUserProfile } from "@/services/userApi";
 import { ekycApi } from "@/services/ekycApi";
 import { formatDatetimeLocal } from "@/utils/formatters";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { normalizeTicketsForSave } from "@/utils/ticketQuantities";
 import { eventSaveFailureMessage, parseEventSaveFailure } from "@/utils/eventSaveErrors";
 import { PATHS } from "@/routes/paths";
@@ -123,6 +127,14 @@ async function ensureS3Url(urlOrData: string | null | undefined, folder: string)
  * Kiểm tra eKYC khi vào trang, khôi phục bản nháp, tự động lưu nháp sau mỗi thay đổi và gửi yêu cầu duyệt ở bước cuối.
  */
 export const CreateEvent: React.FC = () => {
+  const [params] = useSearchParams();
+  const draftId = params.get("id");
+  const review = params.get("review") === "1";
+  return <CreateEventForm key={draftId} draftIdParam={draftId} fromNotification={review} />;
+};
+
+function CreateEventForm({ draftIdParam, fromNotification }: { draftIdParam: string | null; fromNotification: boolean }) {
+  const initialReview = useRef(fromNotification);
   const { t: translate } = useTranslation();
   // cuộn lên đầu trang khi vào màn hình
   useEffect(() => {
@@ -296,6 +308,7 @@ export const CreateEvent: React.FC = () => {
   const [autoSaveTick, setAutoSaveTick] = useState<number>(0);
   const isInitialLoadingRef = useRef<boolean>(true);
   const [draftLoadFailed, setDraftLoadFailed] = useState(false);
+  const [feedback, setFeedback] = useState<ReturnType<typeof readEventFeedback>>(null);
 
   /** Cập nhật id sự kiện hiện tại: ghi vào ref (để các hàm bất đồng bộ đọc được giá trị mới nhất) và vào state. */
   const updateCurrentEventId = (id: string | null) => {
@@ -328,8 +341,6 @@ export const CreateEvent: React.FC = () => {
         }
 
         // lấy id sự kiện từ URL hoặc tìm bản nháp trong DB
-        const urlParams = new URLSearchParams(window.location.search);
-        const draftIdParam = urlParams.get("id");
         if (draftIdParam) {
           updateCurrentEventId(draftIdParam);
         }
@@ -342,6 +353,9 @@ export const CreateEvent: React.FC = () => {
         }
 
         if (isMounted && draftEventData) {
+          const review = readEventFeedback(draftEventData, initialReview.current);
+          setFeedback(review);
+          if (review) setShowNoticeModal(false);
           currentDraftKeyRef.current = draftEventData.clientDraftKey || "";
           updateCurrentEventId(draftEventData.id);
           const rawStatus = (draftEventData.eventApprovalStatus || draftEventData.eventStatus || "").toUpperCase();
@@ -523,6 +537,30 @@ export const CreateEvent: React.FC = () => {
     return () => {
       isMounted = false;
     };
+  }, [draftIdParam]);
+
+  // Refresh just the review so an incoming request cannot overwrite unsaved form fields.
+  useEffect(() => {
+    let active = true;
+    const onDecision = async (event: Event) => {
+      const notice = (event as CustomEvent<NotificationItem>).detail;
+      if (notice?.type !== "EVENT_CHANGES_REQUESTED") return;
+      const id = plainNotificationField(notice, "eventId");
+      if (!id || id !== currentEventIdRef.current) return;
+      const latest = await eventApi.getEventById(id).catch(() => null);
+      if (!active || !latest || id !== currentEventIdRef.current) return;
+      const review = readEventFeedback(latest);
+      if (review) {
+        setFeedback(review);
+        setShowNoticeModal(false);
+        setEventStatus("DRAFT");
+      }
+    };
+    window.addEventListener("approval-events-updated", onDecision);
+    return () => {
+      active = false;
+      window.removeEventListener("approval-events-updated", onDecision);
+    };
   }, []);
 
   // xóa nháp và đặt lại form
@@ -577,6 +615,7 @@ export const CreateEvent: React.FC = () => {
     setCurrentStep(1);
     setAutoSaveStatus(null);
     setLastSavedAt(null);
+    setFeedback(null);
     setDraftSavedToast(translate("Đã xóa nháp và làm mới trang tạo sự kiện."));
     setTimeout(() => setDraftSavedToast(null), 3000);
   };
@@ -627,7 +666,7 @@ export const CreateEvent: React.FC = () => {
 
   // tự động lưu theo thời gian thực
   useEffect(() => {
-    if (isSubmitted || isSubmitting || isInitialLoadingRef.current || draftLoadFailed) return;
+    if (feedback?.historical || isSubmitted || isSubmitting || isInitialLoadingRef.current || draftLoadFailed) return;
 
     const hasContent = Boolean(
       title.trim() || locationName.trim() || description.trim() || posterImage || bannerImage || startDate || tickets.length > 0
@@ -745,6 +784,7 @@ export const CreateEvent: React.FC = () => {
     selectedOrganizerId,
     clientDraftKey,
     draftLoadFailed,
+    feedback?.historical,
     startDate,
     endDate,
     tickets,
@@ -1042,6 +1082,7 @@ export const CreateEvent: React.FC = () => {
         updateCurrentEventId(res.id);
       }
       setEventStatus("PENDING");
+      setFeedback(null);
 
       // lưu hồ sơ ban tổ chức vào bộ nhớ cục bộ để tự điền sẵn lần sau
       localStorage.setItem(
@@ -1076,6 +1117,15 @@ export const CreateEvent: React.FC = () => {
     }
   };
 
+  if (feedback?.historical) {
+    return <div className="mx-auto max-w-3xl p-5 app-text-main">
+      <h1 className="mb-2 text-xl font-bold">{title}</h1>
+      <p className="mb-4 text-sm app-text-muted">{translate("Hồ sơ đã được gửi lại và đang chờ duyệt. Đây là yêu cầu của lần duyệt trước.")}</p>
+      <EventChangeRequest feedback={feedback} />
+      <Link className="text-brand-primary font-semibold" to={PATHS.MY_EVENTS}>{translate("Quay lại Sự kiện của tôi")}</Link>
+    </div>;
+  }
+
   if (draftLoadFailed) {
     return (
       <div role="alert" className="m-4 rounded-xl border app-border app-bg-card p-5 md:m-8">
@@ -1098,6 +1148,7 @@ export const CreateEvent: React.FC = () => {
 
       {/* Khung chứa chính */}
       <div className="w-full max-w-[1340px] mx-auto px-6 md:px-12 lg:px-16 pt-6">
+        <EventChangeRequest feedback={feedback} />
         {submitError && (
           <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
             <span className="min-w-0 flex-1">{submitError}</span>
@@ -1152,6 +1203,7 @@ export const CreateEvent: React.FC = () => {
         <CreateEventStepper
           stepTitles={stepTitles}
           currentStep={currentStep}
+          flaggedSteps={feedback ? flaggedStepsFor(feedback.flaggedFields, enableCustomQuestions) : []}
           onStepClick={(stepNum) => setCurrentStep(stepNum)}
         />
 

@@ -9,6 +9,13 @@ const n = (type: string, extra: { message?: string; variables?: unknown } = {}) 
 });
 
 describe("notificationTarget (customer and organiser)", () => {
+  it("opens the correct form for each event change request", () => {
+    const type = "EVENT_CHANGES_REQUESTED";
+    expect(notificationTarget(n(type, { variables: { eventId: "ev-1" } }), "organizer"))
+      .toBe(PATHS.CREATE_EVENT + "?id=ev-1&review=1");
+    expect(notificationTarget(n(type, { variables: { eventId: "ev-1", eventUpdate: true } }), "organizer"))
+      .toBe(PATHS.EVENT_MANAGE_EDIT("ev-1") + "?review=1");
+  });
   it.each(["EVENT_SALE_SOON", "EVENT_SALE_OPENED"])("opens the event for %s", type => {
     expect(notificationTarget(n(type, { variables: { eventId: "e1" } }), "customer")).toBe(PATHS.EVENT_DETAIL("e1"));
   });

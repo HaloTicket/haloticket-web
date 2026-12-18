@@ -140,6 +140,7 @@ type NotificationScope = {
   revision: number;
   request: number;
   appliedRequest: number;
+  inboxReady: boolean;
 };
 
 const emptyNotifications: NotificationItem[] = [];
@@ -219,6 +220,18 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
         loaded.set(item.id, item);
       }
     });
+    // A proxy can drop STOMP messages while the inbox still refreshes over HTTP.
+    if (scope.inboxReady) {
+      const incoming = sortNotifications([...loaded.values()]).find(item =>
+        item.type === "EVENT_CHANGES_REQUESTED" && !item.readStatus
+        && !latestItemsRef.current.some(previous => previous.id === item.id));
+      if (incoming && shouldProcessIncomingNotification(incoming)) {
+        setToastState({ scope: key, item: incoming });
+        void playNotificationChime();
+        window.dispatchEvent(new CustomEvent("approval-events-updated", { detail: incoming }));
+      }
+    }
+    if (!failure) scope.inboxReady = true;
     setInbox((previous) => {
       const visible = new Map(loaded);
       if (previous?.key === key) {
@@ -245,6 +258,7 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
       revision: 0,
       request: 0,
       appliedRequest: 0,
+      inboxReady: false,
     };
     activeScope.current = scope;
 
