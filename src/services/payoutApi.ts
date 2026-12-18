@@ -181,9 +181,11 @@ export const payoutApi = {
   },
 
   /** Lấy tổng quan tài chính của người tổ chức, kiểm tra từng số tiền là chuỗi số nguyên. */
-  getOrganizerSummary: async (): Promise<FinanceSummary> => {
+  getOrganizerSummary: async (): Promise<FinanceSummary & { items: EventSettlement[] }> => {
     const dto = (await axiosClient.get("/payouts/organizer/summary")) as unknown as OrganizerFinanceDto;
+    if (!Array.isArray(dto.items)) throw new Error("Invalid event settlement response");
     return {
+      items: dto.items.map(toEventSettlement),
       collectedRevenue: moneyValue(dto.grossCollected, "grossCollected"),
       availableAmount: moneyValue(dto.availableAmount, "availableAmount"),
       processingAmount: moneyValue(dto.processingAmount, "processingAmount"),

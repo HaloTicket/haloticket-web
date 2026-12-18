@@ -135,15 +135,24 @@ export const OrganizerFinance: React.FC = () => {
   const [eventSearch, setEventSearch] = useState("");
 
   /** Tải đồng thời tổng quan, danh sách sự kiện và lịch sử rút tiền; mỗi phần lỗi riêng được báo riêng và bổ sung tên sự kiện cho các yêu cầu rút. */
+  const summaryLoadedAt = useRef(0);
   const loadData = useCallback(async () => {
     setLoading(true);
     setDataError(""); setSummaryError(""); setHistoryError("");
-    const [summaryResult, eventsResult, payoutsResult] = await Promise.allSettled([
-      payoutApi.getOrganizerSummary(), payoutApi.getOrganizerEvents({ page: 0, size: 100 }), payoutApi.getOrganizerPayouts(),
+    summaryLoadedAt.current = 0;
+    const [summaryResult, payoutsResult] = await Promise.allSettled([
+      payoutApi.getOrganizerSummary(), payoutApi.getOrganizerPayouts(),
     ]);
-    if (summaryResult.status === "fulfilled") setSummary(summaryResult.value); else { setSummary(null); setSummaryError(errorText(summaryResult.reason)); }
-    const eventRows = eventsResult.status === "fulfilled" ? eventsResult.value.content || [] : [];
-    if (eventsResult.status === "fulfilled") setEvents(eventRows); else { setEvents([]); setDataError(errorText(eventsResult.reason)); }
+    const eventRows = summaryResult.status === "fulfilled" ? summaryResult.value.items : [];
+    setEvents(eventRows);
+    if (summaryResult.status === "fulfilled") {
+      setSummary(summaryResult.value);
+      summaryLoadedAt.current = Date.now();
+    } else {
+      setSummary(null);
+      setSummaryError(errorText(summaryResult.reason));
+      setDataError(errorText(summaryResult.reason));
+    }
     if (payoutsResult.status === "fulfilled") {
       const payoutRows = Array.isArray(payoutsResult.value) ? payoutsResult.value : payoutsResult.value.content || [];
       const eventNames = new Map(eventRows.map(event => [event.eventId, event.eventName]));
@@ -236,6 +245,10 @@ export const OrganizerFinance: React.FC = () => {
     quoteRequestRef.current++;
     setDialogOpen(true); setStep(1); setSelectedEventIds(eventId ? [eventId] : []); setEventSearch(""); setQuotes([]); setConfirmed(false); setSubmitError(""); setSubmitUncertain(false); setEligibleError(""); setAccountError(""); setSent([]); setCopiedRequestId("");
     requestKeys.current.clear();
+    if (Date.now() - summaryLoadedAt.current < 30_000) {
+      setEligibleEvents(events);
+      return;
+    }
     setEligibleLoading(true);
     try { setEligibleEvents((await payoutApi.getOrganizerEvents({ page: 0, size: 100 })).content); } catch (error) { setEligibleError(errorText(error)); }
     finally { setEligibleLoading(false); }
