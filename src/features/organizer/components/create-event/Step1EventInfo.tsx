@@ -1,3 +1,4 @@
+import { OrganizerPicker } from "./OrganizerPicker";
 import React, { useRef, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
@@ -1469,25 +1470,14 @@ export const Step1EventInfo: React.FC<Step1EventInfoProps> = ({
 
         {myOrganizations.length > 0 && onSelectOrganization && (
           <div className="space-y-1.5">
-            <label htmlFor="select-event-organizer" className="text-xs font-bold app-text-main block">
+            <label id="event-organizer-label" htmlFor="select-event-organizer" className="text-xs font-bold app-text-main block">
               {t("Ban tổ chức phụ trách sự kiện")}
             </label>
-            <select
-              id="select-event-organizer"
+            <OrganizerPicker
+              organizations={myOrganizations}
               value={selectedOrganizerId}
-              onChange={(e) => {
-                const chosen = myOrganizations.find((o) => o.id === e.target.value);
-                onSelectOrganization(chosen || null);
-              }}
-              className="w-full app-bg-subnav app-text-main text-sm font-semibold rounded-xl px-4 py-2.5 border app-border"
-            >
-              <option value="">{t("Đăng ký Ban tổ chức mới")}</option>
-              {myOrganizations.map((org) => (
-                <option key={org.id} value={org.id}>
-                  {org.name} ({org.role})
-                </option>
-              ))}
-            </select>
+              onSelect={onSelectOrganization}
+            />
           </div>
         )}
 
