@@ -27,10 +27,9 @@ const quote = {
   reasonCodes: [], maximumAmount: "285000", requestType: "FINAL_SETTLEMENT", processingTime: "Theo chính sách",
 };
 
-function setup(initialEntry = "/organizer/finance") {
-  vi.mocked(payoutApi.getOrganizerSummary).mockResolvedValue({ collectedRevenue: "1000000", availableAmount: "950000", processingAmount: "0", paidAmount: "0", updatedAt: "2026-10-30T00:00:00Z" });
+function setup(initialEntry = "/organizer/finance", items: import("@/types").EventSettlement[] = [event]) {
+  vi.mocked(payoutApi.getOrganizerSummary).mockResolvedValue({ items, collectedRevenue: "1000000", availableAmount: "950000", processingAmount: "0", paidAmount: "0", updatedAt: "2026-10-30T00:00:00Z" });
   vi.mocked(payoutApi.getOrganizerAnalytics).mockResolvedValue({ from: "", to: "", series: [{ date: "2026-10-30", grossAmount: "1000000", refundAmount: "0" }], refundDataAvailable: true });
-  vi.mocked(payoutApi.getOrganizerEvents).mockResolvedValue({ content: [event], page: 0, size: 100, totalElements: 1, totalPages: 1 });
   vi.mocked(payoutApi.getOrganizerPayouts).mockResolvedValue([]);
   vi.mocked(payoutApi.getEligibleEvents).mockResolvedValue([event]);
   vi.mocked(payoutApi.getPayoutQuote).mockResolvedValue(quote as never);
@@ -205,12 +204,12 @@ describe("organizer withdrawal request", () => {
 
   it("shows a financial breakdown for a noneligible event without starting a payout", async () => {
     const ineligible = { ...event, eligible: false, availableAmount: "0", reasonCodes: ["EVENT_NOT_ENDED" as const] };
-    setup();
-    vi.mocked(payoutApi.getOrganizerEvents).mockResolvedValue({ content: [ineligible], page: 0, size: 100, totalElements: 1, totalPages: 1 });
+    setup(undefined, [ineligible]);
     await userEvent.click(await screen.findByRole("button", { name: "Xem chi tiết" }));
     expect(await screen.findByRole("heading", { name: "Chi tiết doanh thu sự kiện" })).not.toBeNull();
     expect(screen.getByText("Phí nền tảng")).not.toBeNull();
     expect(screen.getAllByText("Có thể rút").length).toBeGreaterThan(1);
+    expect(payoutApi.getOrganizerEvents).not.toHaveBeenCalled();
     expect(payoutApi.getPayoutQuote).not.toHaveBeenCalled();
   });
 
@@ -227,14 +226,13 @@ describe("organizer withdrawal request", () => {
   });
 
   it("does not offer withdrawals for an unfinished event even if legacy advance data says it is eligible", async () => {
-    setup();
     const unfinished = {
       ...event,
       eligible: false,
       reasonCodes: ["EVENT_NOT_ENDED"],
       eligibilityByType: { ADVANCE: { eligible: true, reasonCodes: [] } },
     };
-    vi.mocked(payoutApi.getOrganizerEvents).mockResolvedValue({ content: [unfinished], page: 0, size: 100, totalElements: 1, totalPages: 1 });
+    setup(undefined, [unfinished]);
     await userEvent.click(await screen.findByRole("button", { name: /Yêu cầu rút tiền/ }));
     expect((await screen.findByRole("button", { name: /Spring festival/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("radio", { name: /Tạm ứng/ })).toBeNull();
@@ -255,10 +253,9 @@ describe("organizer withdrawal request", () => {
   });
 
   it("selects all eligible events and retries only the unsent event after a partial failure", async () => {
-    setup();
     const second = { ...event, eventId: "event-2", eventName: "Second festival" };
     const blocked = { ...event, eventId: "event-3", eventName: "Unfinished event", eligible: false };
-    vi.mocked(payoutApi.getOrganizerEvents).mockResolvedValue({ content: [event, second, blocked], page: 0, size: 100, totalElements: 3, totalPages: 1 });
+    setup(undefined, [event, second, blocked]);
     vi.mocked(payoutApi.getPayoutQuote).mockImplementation(async eventId => ({ ...quote, eventId, quoteId: `quote-${eventId}` } as never));
     const first = { id: "payout-1", eventId: "event-1", organizerUserId: "user-1", grossAmount: 1000000, platformFee: 50000, netAmount: 950000, status: "PENDING" as const, createdAt: "2026-10-30T00:00:00Z", updatedAt: "2026-10-30T00:00:00Z" };
     vi.mocked(payoutApi.requestPayout)
