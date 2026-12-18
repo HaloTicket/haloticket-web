@@ -18,7 +18,7 @@ import { ticketApi } from "@/services/ticketApi";
 import { mediaApi } from "@/services/mediaApi";
 import { organizerApi } from "@/services/organizerApi";
 import { getCachedUserProfile } from "@/services/userApi";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { formatDatetimeLocal } from "@/utils/formatters";
 import { FiRefreshCw, FiCheckCircle, FiInfo, FiAlertCircle, FiArrowRightCircle, FiRotateCcw } from "react-icons/fi";
 import { ConfirmModal } from "@/components/common/ConfirmModal";
@@ -183,6 +183,8 @@ export const EventEditInfo: React.FC = () => {
   const [isCancellingApproval, setIsCancellingApproval] = useState(false);
   const [initialSnapshot, setInitialSnapshot] = useState<string>("");
   const [rejectionReasonText, setRejectionReasonText] = useState<string>("");
+  const [searchParams] = useSearchParams();
+  const changesRequested = searchParams.get("review") === "1";
   const [rejectionNotesText, setRejectionNotesText] = useState<string>("");
   const [rejectedFields, setRejectedFields] = useState<string[]>([]);
   const [rejectedQuotes, setRejectedQuotes] = useState<FlaggedQuote[]>([]);
@@ -583,7 +585,7 @@ export const EventEditInfo: React.FC = () => {
           orgProfile?.taxCode ||
           "";
 
-        const loadedStatus = (ev.status || ev.approvalStatus || ev.eventApprovalStatus || "PENDING").toUpperCase();
+        const loadedStatus = (ev.eventApprovalStatus || ev.approvalStatus || ev.status || "PENDING").toUpperCase();
         setEventStatus(loadedStatus);
 
         const loadedReason = ev.rejectionReason || "";
@@ -962,7 +964,7 @@ export const EventEditInfo: React.FC = () => {
                 : eventStatus === "APPROVED"
                 ? t("Đã duyệt (APPROVED)")
                 : eventStatus === "REJECTED"
-                ? t("Bị từ chối (REJECTED)")
+                ? changesRequested ? t("Yêu cầu chỉnh sửa") : t("Bị từ chối (REJECTED)")
                 : eventStatus}
             </span>
           </div>
@@ -1002,11 +1004,11 @@ export const EventEditInfo: React.FC = () => {
         <div className="p-5 rounded-2xl bg-rose-500/10 border-2 border-rose-500/40 text-rose-600 dark:text-rose-400 space-y-2.5 animate-in fade-in">
           <div className="flex items-center gap-2 font-extrabold text-sm md:text-base">
             <FiAlertCircle className="w-5 h-5 shrink-0 text-rose-500" />
-            <span>{t("Sự kiện đã bị từ chối phê duyệt!")}</span>
+            <span>{changesRequested ? t("Yêu cầu chỉnh sửa") : t("Sự kiện đã bị từ chối phê duyệt!")}</span>
           </div>
           {rejectionReasonText && (
             <p className="text-xs font-semibold whitespace-pre-line">
-              <strong>{t("Lý do chính từ chối")}:</strong> {rejectionReasonText}
+              <strong>{changesRequested ? t("Nội dung cần chỉnh sửa") : t("Lý do chính từ chối")}:</strong> {rejectionReasonText}
             </p>
           )}
           {rejectionNotesText && (

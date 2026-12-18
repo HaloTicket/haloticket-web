@@ -161,3 +161,14 @@ export function quoteStatus(quote: FlaggedQuote, current: { title: string; descr
   const needle = plainTextOf(quote.text).toLowerCase();
   return needle.length > 0 && haystack.includes(needle) ? "still" : "fixed";
 }
+
+export function readEventFeedback(event: Record<string, unknown>, fromNotification = false) {
+  const status = event.eventApprovalStatus || event.eventStatus;
+  const history = Array.isArray(event.moderationHistory) ? event.moderationHistory : [];
+  const historical = fromNotification && status === "PENDING";
+  if (!historical && status !== "DRAFT" && status !== "REJECTED") return null;
+  const reason = typeof event.rejectionReason === "string" ? event.rejectionReason.trim() : "";
+  const notes = parseRejectionNotes(typeof event.rejectionNotes === "string" ? event.rejectionNotes : "");
+  if (!reason && !notes.noteText && !notes.flaggedFields.length && !notes.flaggedQuotes.length) return null;
+  return { reason, ...notes, historical, rejected: history.at(-1)?.action === "REJECTED" };
+}

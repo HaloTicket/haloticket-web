@@ -132,9 +132,12 @@ export function notificationTarget(notice: Notice, role: NotificationRole): stri
       ? path : null;
   }
   const eventId = plainNotificationField(notice, "eventId");
+  if (eventId && type === "EVENT_CHANGES_REQUESTED" && parseNotificationVariables(notice).eventUpdate === true) {
+    return buildPath(PATHS.EVENT_MANAGE_EDIT(eventId), { review: "1" });
+  }
   if (eventId && (type === "EVENT_CHANGES_REQUESTED"
       || (type === "EVENT_REJECTED" && parseNotificationVariables(notice).organizerRegistration === true))) {
-    return buildPath(PATHS.CREATE_EVENT, { id: eventId });
+    return buildPath(PATHS.CREATE_EVENT, { id: eventId, review: type === "EVENT_CHANGES_REQUESTED" ? "1" : null });
   }
   if (type === "EVENT_APPROVED" && role === "customer" && eventId
       && parseNotificationVariables(notice).organizerRegistration === true) return PATHS.MY_EVENTS;
