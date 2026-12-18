@@ -220,7 +220,7 @@ describe("Admin Moderation — Preview vs Published & Version-Checked Decisions"
     expect(bodyPreview).toContainElement(screen.getByText("Nội dung bản chờ duyệt mới"));
     expect(bodyPreview).not.toContainElement(screen.getByRole("heading", { level: 1, name: "Tiêu đề bản chỉnh sửa chờ duyệt" }));
     expect(bodyPreview).not.toContainElement(screen.getByText("Mô tả mới"));
-    const expand = screen.getByRole("button", { name: "Xem đầy đủ nội dung" });
+    const expand = await screen.findByRole("button", { name: "Xem đầy đủ nội dung" });
     expect(expand).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(expand);
     const collapse = screen.getByRole("button", { name: "Thu gọn nội dung" });
