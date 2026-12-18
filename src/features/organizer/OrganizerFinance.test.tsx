@@ -12,7 +12,7 @@ import { downloadOrganizerFinanceWorkbook } from "./finance/organizerFinanceExpo
 vi.mock("./finance/organizerFinanceExport", () => ({ downloadOrganizerFinanceWorkbook: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock("@/services/payoutApi", () => ({ payoutApi: {
-  getOrganizerSummary: vi.fn(), getOrganizerAnalytics: vi.fn(), getOrganizerEvents: vi.fn(), getOrganizerPayouts: vi.fn(), getEligibleEvents: vi.fn(),
+  verifyCasso: vi.fn(), getOrganizerSummary: vi.fn(), getOrganizerAnalytics: vi.fn(), getOrganizerEvents: vi.fn(), getOrganizerPayouts: vi.fn(), getEligibleEvents: vi.fn(),
   getPayoutQuote: vi.fn(), requestPayout: vi.fn(), lookupPayoutByKey: vi.fn(),
 } }));
 vi.mock("@/services/organizerApi", () => ({ organizerApi: { getPayoutAccountFromServer: vi.fn() } }));
@@ -236,6 +236,17 @@ describe("organizer withdrawal request", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Yêu cầu rút tiền/ }));
     expect((await screen.findByRole("button", { name: /Spring festival/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("radio", { name: /Tạm ứng/ })).toBeNull();
+  });
+
+  it("reloads eligibility after Casso verification without submitting a payout", async () => {
+    setup(undefined, [{ ...event, eligible: false, reasonCodes: ["PAYOUT_ACCOUNT_UNVERIFIED"] }]);
+    await userEvent.click(await screen.findByRole("button", { name: /Yêu cầu rút tiền/ }));
+    vi.mocked(payoutApi.verifyCasso).mockResolvedValue(undefined);
+    vi.mocked(payoutApi.getOrganizerSummary).mockResolvedValue({ collectedRevenue: "1000000", availableAmount: "950000", processingAmount: "0", paidAmount: "0", updatedAt: "", items: [event] });
+    await userEvent.click(await screen.findByRole("button", { name: "Xác minh qua Casso" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: /Spring festival/ }) as HTMLButtonElement).disabled).toBe(false));
+    expect(payoutApi.verifyCasso).toHaveBeenCalledTimes(1);
+    expect(payoutApi.requestPayout).not.toHaveBeenCalled();
   });
 
   it("submits the server balance after selecting an event and confirming the account", async () => {

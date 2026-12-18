@@ -164,6 +164,11 @@ async function addLegacyPayoutNames<T extends PayoutResponse>(rows: T[]): Promis
 }
 
 export const payoutApi = {
+  verifyCasso: async (): Promise<void> => {
+    const result = await axiosClient.post("/payouts/organizer/payout-account/verify-casso") as unknown as { status?: string };
+    if (result?.status !== "VERIFIED") throw new Error("Chưa nhận được kết quả xác minh từ Casso.");
+  },
+
   /** Lấy số liệu phân tích tài chính theo khoảng ngày (và sự kiện tùy chọn); kiểm tra các số tiền trong chuỗi dữ liệu là số nguyên. */
   getOrganizerAnalytics: async (from: string, to: string, eventId?: string): Promise<OrganizerFinanceAnalytics> => {
         const raw = await axiosClient.get(`/payouts/organizer/analytics${queryString({ from, to, eventId })}`) as unknown as OrganizerFinanceAnalytics & { refundDateNote?: string };
