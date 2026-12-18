@@ -33,7 +33,7 @@ function Toggle({ checked, disabled, onChange, label, showState = false }: { che
   const { t } = useTranslation();
   return <div className="transfer-switch-wrap">
     <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled}
-      className="transfer-switch" onClick={() => onChange?.(!checked)}><span /></button>
+      className="organizer-transfer-switch" onClick={() => onChange?.(!checked)}><span /></button>
     {showState && <span className="text-xs app-text-muted">{checked ? t("Đang bật") : t("Đang tắt")}</span>}
   </div>;
 }

@@ -142,6 +142,24 @@ function renderPage() {
   );
 }
 
+it("keeps the resale and gift switches independent when toggling and switching tabs", async () => {
+  renderPage();
+  const resale = await screen.findByRole("switch", { name: "Bật bán lại vé" });
+  fireEvent.click(resale);
+  expect(resale.getAttribute("aria-checked")).toBe("false");
+  expect(resale.parentElement?.textContent).toContain("Đang tắt");
+
+  fireEvent.click(screen.getByRole("tab", { name: "Tặng vé" }));
+  const gift = screen.getByRole("switch", { name: "Bật tặng vé" });
+  expect(gift.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(gift);
+  expect(gift.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(gift);
+  expect(gift.parentElement?.textContent).toContain("Đang bật");
+  fireEvent.click(screen.getByRole("tab", { name: "Bán lại vé" }));
+  expect(resale.getAttribute("aria-checked")).toBe("false");
+});
+
 it("loads and saves resale and gift policies for the selected event", async () => {
   renderPage();
   await screen.findByText("Cấu hình bán lại vé");
