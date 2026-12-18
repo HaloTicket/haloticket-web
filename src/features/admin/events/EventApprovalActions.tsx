@@ -1,3 +1,4 @@
+import { type AxiosError } from "axios";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -11,6 +12,18 @@ import type { ApprovalEventItem } from "@/types";
 import type { AiRiskScoreResponse, RiskReasonItem } from "@/types/ai";
 import { FLAG_FIELDS, buildRejectionNotes, flagLabel, parseRejectionNotes, quotesFromRisk, type FlaggedQuote } from "@/utils/rejectionFeedback";
 import { MAX_EVENT_REASON_CHARS, MAX_EVENT_SERIALIZED_NOTES_CHARS } from "./eventApprovalHelpers";
+
+const approvalConflicts: Record<string, string> = {
+  ORGANIZER_NAME_ALREADY_EXISTS: "Tên Ban tổ chức đã được tài khoản khác sử dụng. Hãy yêu cầu người nộp chọn đúng Ban tổ chức hoặc đổi tên.",
+  ORGANIZER_NAME_AMBIGUOUS: "Có nhiều Ban tổ chức trùng tên. Hãy yêu cầu người nộp chọn Ban tổ chức hiện có.",
+  ORGANIZER_PROFILE_KIND_INVALID: "Tên này thuộc hồ sơ nghệ sĩ. Hãy chọn hồ sơ Ban tổ chức.",
+  ORGANIZER_OWNER_INACTIVE: "Người nộp không còn quyền chủ sở hữu đang hoạt động tại Ban tổ chức này.",
+  ORGANIZER_SUSPENDED: "Ban tổ chức đang bị đình chỉ nên chưa thể phê duyệt sự kiện.",
+  ORGANIZER_PAYOUT_SYNC_PENDING: "Thông tin nhận tiền chưa đồng bộ. Hãy chờ đồng bộ hoàn tất rồi duyệt lại.",
+  ORGANIZER_APPLICANT_NOT_FOUND: "Hồ sơ thiếu thông tin người đăng ký Ban tổ chức.",
+  ORGANIZER_REGISTRATION_CONFLICT: "Dữ liệu đăng ký Ban tổ chức bị xung đột. Hãy tải lại hồ sơ và kiểm tra tên Ban tổ chức.",
+  EVENT_APPROVAL_NOT_PENDING: "Sự kiện không còn ở trạng thái chờ duyệt. Hãy tải lại danh sách.",
+};
 
 /** Các lý do được tính (có phát hiện và trọng số lớn hơn 0), mỗi lý do một dòng; nếu không có thì dùng danh sách `reasons` dạng chuỗi thuần. */
 function reasonLines(score: AiRiskScoreResponse): string[] {
@@ -62,7 +75,7 @@ export function EventApprovalActions({
   const quoteKey = (quote: FlaggedQuote) => `${quote.field}|${quote.text}`;
   const sentQuotes = candidateQuotes.filter((quote) => !unchecked.includes(quoteKey(quote)));
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const pendingRef = useRef(false);
   const actionable = event.eventApprovalStatus === "PENDING" || event.eventApprovalStatus === "UPDATE_PENDING";
@@ -82,7 +95,7 @@ export function EventApprovalActions({
   const close = () => {
     if (pendingRef.current) return;
     setDialog(null);
-    setError(false);
+    setError(null);
   };
 
   /** Thực hiện hành động đang mở (duyệt, hoàn tác hoặc từ chối), ghi nhận quyết định cho AI và báo danh sách duyệt tải lại. */
@@ -92,7 +105,7 @@ export function EventApprovalActions({
     if (reasonTooLong || notesTooLong) return;
     pendingRef.current = true;
     setPending(true);
-    setError(false);
+    setError(null);
     const action = dialog;
     try {
       if (action === "approve") {
@@ -111,8 +124,17 @@ export function EventApprovalActions({
       window.dispatchEvent(new CustomEvent("approval-events-updated"));
       setDialog(null);
       onSuccess();
-    } catch {
-      setError(true);
+    } catch (err) {
+      const response = (err as AxiosError<{ code?: string }>)?.response;
+      const code = response?.data?.code;
+      if (action === "approve" && response?.status === 409) {
+        setError(code && Object.hasOwn(approvalConflicts, code)
+          ? approvalConflicts[code]
+          : "Hồ sơ đang có xung đột dữ liệu. Hãy tải lại hồ sơ để kiểm tra.");
+      } else {
+        setError(action === "approve" ? "Không thể phê duyệt sự kiện. Vui lòng thử lại."
+          : "Không thể từ chối sự kiện. Ghi chú của bạn vẫn được giữ; vui lòng thử lại.");
+      }
     } finally {
       pendingRef.current = false;
       setPending(false);
@@ -128,21 +150,21 @@ export function EventApprovalActions({
             <button
               type="button"
               disabled={payoutPending || event.organizerSuspended}
-              onClick={() => { setError(false); setDialog("approve"); }}
+              onClick={() => { setError(null); setDialog("approve"); }}
               className={`${DECISION_BUTTON} bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500`}
             >
               {event.eventApprovalStatus === "UPDATE_PENDING" ? t("Phê duyệt cập nhật") : t("Phê duyệt sự kiện")}
             </button>
             <button
               type="button"
-              onClick={() => { setError(false); setDialog("changes"); }}
+              onClick={() => { setError(null); setDialog("changes"); }}
               className={`${DECISION_BUTTON} border border-blue-400 bg-blue-50/30 text-blue-600 hover:bg-blue-50 dark:border-blue-600 dark:bg-blue-950/30 dark:text-blue-300 dark:hover:bg-blue-950/50`}
             >
               {t("Yêu cầu chỉnh sửa")}
             </button>
             <button
               type="button"
-              onClick={() => { setError(false); setDialog("reject"); }}
+              onClick={() => { setError(null); setDialog("reject"); }}
               className={`${DECISION_BUTTON} border border-rose-300 bg-rose-50/40 text-rose-600 hover:bg-rose-50 dark:border-rose-500/50 dark:bg-rose-950/30 dark:text-rose-300 dark:hover:bg-rose-950/50`}
             >
               {t("Từ chối duyệt")}
@@ -153,7 +175,7 @@ export function EventApprovalActions({
             <p className="text-xs app-text-muted">{t("Sự kiện đã được phê duyệt.")}</p>
             <button
               type="button"
-              onClick={() => { setError(false); setReason(""); setDialog("revert"); }}
+              onClick={() => { setError(null); setReason(""); setDialog("revert"); }}
               className={`${DECISION_BUTTON} border border-amber-500/50 bg-amber-50/60 text-amber-700 hover:bg-amber-100/70 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50`}
             >
               {t("Hoàn tác phê duyệt")}
@@ -343,7 +365,7 @@ export function EventApprovalActions({
           )}
           {error && (
             <p role="alert" aria-label={dialog === "approve" ? t("Không thể phê duyệt sự kiện") : t("Không thể từ chối sự kiện")} className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300">
-              {dialog === "approve" ? t("Không thể phê duyệt sự kiện. Vui lòng thử lại.") : t("Không thể từ chối sự kiện. Ghi chú của bạn vẫn được giữ; vui lòng thử lại.")}
+              {t(error)}
             </p>
           )}
         </AdminConfirmModal>
