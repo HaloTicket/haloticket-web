@@ -10,7 +10,7 @@ import type { AdminFinanceSummary, AdminPayoutDetail, AdminPayoutRow } from "@/t
 import { writeAdminExcel } from "@/utils/adminExcel";
 
 vi.mock("@/services/payoutApi", () => ({
-  payoutApi: { getAdminPayoutQueue: vi.fn(), getAdminFinanceSummary: vi.fn(), getAdminPayout: vi.fn(), approvePayout: vi.fn() },
+  payoutApi: { getAdminPayoutQueue: vi.fn(), getAdminFinanceSummary: vi.fn(), getAdminPayout: vi.fn(), approvePayout: vi.fn(), verifyAdminPayoutAccount: vi.fn() },
 }));
 vi.mock("@/utils/adminExcel", () => ({ writeAdminExcel: vi.fn() }));
 vi.mock("@/features/organizer/finance/FinanceInsights", () => ({
@@ -106,8 +106,28 @@ it("sorts and pages the filtered list and exports all matches without financial 
   expect(within(table).getByRole("separator", { name: /Mã yêu cầu/ })).toBeInTheDocument();
 });
 
+it("requires bank review before approval and sends the selected payout ID", async () => {
+  const request = row(43, "PENDING");
+  vi.mocked(payoutApi.getAdminPayout).mockResolvedValue({
+    ...detail(request, ["VERIFY_ACCOUNT", "DISPUTE", "REJECT"]), payoutAccountVerified: false,
+  });
+  vi.mocked(payoutApi.verifyAdminPayoutAccount).mockResolvedValue(undefined);
+  await setup([], "/admin/finance?payoutId=request-43");
+  const save = await screen.findByRole("button", { name: "Ghi nhận đã xác minh" });
+  expect(save).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Phê duyệt yêu cầu" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Mã tham chiếu xác minh"), { target: { value: "bank-reference" } });
+  vi.mocked(payoutApi.getAdminPayout).mockResolvedValue({
+    ...detail(request, ["APPROVE", "DISPUTE", "REJECT"]), payoutAccountVerified: true,
+  });
+  fireEvent.click(save);
+  expect(await screen.findByRole("button", { name: "Phê duyệt yêu cầu" })).toBeVisible();
+  expect(payoutApi.verifyAdminPayoutAccount).toHaveBeenCalledWith("private-id", "bank-reference", "request-43");
+  expect(payoutApi.approvePayout).not.toHaveBeenCalled();
+});
+
 it("opens a linked payout even outside the filtered queue and refreshes both datasets after approval", async () => {
-  const request = row(42, "PENDING");
+  const request = { ...row(42, "PENDING"), payoutAccountVerified: true };
   vi.mocked(payoutApi.getAdminPayout).mockResolvedValue(detail(request, ["APPROVE", "DISPUTE", "REJECT"]));
   vi.mocked(payoutApi.approvePayout).mockResolvedValue({ ...request, status: "APPROVED" });
   await setup([], "/admin/finance?tab=requests&status=COMPLETED&payoutId=request-42");
