@@ -103,7 +103,9 @@ export function PayoutDetailPanel({ id, row, onBack, onRefresh }: {
   const decisionReason = payout.disputeReason || payout.publicReason || detail?.rejectionReason;
   const current = detail && !loading && !error;
   const canRecord = payout.status === "APPROVED" || payout.status === "PROCESSING";
+  const canVerify = current && detail.allowedActions?.includes("VERIFY_ACCOUNT");
   const available = current ? actionKeys.filter(key =>
+    ((key !== "APPROVE" && key !== "RECORD_TRANSFER") || payout.payoutAccountVerified === true) &&
     (key === "RECORD_TRANSFER" ? canRecord : payout.status === "PENDING") && detail.allowedActions?.includes(key),
   ) : [];
   const activeAction = action && available.includes(action) ? actions[action] : undefined;
@@ -164,7 +166,7 @@ export function PayoutDetailPanel({ id, row, onBack, onRefresh }: {
     if (!current || pending || verifying || !payout.organizerUserId || !verification.trim()) return;
     setVerifying(true);
     try {
-      await payoutApi.verifyAdminPayoutAccount(payout.organizerUserId, verification.trim());
+      await payoutApi.verifyAdminPayoutAccount(payout.organizerUserId, verification.trim(), id);
       toast.success(t("Đã lưu tham chiếu xác minh tài khoản."));
       setVerification("");
       onRefresh();
@@ -287,10 +289,14 @@ export function PayoutDetailPanel({ id, row, onBack, onRefresh }: {
                     </Badge>
                   </div>
                 )}
-                {current && payout.payoutAccountVerified === false && payout.organizerUserId && (
+                {current && payout.payoutAccountVerified === false && !canVerify && (payout.status === "PENDING" || canRecord) && (
+                  <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{t("Tài khoản đã thay đổi hoặc thiếu thông tin. Không thể duyệt hoặc chi trả theo yêu cầu này.")}</p>
+                )}
+                {canVerify && payout.payoutAccountVerified === false && payout.organizerUserId && (
                   <form className="space-y-2" onSubmit={verifyAccount}>
+                    <p className="text-sm app-text-muted">{t("Đối chiếu ngân hàng, số tài khoản và tên người nhận với chứng từ ngân hàng trước khi nhập mã tham chiếu.")}</p>
                     <label className="blog-filter-date">{t("Mã tham chiếu xác minh")}
-                      <input className="blog-management-control w-full" value={verification} onChange={event => setVerification(event.target.value)} />
+                      <input className="blog-management-control w-full" maxLength={200} value={verification} onChange={event => setVerification(event.target.value)} />
                     </label>
                     <button type="submit" className={primaryButton} disabled={pending || verifying || !verification.trim()}>
                       {t(verifying ? "Đang lưu…" : "Ghi nhận đã xác minh")}

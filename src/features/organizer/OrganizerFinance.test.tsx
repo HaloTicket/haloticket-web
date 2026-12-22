@@ -238,24 +238,17 @@ describe("organizer withdrawal request", () => {
     expect(screen.queryByRole("radio", { name: /Tạm ứng/ })).toBeNull();
   });
 
-  it("reloads eligibility after Casso verification without submitting a payout", async () => {
-    setup(undefined, [{ ...event, eligible: false, reasonCodes: ["PAYOUT_ACCOUNT_UNVERIFIED"] }]);
-    await userEvent.click(await screen.findByRole("button", { name: /Yêu cầu rút tiền/ }));
-    vi.mocked(payoutApi.verifyCasso).mockResolvedValue(undefined);
-    vi.mocked(payoutApi.getOrganizerSummary).mockResolvedValue({ collectedRevenue: "1000000", availableAmount: "950000", processingAmount: "0", paidAmount: "0", updatedAt: "", items: [event] });
-    await userEvent.click(await screen.findByRole("button", { name: "Xác minh qua Casso" }));
-    await waitFor(() => expect((screen.getByRole("button", { name: /Spring festival/ }) as HTMLButtonElement).disabled).toBe(false));
-    expect(payoutApi.verifyCasso).toHaveBeenCalledTimes(1);
-    expect(payoutApi.requestPayout).not.toHaveBeenCalled();
-  });
-
-  it("submits the server balance after selecting an event and confirming the account", async () => {
+  it.each([false, true])("submits a saved account for admin review without Casso (verified=%s)", async verified => {
     setup();
+    vi.mocked(organizerApi.getPayoutAccountFromServer).mockResolvedValue({ bankName: "Bank", accountNumberMasked: "••1234", accountHolder: "Holder", verified, version: "v1" });
     await userEvent.click(await screen.findByRole("button", { name: /Yêu cầu rút tiền/ }));
+    expect(screen.queryByRole("button", { name: "Xác minh qua Casso" })).toBeNull();
     await userEvent.click(await screen.findByRole("button", { name: /Spring festival/ }));
     await userEvent.click(screen.getByRole("button", { name: /Tiếp tục/ }));
     const submit = await screen.findByRole("button", { name: "Gửi yêu cầu" });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Quản trị viên sẽ kiểm tra tài khoản nhận tiền/)).not.toBeNull();
+    expect(payoutApi.verifyCasso).not.toHaveBeenCalled();
     await userEvent.click(await screen.findByLabelText(/Tôi xác nhận thông tin tài khoản/));
     await userEvent.click(submit);
     await waitFor(() => expect(payoutApi.requestPayout).toHaveBeenCalledWith("event-1", "FINAL_SETTLEMENT", "quote-1", "v1", "950000", expect.any(String)));

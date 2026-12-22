@@ -386,7 +386,7 @@ export const payoutApi = {
     })) : [];
   },
   /** Admin xác minh tài khoản nhận tiền của một người tổ chức bằng mã tham chiếu xác minh. */
-  verifyAdminPayoutAccount: async (organizerId: string, verificationReference: string): Promise<void> => {
-    await axiosClient.put(`/payouts/admin/organizers/${encodeURIComponent(organizerId)}/payout-account/verify`, { verificationReference });
+  verifyAdminPayoutAccount: async (organizerId: string, verificationReference: string, payoutId: string): Promise<void> => {
+    await axiosClient.put(`/payouts/admin/organizers/${encodeURIComponent(organizerId)}/payout-account/verify`, { verificationReference, payoutId });
   },
 };

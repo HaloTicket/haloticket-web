@@ -113,9 +113,6 @@ export const OrganizerFinance: React.FC = () => {
   const [step, setStep] = useState(1);
   const [eligibleEvents, setEligibleEvents] = useState<EventSettlement[]>([]);
   const [selectedEventIds, setSelectedEventIds] = useState<string[]>([]);
-  const [verifyingBank, setVerifyingBank] = useState(false);
-  const [bankError, setBankError] = useState("");
-  const [bankMatched, setBankMatched] = useState(false);
   const [eligibleError, setEligibleError] = useState("");
   const [eligibleLoading, setEligibleLoading] = useState(false);
   const quoteRequestRef = useRef(0);
@@ -162,7 +159,6 @@ export const OrganizerFinance: React.FC = () => {
       setPayouts(payoutRows.map(payout => ({ ...payout, eventName: payout.eventName || eventNames.get(payout.eventId) })));
     } else { setPayouts([]); setHistoryError(errorText(payoutsResult.reason)); }
     setLoading(false);
-    return summaryResult.status === "fulfilled" ? eventRows : null;
   }, [setLoading, setDataError, setSummaryError, setHistoryError, setSummary, setEvents, setPayouts]);
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadData(); }, 0);
@@ -247,8 +243,6 @@ export const OrganizerFinance: React.FC = () => {
   /** Mở hộp thoại yêu cầu rút tiền: đặt lại trạng thái các bước, chọn sẵn sự kiện nếu có và tải danh sách sự kiện đủ điều kiện. */
   const openRequest = async (eventId = "") => {
     quoteRequestRef.current++;
-    setBankError("");
-    setBankMatched(false);
     setDialogOpen(true); setStep(1); setSelectedEventIds(eventId ? [eventId] : []); setEventSearch(""); setQuotes([]); setConfirmed(false); setSubmitError(""); setSubmitUncertain(false); setEligibleError(""); setAccountError(""); setSent([]); setCopiedRequestId("");
     requestKeys.current.clear();
     if (Date.now() - summaryLoadedAt.current < 30_000) {
@@ -259,31 +253,6 @@ export const OrganizerFinance: React.FC = () => {
     try { setEligibleEvents((await payoutApi.getOrganizerEvents({ page: 0, size: 100 })).content); } catch (error) { setEligibleError(errorText(error)); }
     finally { setEligibleLoading(false); }
   };
-  const needsBankVerification = eligibleEvents.some(row => row.reasonCodes.includes("PAYOUT_ACCOUNT_UNVERIFIED"));
-  const verifyBank = async () => {
-    if (verifyingBank) return;
-    setVerifyingBank(true);
-    setBankError("");
-    try {
-      await payoutApi.verifyCasso();
-      const rows = await loadData();
-      if (!rows) {
-        setEligibleError(translateFinance("Đã đối chiếu tài khoản nhưng chưa tải lại được danh sách sự kiện."));
-        return;
-      }
-      setEligibleEvents(rows);
-      setSelectedEventIds([]);
-      if (rows.some(row => row.reasonCodes.includes("PAYOUT_ACCOUNT_UNVERIFIED"))) {
-        setBankError(translateFinance("Thông tin đã thay đổi. Vui lòng kiểm tra lại tài khoản."));
-      } else {
-        setBankMatched(true);
-      }
-    } catch (error) {
-      setBankError(errorText(error));
-    } finally {
-      setVerifyingBank(false);
-    }
-  };
   const availableEvents = eligibleEvents.filter(event => event.eligible);
   const selectedEvents = availableEvents.filter(event => selectedEventIds.includes(event.eventId));
   const allSelected = availableEvents.length > 0 && selectedEvents.length === availableEvents.length;
@@ -291,7 +260,7 @@ export const OrganizerFinance: React.FC = () => {
   const completed = sent.length > 0 && pendingEvents.length === 0;
   const readyToSubmit = pendingEvents.length > 0 && quotes.length === pendingEvents.length
     && pendingEvents.every(event => quotes.some(quote => quote.eventId === event.eventId && quote.eligible && quote.quoteId))
-    && account?.verified && !accountError && !quoteError && confirmed && !submitting && !accountSaving && !accountEditorOpen;
+    && account?.bankName && account.accountHolder && account.accountNumberMasked && !accountError && !quoteError && confirmed && !submitting && !accountSaving && !accountEditorOpen;
   const totalExpected = quotes.filter(quote => pendingEvents.some(event => event.eventId === quote.eventId))
     .reduce((total, quote) => total + BigInt(quote.expectedTransferAmount), 0n);
   /** Lấy tên sự kiện theo id từ danh sách đủ điều kiện; không thấy thì dùng chính id. */
@@ -485,7 +454,7 @@ export const OrganizerFinance: React.FC = () => {
     </div>
     <OrganizerFinanceReports events={events} payouts={payouts} series={reportAnalytics?.series || []} from={reportFrom} to={reportTo} refundDataAvailable={reportAnalytics?.refundDataAvailable ?? false} refundDataNote={reportAnalytics?.refundDataNote} loading={reportAnalyticsLoading || loading || (!reportAnalyticsError && (!reportAnalytics || loadedReportScope !== reportScope))} error={reportAnalyticsError || dataError || historyError} onRetry={() => { void loadReportAnalytics(); void loadData(); }} eventId={reportEventId} onEventChange={id => updateSearch({ reportEvent: id || null })} onRangeChange={(from, to) => updateSearch({ reportFrom: from, reportTo: to })} />
     <Dialog.Root open={dialogOpen} onOpenChange={open => {
-      if (!submitting && !submitUncertain && !accountSaving && !verifyingBank) {
+      if (!submitting && !submitUncertain && !accountSaving) {
         if (!open) quoteRequestRef.current++;
         setDialogOpen(open);
       }
@@ -520,22 +489,6 @@ export const OrganizerFinance: React.FC = () => {
                   {translateFinance("Chọn tất cả (")}{availableEvents.length})
                 </label>
               </div>
-              {!eligibleLoading && !eligibleError && needsBankVerification && (
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 dark:border-blue-800 dark:bg-blue-950/40">
-                  <div className="min-w-0 flex-1 basis-64">
-                    <p className="text-sm font-semibold app-text-main">{translateFinance("Xác minh tài khoản nhận tiền")}</p>
-                    <p className="mt-1 text-xs leading-5 app-text-muted">{translateFinance("Khi bạn bấm xác minh, HaloTicket gửi mã ngân hàng và số tài khoản cá nhân đã lưu cho Casso để đối chiếu tên chủ tài khoản với CCCD.")}</p>
-                    {bankError && <p role="alert" className="mt-1 text-sm text-red-700 dark:text-red-300">{bankError}</p>}
-                  </div>
-                  <button type="button" disabled={verifyingBank} onClick={() => void verifyBank()}
-                    className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
-                    {translateFinance(verifyingBank ? "Đang đối chiếu…" : "Xác minh qua Casso")}
-                  </button>
-                </div>
-              )}
-              {bankMatched && <p role="status" className="mb-4 flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-                <FiCheckCircle />{translateFinance("Tên chủ tài khoản trùng khớp với CCCD.")}
-              </p>}
               {eligibleError && <ErrorBanner message={eligibleError} onRetry={() => void openRequest()} />}
               {eligibleLoading ? <p className="py-8 text-center app-text-muted">{translateFinance("Đang tải điều kiện rút tiền…")}</p> :
                 !eligibleEvents.length ? <p className="rounded-xl border app-border p-6 text-center">{translateFinance("Chưa có sự kiện đủ điều kiện rút tiền")}</p> :
@@ -587,7 +540,7 @@ export const OrganizerFinance: React.FC = () => {
                     <section className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2">
                       <MoneyRow label={translateFinance("Tổng dự kiến nhận")} value={totalExpected.toString()} strong />
                     </section>
-                    <section className="rounded-xl border app-border p-4"><div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold app-text-main">{translateFinance("Tài khoản nhận tiền")}</h3><button disabled={submitting || submitUncertain || accountSaving} onClick={() => { setAccountForm({ bankName: account?.bankName || "", accountHolder: account?.accountHolder || "", accountNumber: "" }); setAccountSaveError(""); setAccountEditorOpen(value => !value); }} className="text-xs font-semibold text-blue-700">{accountEditorOpen ? translateFinance("Đóng") : account ? translateFinance("Thay đổi") : translateFinance("Thêm tài khoản")}</button></div>{accountError ? <p className="mt-2 text-sm text-rose-700">{translateFinance("Không tải được tài khoản:")}{" "}{accountError}</p> : account ? <p className="mt-2 text-sm app-text-muted"><span className="mb-1 flex items-center gap-2 font-semibold app-text-main"><BankLogo value={account.bankName || ""} />{account.bankName || translateFinance("Ngân hàng chưa xác định")}</span>{account.accountHolder || translateFinance("Chưa có tên chủ tài khoản")} · {account.accountNumberMasked || "••••"}<br />{account.verified ? translateFinance("Đã xác minh") : translateFinance("Chưa xác minh")}</p> : <p className="mt-2 text-sm app-text-muted">{translateFinance("Chưa có tài khoản nhận tiền trên máy chủ.")}</p>}{accountEditorOpen && <div className="mt-3 space-y-3"><div className="space-y-1 text-sm font-medium"><span>{translateFinance("Ngân hàng")}</span><BankSelect value={accountForm.bankName} onChange={bankName => setAccountForm({ ...accountForm, bankName })} disabled={accountSaving} /></div><label className="block text-sm font-medium">{translateFinance("Tên chủ tài khoản")}<input autoComplete="name" value={accountForm.accountHolder} onChange={e => setAccountForm({ ...accountForm, accountHolder: e.target.value })} className="mt-1 h-10 w-full rounded-lg border app-border px-3" /></label><label className="block text-sm font-medium">{translateFinance("Số tài khoản")}<input autoComplete="off" inputMode="numeric" value={accountForm.accountNumber} onChange={e => setAccountForm({ ...accountForm, accountNumber: e.target.value })} className="mt-1 h-10 w-full rounded-lg border app-border px-3" /></label>{accountSaveError && <p role="alert" className="text-sm text-rose-700">{accountSaveError}</p>}<button onClick={() => void saveAccount()} disabled={accountSaving} className="min-h-10 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-50">{accountSaving ? translateFinance("Đang lưu…") : translateFinance("Lưu tài khoản")}</button></div>}</section>
+                    <section className="rounded-xl border app-border p-4"><div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold app-text-main">{translateFinance("Tài khoản nhận tiền")}</h3><button disabled={submitting || submitUncertain || accountSaving} onClick={() => { setAccountForm({ bankName: account?.bankName || "", accountHolder: account?.accountHolder || "", accountNumber: "" }); setAccountSaveError(""); setAccountEditorOpen(value => !value); }} className="text-xs font-semibold text-blue-700">{accountEditorOpen ? translateFinance("Đóng") : account ? translateFinance("Thay đổi") : translateFinance("Thêm tài khoản")}</button></div>{accountError ? <p className="mt-2 text-sm text-rose-700">{translateFinance("Không tải được tài khoản:")}{" "}{accountError}</p> : account ? <p className="mt-2 text-sm app-text-muted"><span className="mb-1 flex items-center gap-2 font-semibold app-text-main"><BankLogo value={account.bankName || ""} />{account.bankName || translateFinance("Ngân hàng chưa xác định")}</span>{account.accountHolder || translateFinance("Chưa có tên chủ tài khoản")} · {account.accountNumberMasked || "••••"}<br />{translateFinance("Quản trị viên sẽ kiểm tra tài khoản nhận tiền trước khi duyệt yêu cầu.")}</p> : <p className="mt-2 text-sm app-text-muted">{translateFinance("Chưa có tài khoản nhận tiền trên máy chủ.")}</p>}{accountEditorOpen && <div className="mt-3 space-y-3"><div className="space-y-1 text-sm font-medium"><span>{translateFinance("Ngân hàng")}</span><BankSelect value={accountForm.bankName} onChange={bankName => setAccountForm({ ...accountForm, bankName })} disabled={accountSaving} /></div><label className="block text-sm font-medium">{translateFinance("Tên chủ tài khoản")}<input autoComplete="name" value={accountForm.accountHolder} onChange={e => setAccountForm({ ...accountForm, accountHolder: e.target.value })} className="mt-1 h-10 w-full rounded-lg border app-border px-3" /></label><label className="block text-sm font-medium">{translateFinance("Số tài khoản")}<input autoComplete="off" inputMode="numeric" value={accountForm.accountNumber} onChange={e => setAccountForm({ ...accountForm, accountNumber: e.target.value })} className="mt-1 h-10 w-full rounded-lg border app-border px-3" /></label>{accountSaveError && <p role="alert" className="text-sm text-rose-700">{accountSaveError}</p>}<button onClick={() => void saveAccount()} disabled={accountSaving} className="min-h-10 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-50">{accountSaving ? translateFinance("Đang lưu…") : translateFinance("Lưu tài khoản")}</button></div>}</section>
                     <label className="flex items-start gap-2 rounded-xl border app-border p-3 text-sm">
                       <input type="checkbox" checked={confirmed} disabled={submitting} onChange={e => setConfirmed(e.target.checked)} className="mt-1" />
                       {translateFinance("Tôi xác nhận thông tin tài khoản nhận tiền là chính xác.")}</label>
