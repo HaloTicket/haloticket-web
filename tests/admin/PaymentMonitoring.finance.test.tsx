@@ -5,12 +5,14 @@ import { MemoryRouter } from "react-router-dom";
 import { payoutApi } from "@/services/payoutApi";
 import { setLanguage } from "@/i18n";
 import PaymentMonitoring from "@/features/admin/PaymentMonitoring";
+import { notificationTarget } from "@/utils/notificationTarget";
 import type { AdminPayoutDetail, AdminPayoutRow } from "@/types";
 
 vi.mock("@/services/payoutApi", () => ({
   payoutApi: {
     getAdminPayoutQueue: vi.fn(),
     getAdminPayout: vi.fn(),
+    getTransferQr: vi.fn(),
     getAdminFinanceSummary: vi.fn(),
     approvePayout: vi.fn(),
     disputePayout: vi.fn(),
@@ -64,6 +66,7 @@ beforeEach(async () => {
     paidAmount: "0", countsByStatus: { PENDING: 1 },
   });
   activePayout = { ...initialPayout };
+  vi.mocked(payoutApi.getTransferQr).mockResolvedValue({ png: "iVBORw0KGgo=", amount: 500000, memo: "HALO PAY1" });
   vi.mocked(payoutApi.getAdminPayoutQueue).mockImplementation(async () => [{ ...activePayout }]);
   vi.mocked(payoutApi.getAdminPayout).mockImplementation(async () => detail());
   vi.mocked(payoutApi.approvePayout).mockImplementation(async () => {
@@ -89,6 +92,17 @@ afterEach(() => cleanup());
 const renderPage = () => render(<MemoryRouter><PaymentMonitoring /></MemoryRouter>);
 
 describe("admin finance controls", () => {
+  it("refreshes the queue on payout updates and links each inbox to the right detail", async () => {
+    renderPage();
+    await screen.findByText("Summer show");
+    activePayout = { ...initialPayout, eventName: "New withdrawal" };
+    window.dispatchEvent(new Event("payouts-updated"));
+    await screen.findByText("New withdrawal");
+    const item = { type: "PAYOUT_COMPLETED", message: "", variablesJson: '{"payoutId":"pay-1"}' };
+    expect(notificationTarget(item, "organizer")).toBe("/organizer/finance/withdrawals/pay-1");
+    expect(notificationTarget({ ...item, type: "PAYOUT_REQUESTED" }, "admin")).toBe("/admin/finance?payoutId=pay-1");
+  });
+
   it("keeps exact statuses in the default filter row and groups processing separately", async () => {
     vi.mocked(payoutApi.getAdminPayoutQueue).mockResolvedValue([
       { ...initialPayout, id: "approved", status: "APPROVED", eventName: "Approved event" },
@@ -118,6 +132,9 @@ describe("admin finance controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận phê duyệt" }));
     await waitFor(() => expect(payoutApi.approvePayout).toHaveBeenCalledWith("pay-1"));
     fireEvent.click(await screen.findByRole("button", { name: "Xác nhận chuyển tiền" }));
+    expect(await screen.findByAltText(/VietQR/)).toBeTruthy();
+    expect(screen.getByText("HALO PAY1")).toBeTruthy();
+    expect(payoutApi.recordAdminDisbursement).not.toHaveBeenCalled();
     expect(payoutApi.startAdminDisbursement).not.toHaveBeenCalled();
     const recordButton = await screen.findByRole("button", { name: "Xác nhận đã chuyển" });
     expect((recordButton as HTMLButtonElement).disabled).toBe(true);

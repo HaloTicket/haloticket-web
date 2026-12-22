@@ -75,6 +75,34 @@ function useAdminConnection(admin: boolean): AdminConnection {
 
 function useAdminCounts(admin: boolean, notificationCount: number) {
   const [counts, setCounts] = useState<AdminCounts>({});
+  const [pendingPayouts, setPendingPayouts] = useState(0);
+  useEffect(() => {
+    if (!admin) return;
+    let version = 0;
+    let timer: number;
+    const refresh = async () => {
+      const request = ++version;
+      try {
+        const payouts = await payoutApi.getPendingPayouts();
+        if (request === version && Array.isArray(payouts)) setPendingPayouts(new Set(payouts.map(p => p.id)).size);
+      } catch {
+        // Keep the last known count until the next update.
+      }
+    };
+    const update = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, 150);
+    };
+    void refresh();
+    window.addEventListener("payouts-updated", update);
+    window.addEventListener("payout-queue-changed", update);
+    return () => {
+      version++;
+      window.clearTimeout(timer);
+      window.removeEventListener("payouts-updated", update);
+      window.removeEventListener("payout-queue-changed", update);
+    };
+  }, [admin]);
   const [monitoringIssues, setMonitoringIssues] = useState(0);
   useEffect(() => {
     if (!admin) return;
@@ -112,10 +140,9 @@ function useAdminCounts(admin: boolean, notificationCount: number) {
     const controller = new AbortController();
     const refresh = async () => {
       const request = ++version;
-      const [pending, updates, payouts, reconciliation, transfers] = await Promise.allSettled([
+      const [pending, updates, reconciliation, transfers] = await Promise.allSettled([
         eventApi.getApprovalEvents("PENDING", controller.signal),
         eventApi.getApprovalEvents("UPDATE_PENDING", controller.signal),
-        payoutApi.getPendingPayouts(),
         adminReconciliationApi.getSummary(controller.signal),
         adminTransferApi.issueCount(controller.signal),
       ]);
@@ -123,8 +150,6 @@ function useAdminCounts(admin: boolean, notificationCount: number) {
       const approvals = [pending, updates].flatMap((source) => source.status === "fulfilled" && Array.isArray(source.value) ? source.value : []);
       setCounts({
         [PATHS.ADMIN_EVENTS_APPROVAL]: new Set(approvals.map((event) => event.id).filter((id) => id != null).map(String)).size,
-        [PATHS.ADMIN_FINANCE]: payouts.status === "fulfilled" && Array.isArray(payouts.value)
-          ? new Set(payouts.value.map((payout) => payout.id)).size : 0,
         // Other reconciliation queues can reference the same order.
         [PATHS.ADMIN_RECONCILIATION]: reconciliation.status === "fulfilled" ? reconciliation.value?.openExceptions ?? 0 : 0,
         [PATHS.ADMIN_RESALE_TICKETS]: transfers.status === "fulfilled" ? transfers.value.openCount : 0,
@@ -140,7 +165,7 @@ function useAdminCounts(admin: boolean, notificationCount: number) {
       window.removeEventListener(transferChangedEvent, update);
     };
   }, [admin, notificationCount]);
-  return admin ? { ...counts, [PATHS.ADMIN_SYSTEM_MONITORING]: monitoringIssues } : {};
+  return admin ? { ...counts, [PATHS.ADMIN_FINANCE]: pendingPayouts, [PATHS.ADMIN_SYSTEM_MONITORING]: monitoringIssues } : {};
 }
 
 export const AdminLayout = () => {

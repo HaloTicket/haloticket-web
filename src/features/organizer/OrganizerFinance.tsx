@@ -136,13 +136,16 @@ export const OrganizerFinance: React.FC = () => {
 
   /** Tải đồng thời tổng quan, danh sách sự kiện và lịch sử rút tiền; mỗi phần lỗi riêng được báo riêng và bổ sung tên sự kiện cho các yêu cầu rút. */
   const summaryLoadedAt = useRef(0);
+  const loadVersion = useRef(0);
   const loadData = useCallback(async () => {
+    const version = ++loadVersion.current;
     setLoading(true);
     setDataError(""); setSummaryError(""); setHistoryError("");
     summaryLoadedAt.current = 0;
     const [summaryResult, payoutsResult] = await Promise.allSettled([
       payoutApi.getOrganizerSummary(), payoutApi.getOrganizerPayouts(),
     ]);
+    if (version !== loadVersion.current) return;
     const eventRows = summaryResult.status === "fulfilled" ? summaryResult.value.items : [];
     setEvents(eventRows);
     if (summaryResult.status === "fulfilled") {
@@ -163,6 +166,18 @@ export const OrganizerFinance: React.FC = () => {
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadData(); }, 0);
     return () => window.clearTimeout(timer);
+  }, [loadData]);
+  useEffect(() => {
+    let timer: number;
+    const update = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void loadData(), 200);
+    };
+    window.addEventListener("payouts-updated", update);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("payouts-updated", update);
+    };
   }, [loadData]);
   useEffect(() => {
     const timer = window.setTimeout(() => {

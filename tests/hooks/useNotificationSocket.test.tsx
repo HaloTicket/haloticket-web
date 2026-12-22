@@ -61,6 +61,30 @@ afterEach(() => {
 });
 
 describe("useNotificationSocket notification data", () => {
+  it("invalidates finance when a payout arrives and after reconnect", async () => {
+    const update = vi.fn();
+    window.addEventListener("payouts-updated", update);
+    try {
+      getUserNotifications.mockResolvedValue([]);
+      renderHook(() => useNotificationSocket("ADMIN"));
+      await loadInitialRequest();
+      const socket = MockWebSocket.instances[0];
+      const payout = { id: "notify-pay-1", type: "PAYOUT_REQUESTED", userId: "ADMIN", readStatus: false };
+      await act(async () => {
+        socket.onmessage?.(new MessageEvent("message", { data: "CONNECTED\n\n\0" }));
+        socket.onmessage?.(new MessageEvent("message", { data: `MESSAGE\n\n${JSON.stringify(payout)}\0` }));
+      });
+      expect(update).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        socket.onclose?.();
+        await vi.advanceTimersByTimeAsync(3001);
+        MockWebSocket.instances[1].onmessage?.(new MessageEvent("message", { data: "CONNECTED\n\n\0" }));
+      });
+      expect(update).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener("payouts-updated", update);
+    }
+  });
   it("shows a missed change request once on refresh without replaying the initial inbox", async () => {
     const old = { id: "old-change", userId: "owner", type: "EVENT_CHANGES_REQUESTED", readStatus: false };
     const next = { ...old, id: "new-change", message: "Cập nhật ngày biểu diễn" };

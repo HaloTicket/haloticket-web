@@ -53,6 +53,44 @@ function DetailField({ label, children }: { label: string; children?: ReactNode 
   </div>;
 }
 
+function TransferQr({ id, amount }: { id: string; amount: number }) {
+  const { t } = useTranslation();
+  const [qr, setQr] = useState<Awaited<ReturnType<typeof payoutApi.getTransferQr>>>();
+  const [failure, setFailure] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    payoutApi.getTransferQr(id).then(value => {
+      if (!active) return;
+      if (value.amount !== amount) setFailure("Số tiền đã thay đổi. Hãy tải lại chi tiết yêu cầu.");
+      else setQr(value);
+    }).catch(error => {
+      if (!active) return;
+      const status = error?.response?.status;
+      if (status === 409) setFailure("Trạng thái yêu cầu hoặc tài khoản đã thay đổi. Hãy kiểm tra lại trước khi chuyển tiền.");
+      else if (status === 422) setFailure("Ngân hàng, số tài khoản hoặc số tiền chưa phù hợp để tạo VietQR.");
+      else setFailure("Không tải được VietQR. Vui lòng thử lại.");
+    });
+    return () => { active = false; };
+  }, [id, amount, attempt]);
+
+  if (failure) return <div role="alert" className="space-y-2 text-sm app-text-main">
+    <p>{t(failure)}</p>
+    <button type="button" className={button} onClick={() => { setFailure(""); setAttempt(n => n + 1); }}>{t("Thử lại")}</button>
+  </div>;
+  if (!qr || qr.amount !== amount) return <p role="status" className="app-text-muted">{t("Đang tải VietQR…")}</p>;
+  return <div className="flex flex-col items-center gap-4 rounded-xl border app-border p-3 sm:flex-row">
+    <img className="w-48 max-w-full shrink-0 rounded-lg bg-white" width="192" height="192"
+      src={`data:image/png;base64,${qr.png}`} alt={t("VietQR chuyển tiền cho Ban tổ chức")} />
+    <div className="min-w-0 space-y-2 text-sm app-text-main">
+      <p className="font-bold app-text-brand">{t("Quét VietQR để chuyển tiền")}</p>
+      <p className="app-text-muted">{t("Nội dung chuyển khoản")}</p>
+      <p className="break-all font-mono font-semibold">{qr.memo}</p>
+      <p>{t("Đối chiếu tên người nhận và số tiền trên ứng dụng ngân hàng trước khi chuyển.")}</p>
+    </div>
+  </div>;
+}
+
 export function PayoutDetailPanel({ id, row, onBack, onRefresh }: {
   id: string;
   row?: AdminPayoutRow;
@@ -338,6 +376,7 @@ export function PayoutDetailPanel({ id, row, onBack, onRefresh }: {
             )}
             {action === "RECORD_TRANSFER" && (
               <>
+                <TransferQr id={id} amount={Number(payout.netAmount)} />
                 <label className="blog-filter-date">{t("Mã giao dịch ngân hàng")}
                   <input required value={reference} onChange={event => setReference(event.target.value)}
                     className="blog-management-control w-full" />

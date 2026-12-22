@@ -298,6 +298,14 @@ export const payoutApi = {
   rejectPayout: async (payoutId: string): Promise<PayoutResponse> =>
     (await axiosClient.post(`/payouts/admin/${payoutId}/reject`)) as unknown as PayoutResponse,
 
+  getTransferQr: async (id: string): Promise<{ png: string; amount: number; memo: string }> => {
+    const qr = await axiosClient.get(`/payouts/admin/${encodeURIComponent(id)}/transfer-qr`) as unknown as {
+      png: string; amount: number; memo: string;
+    };
+    if (!qr?.png || !qr.memo || !Number.isSafeInteger(qr.amount) || qr.amount <= 0) throw new Error("Invalid VietQR");
+    return qr;
+  },
+
   /** Lấy chi tiết yêu cầu rút tiền cho admin; gộp các tên trường khác nhau và che số tài khoản (chỉ giữ 4 số cuối) trước khi trả về. */
   getAdminPayout: async (payoutId: string): Promise<AdminPayoutDetail> => {
     const raw = await axiosClient.get(`/payouts/admin/${encodeURIComponent(payoutId)}`) as unknown as Record<string, unknown>;

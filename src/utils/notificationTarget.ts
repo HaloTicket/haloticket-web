@@ -114,7 +114,7 @@ function adminTarget(notice: Notice): string | null {
       eventId: plainNotificationField(notice, "eventId"),
     });
   }
-  if (type.includes("PAYOUT")) return PATHS.ADMIN_FINANCE;
+  if (type.includes("PAYOUT")) return buildPath(PATHS.ADMIN_FINANCE, { payoutId: plainNotificationField(notice, "payoutId") });
   return null;
 }
 
@@ -268,8 +268,9 @@ export function notificationTarget(notice: Notice, role: NotificationRole): stri
   } else if (type === "GIFT_INVITATION") {
     const sagaId = notice.message?.match(SAGA_ID)?.[1];
     resolved = sagaId ? `${PATHS.GIFT_ACCEPT}?sagaId=${encodeURIComponent(sagaId)}` : null;
-  } else if (type === "PAYOUT_APPROVED" || type === "PAYOUT_REQUESTED") {
-    resolved = role === "organizer" ? PATHS.REPORTS : null;
+  } else if (type.startsWith("PAYOUT_") && role === "organizer") {
+    const payoutId = plainNotificationField(notice, "payoutId");
+    resolved = payoutId ? PATHS.FINANCE_WITHDRAWAL(payoutId) : PATHS.REPORTS;
   } else if (type === "EVENT_APPROVED" || type === "EVENT_UPDATE_APPROVED" || type === "EVENT_REJECTED") {
     resolved = role === "organizer" ? eventTargetOfNotification(notice) : null;
   } else if (type === "TICKETS_ISSUED" || type === "TICKET_ISSUED") {

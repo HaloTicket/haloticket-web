@@ -223,12 +223,13 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
     // A proxy can drop STOMP messages while the inbox still refreshes over HTTP.
     if (scope.inboxReady) {
       const incoming = sortNotifications([...loaded.values()]).find(item =>
-        item.type === "EVENT_CHANGES_REQUESTED" && !item.readStatus
+        (item.type === "EVENT_CHANGES_REQUESTED" || item.type?.startsWith("PAYOUT_")) && !item.readStatus
         && !latestItemsRef.current.some(previous => previous.id === item.id));
       if (incoming && shouldProcessIncomingNotification(incoming)) {
         setToastState({ scope: key, item: incoming });
         void playNotificationChime();
-        window.dispatchEvent(new CustomEvent("approval-events-updated", { detail: incoming }));
+        const event = incoming.type?.startsWith("PAYOUT_") ? "payouts-updated" : "approval-events-updated";
+        window.dispatchEvent(new CustomEvent(event, { detail: incoming }));
       }
     }
     if (!failure) scope.inboxReady = true;
@@ -349,6 +350,7 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
     const url = new URL(CONFIG.API_BASE_URL, window.location.origin);
     const wsUrl = `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}/ws-notifications`;
     let socket: WebSocket | undefined;
+    let reconnecting = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let handshakeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -371,6 +373,7 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
       socket = connection;
       handshakeTimer = setTimeout(() => connection.close(), 10000);
       connection.onclose = () => {
+        reconnecting = true;
         clearTimeout(handshakeTimer);
         if (activeScope.current === scope) reconnectTimer = setTimeout(connect, 3000);
       };
@@ -397,6 +400,8 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
             subscriptions.forEach((sub, index) => {
               connection.send(`SUBSCRIBE\nid:sub-${index}\ndestination:${sub.topic}\n\n\0`);
             });
+            if (reconnecting) window.dispatchEvent(new Event("payouts-updated"));
+            reconnecting = false;
             void loadNotifications();
           } else if (command === "ERROR") {
             connection.close();
@@ -469,7 +474,8 @@ export function useNotificationSocket(targetId: string | string[] = "ADMIN", opt
             if (!selfAdmin && shouldProcessIncomingNotification(notification)) {
               setToastState({ scope: key, item: notification });
               void playNotificationChime();
-              window.dispatchEvent(new CustomEvent("approval-events-updated", { detail: notification }));
+              const event = notification.type?.startsWith("PAYOUT_") ? "payouts-updated" : "approval-events-updated";
+              window.dispatchEvent(new CustomEvent(event, { detail: notification }));
             }
             void loadNotifications();
           }

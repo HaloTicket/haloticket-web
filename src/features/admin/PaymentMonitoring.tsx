@@ -96,7 +96,21 @@ export function PaymentMonitoring() {
   const refresh = () => {
     setLoading(true);
     setRefreshVersion(current => current + 1);
+    window.dispatchEvent(new Event("payout-queue-changed"));
   };
+
+  useEffect(() => {
+    let timer: number;
+    const update = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setRefreshVersion(current => current + 1), 150);
+    };
+    window.addEventListener("payouts-updated", update);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("payouts-updated", update);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;

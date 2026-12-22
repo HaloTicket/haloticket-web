@@ -103,6 +103,11 @@ export default function WithdrawalDetail() {
     return () => window.clearTimeout(timer);
   }, [reload]);
   useEffect(() => {
+    const update = () => void reload();
+    window.addEventListener("payouts-updated", update);
+    return () => window.removeEventListener("payouts-updated", update);
+  }, [reload]);
+  useEffect(() => {
     if (!payout || ["COMPLETED", "FAILED", "REJECTED", "CANCELLED"].includes(payout.status)) return;
     const timer = window.setInterval(() => { void reload(); }, 30_000);
     return () => window.clearInterval(timer);
